@@ -6,6 +6,9 @@ import { Chart } from "./Chart";
 import { useHost } from "./host";
 import { innerWindow } from "./pageBridge";
 
+/** How to call a card in a list: a note has no title of its own, its first words are the name. */
+export const nameOf = (a: Artifact) => (a.kind === "note" ? a.content.split("\n")[0]?.slice(0, 40) || "Note" : a.title);
+
 /** Column names may repeat. */
 const keyOf = (name: string, i: number) => `${i}-${name}`;
 

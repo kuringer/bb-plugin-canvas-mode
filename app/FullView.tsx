@@ -7,6 +7,7 @@ import { CommentMarks, useParts } from "./CommentMarks";
 import { CommentMode } from "./Comments";
 import { Body } from "./Content";
 import { useHost } from "./host";
+import { motion } from "./motion";
 
 const GROW_MS = 220;
 
@@ -72,7 +73,7 @@ export function FullView({ artifact, cards, from }: { artifact: Artifact; cards:
   useEffect(() => {
     box.current?.focus({ preventScroll: true });
     const to = box.current?.getBoundingClientRect();
-    if (!from || !to || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!from || !to || motion(GROW_MS) === 0) return;
     box.current?.animate([
       { transformOrigin: "0 0", transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})`, opacity: 0.4 },
       { transformOrigin: "0 0", transform: "none", opacity: 1 },

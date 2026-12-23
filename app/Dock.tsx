@@ -2,6 +2,7 @@
 import { type Ref, useEffect, useRef, useState } from "react";
 import type { Artifact } from "../shared/model";
 import { CommentChips, useComments } from "./Comments";
+import { nameOf } from "./Content";
 import { type SendRequest, useHost } from "./host";
 
 export type Notice = { id: number; text: string; action: string; run(): void };
@@ -46,8 +47,6 @@ function useNewestInView(open: boolean) {
   }, [open]);
   return ref;
 }
-
-const chipText = (a: Artifact) => (a.kind === "note" ? a.content.split("\n")[0]?.slice(0, 40) || "Note" : a.title);
 
 export function Dock({ threadId, selected, full, notice, onUnselect, onSubmit, ref }: {
   threadId: string;
@@ -119,8 +118,8 @@ export function Dock({ threadId, selected, full, notice, onUnselect, onSubmit, r
             <ul className="p-chips" aria-label="Message is about">
               {selected.map((a) => (
                 <li key={a.id} className="ds-tag ds-tag-neutral" title={`${a.title} (${a.kind})`}>
-                  <span>{chipText(a)}</span>
-                  {full ? null : <button type="button" aria-label={`Unselect: ${chipText(a)}`} onClick={() => onUnselect(a.id)}><Icon name="X" className="ds-ic" /></button>}
+                  <span>{nameOf(a)}</span>
+                  {full ? null : <button type="button" aria-label={`Unselect: ${nameOf(a)}`} onClick={() => onUnselect(a.id)}><Icon name="X" className="ds-ic" /></button>}
                 </li>
               ))}
               <CommentChips send={empty ? submit : undefined} sending={sending} />

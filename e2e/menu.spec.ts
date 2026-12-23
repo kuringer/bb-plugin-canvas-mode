@@ -132,6 +132,25 @@ test("the bar at the top moves the marked cards to a folder", async ({ page }) =
   await expect(page.locator(".p-folder-flap")).toHaveText("2 cards");
 });
 
+test("less motion: the view changes at once", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await start(page, cards);
+  const zoom = () => page.locator(".react-flow__viewport").evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).a);
+  const before = await zoom();
+  const seen = await page.getByRole("button", { name: "Zoom in" }).evaluate(async (button: HTMLElement) => {
+    const view = document.querySelector<HTMLElement>(".react-flow__viewport");
+    const zooms = new Set<number>();
+    button.click();
+    for (const end = performance.now() + 300; performance.now() < end;) {
+      zooms.add(new DOMMatrix(view?.style.transform).a);
+      await new Promise(requestAnimationFrame);
+    }
+    return [...zooms];
+  });
+  // The old zoom may be there for the first frame, but nothing between it and the new one.
+  expect(seen.filter((z) => z !== before)).toHaveLength(1);
+});
+
 test("the controls do not cover a wide canvas shown whole", async ({ page }) => {
   // Wide and low: the width decides the zoom, so without room at the top the cards would sit under the controls.
   await start(page, [0, 1, 2, 3].map((i) => ({ name: `Card ${i}`, text: "a", x: i * 640, y: 0, w: 600, h: 1100 })));

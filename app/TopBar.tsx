@@ -4,6 +4,7 @@ import type { Artifact } from "../shared/model";
 import { CommentMode, useComments } from "./Comments";
 import type { MenuItem } from "./ContextMenu";
 import { useHost } from "./host";
+import { motion } from "./motion";
 
 export function TopBar({ folder, full, working, over, actions, onGo }: {
   folder: Artifact | undefined;
@@ -45,9 +46,9 @@ export function ViewControls({ onFit, onNote }: { onFit(): void; onNote(): void 
       <CommentMode />
       <button type="button" className="ds-tab" onClick={onNote}><Icon name="canvas-mode/note" className="ds-ic" />Note</button>
       <span className="p-sep" />
-      <button type="button" className="ds-icon-btn" aria-label="Zoom out" onClick={() => void flow.zoomOut({ duration: 150 })}><Icon name="Minus" className="ds-ic" /></button>
-      <button type="button" className="p-zoom" aria-label="Zoom to 100%" title="Zoom to 100%" onClick={() => void flow.zoomTo(1, { duration: 150 })}>{Math.round(zoom * 100)}%</button>
-      <button type="button" className="ds-icon-btn" aria-label="Zoom in" onClick={() => void flow.zoomIn({ duration: 150 })}><Icon name="Plus" className="ds-ic" /></button>
+      <button type="button" className="ds-icon-btn" aria-label="Zoom out" onClick={() => void flow.zoomOut({ duration: motion(150) })}><Icon name="Minus" className="ds-ic" /></button>
+      <button type="button" className="p-zoom" aria-label="Zoom to 100%" title="Zoom to 100%" onClick={() => void flow.zoomTo(1, { duration: motion(150) })}>{Math.round(zoom * 100)}%</button>
+      <button type="button" className="ds-icon-btn" aria-label="Zoom in" onClick={() => void flow.zoomIn({ duration: motion(150) })}><Icon name="Plus" className="ds-ic" /></button>
       <button type="button" className="ds-icon-btn" aria-label="Show whole canvas" title="Show whole canvas" onClick={onFit}><Icon name="Maximize2" className="ds-ic" /></button>
     </div>
   );

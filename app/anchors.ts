@@ -70,7 +70,7 @@ function describe(card: HTMLElement, target: Element) {
   const el = target.closest<HTMLElement>(".p-note-text,td,th,[data-plot],li,h1,h2,h3,h4,h5,h6,p,pre");
   if (!el || !card.contains(el)) return;
   if (card.matches(".p-note")) return { el, kind: "note", key: "note", label: "Note" } as const;
-  if (el.dataset.plot) return { el, kind: "chart", key: el.dataset.plot, label: el.dataset.label ?? "Graf" } as const;
+  if (el.dataset.plot) return { el, kind: "chart", key: el.dataset.plot, label: el.dataset.label ?? "Chart" } as const;
   if (el instanceof HTMLTableCellElement && el.parentElement instanceof HTMLTableRowElement) {
     const row = el.parentElement.rowIndex, column = el.cellIndex;
     const title = card.querySelector(".p-table thead tr")?.children[column]?.textContent;

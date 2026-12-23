@@ -1,7 +1,7 @@
 // The trash in the corner of the canvas: put back by button or by dragging out, empty for good after a question.
 import { type PointerEvent, useEffect, useRef, useState } from "react";
 import type { Trashed } from "../shared/model";
-import { Thumb } from "./Content";
+import { nameOf, Thumb } from "./Content";
 import { cardCount } from "./Folder";
 import { useHost } from "./host";
 
@@ -89,8 +89,8 @@ export function TrashPanel({ count, version, load, onRestore, onEmpty }: Props) 
               return (
                 <li key={artifact.id} {...drag(item)}>
                   <Thumb artifact={artifact} w={52} h={38} />
-                  <span><b>{artifact.kind === "note" ? artifact.content.split("\n")[0] || "Note" : artifact.title}</b><small>{artifact.kind === "folder" ? `folder, ${cardCount(inside)}` : artifact.kind}{from ? ` from ${from}` : ""}</small></span>
-                  <button type="button" className="ds-btn" aria-label={`Put back: ${artifact.title}`} onClick={() => restore(item)}>Put back</button>
+                  <span><b>{nameOf(artifact)}</b><small>{artifact.kind === "folder" ? `folder, ${cardCount(inside)}` : artifact.kind}{from ? ` from ${from}` : ""}</small></span>
+                  <button type="button" className="ds-btn" aria-label={`Put back: ${nameOf(artifact)}`} onClick={() => restore(item)}>Put back</button>
                 </li>
               );
             })}

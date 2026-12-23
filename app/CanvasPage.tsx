@@ -11,6 +11,7 @@ import { Dock } from "./Dock";
 import { DropContext, FolderCard } from "./Folder";
 import { FullView } from "./FullView";
 import { type Host, HostContext, type SendRequest, useHost } from "./host";
+import { motion } from "./motion";
 import { type ArtifactNode, NONE } from "./nodes";
 import { TopBar, ViewControls } from "./TopBar";
 import { TrashPanel } from "./TrashPanel";
@@ -66,7 +67,7 @@ function Canvas({ threadId }: { threadId: string }) {
   const frame = useCallback((ids?: string[], duration = 300) => {
     // Reserve two chip rows before the first pick. Once visible, they are part of the measured dock.
     const bottom = (dock.current?.offsetHeight ?? 160) + (dock.current?.querySelector(".p-chips") ? 28 : 100);
-    void flow.fitView({ ...(ids ? { nodes: ids.map((id) => ({ id })) } : {}), padding: { top: "64px", left: "32px", right: "32px", bottom: `${bottom}px` }, maxZoom: 1, minZoom: 0.15, duration });
+    void flow.fitView({ ...(ids ? { nodes: ids.map((id) => ({ id })) } : {}), padding: { top: "64px", left: "32px", right: "32px", bottom: `${bottom}px` }, maxZoom: 1, minZoom: 0.15, duration: motion(duration) });
   }, [flow]);
   // bb's composer and messages load after the canvas and make the dock taller, bb's bottom bar makes the canvas lower: until the user touches the view, it adapts.
   useEffect(() => {

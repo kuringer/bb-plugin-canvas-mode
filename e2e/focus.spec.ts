@@ -113,3 +113,11 @@ test("with the focus nowhere the full view knows only undo and Escape", async ({
   await expect(page.locator(".react-flow__node.selected")).toHaveCount(1);
   await expect(nodes(page)).toHaveCount(2);
 });
+
+test("the trash calls a note by its first words", async ({ page }) => {
+  const a = await start(page, [{ name: "N", note: "Ask Eva\nabout the price", x: 0, y: 0 }]);
+  const { artifacts: [note] } = await a.post<{ artifacts: { id: string }[] }>("rpc/canvas");
+  await a.post("rpc/remove", { ids: [note?.id] });
+  await page.getByRole("button", { name: /^Trash, 1/ }).click();
+  await expect(page.getByRole("button", { name: "Put back: Ask Eva", exact: true })).toBeVisible();
+});
