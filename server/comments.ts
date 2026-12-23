@@ -1,3 +1,4 @@
+// Track drafts through delivery and mark them done only for confirmed changes to the card.
 import { createHash } from "node:crypto";
 import { type Annotation, COMMENT_COUNT, type Draft, draftSchema } from "../shared/comments";
 import type { Artifact, ImageContent } from "../shared/model";

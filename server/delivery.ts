@@ -1,3 +1,4 @@
+// Match canvas receipts to bb queue events and turn outcomes, even when they arrive out of order.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { Store } from "./store";
 

@@ -1,3 +1,4 @@
+// Validate requests from the canvas page and the replies it gets from the server.
 import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { COMMENT_COUNT, commentSchema, draftSchema } from "./comments";

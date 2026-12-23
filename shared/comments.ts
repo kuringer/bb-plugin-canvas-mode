@@ -1,3 +1,4 @@
+// Keep comment limits and the address of a marked part consistent across the page and the server.
 import { z } from "zod";
 
 export const COMMENT_MAX = 2000;

@@ -49,6 +49,7 @@ export function registerImages(bb: BbPluginApi) {
       if (bytes.length > MAX_BYTES) throw new CanvasError("image: the file is over 15 MB, make it smaller.");
       if (!isPicture(bytes)) throw new CanvasError("image: the file is not a png, jpg, webp or gif.");
       const name = `${randomUUID()}${ext}`;
+      // ponytail: a crash before the row is written leaves the file behind; sweep the directory at start if it ever matters
       await writeFile(pathOf(name), bytes);
       return { file: name, mime: MIME[ext], source: path, digest: createHash("sha256").update(bytes).digest("hex") };
     },
