@@ -49,7 +49,6 @@ function Canvas({ threadId }: { threadId: string }) {
   const last = useRef<Snapshot | null>(null);
   const noteSaves = useRef(new Set<() => Promise<boolean>>());
   const resizeFrom = useRef<Box | null>(null);
-  const known = useRef<Set<string> | null>(null);
   const handsOn = useRef(0);
   const noticeId = useRef(0);
   const folderRef = useRef(folder);
@@ -64,7 +63,11 @@ function Canvas({ threadId }: { threadId: string }) {
     setNotice({ id, text, action, run: () => { setNotice(null); run(); } });
     window.setTimeout(() => setNotice((n) => (n?.id === id ? null : n)), NOTICE_MS);
   }, []);
-  const fail = useCallback((what: string) => (e: unknown) => setError(`${what}: ${e instanceof Error ? e.message : String(e)}`), []);
+  /** Answers false, so that a save can end with it: `.then(() => true, fail("..."))`. */
+  const fail = useCallback((what: string) => (e: unknown) => {
+    setError(`${what}: ${e instanceof Error ? e.message : String(e)}`);
+    return false;
+  }, []);
 
   const frame = useCallback((ids?: string[], duration = 300) => {
     // Reserve two chip rows before the first pick. Once visible, they are part of the measured dock.
@@ -76,7 +79,7 @@ function Canvas({ threadId }: { threadId: string }) {
     if (!dock.current || !root.current) return;
     const size = new ResizeObserver(() => {
       root.current?.style.setProperty("--p-dock-h", `${dock.current?.offsetHeight ?? 0}px`);
-      if (known.current?.size && handsOn.current === 0 && !now.current.full) frame();
+      if (last.current?.artifacts.length && handsOn.current === 0 && !now.current.full) frame();
     });
     size.observe(dock.current);
     size.observe(root.current);
@@ -142,23 +145,24 @@ function Canvas({ threadId }: { threadId: string }) {
   goRef.current = go;
 
   const apply = useCallback((next: Snapshot) => {
-    if (last.current && next.version < last.current.version) return;
+    const before = last.current;
+    if (before && next.version < before.version) return;
     const surface = folderRef.current;
-    const wasEmpty = !last.current?.artifacts.some((a) => a.parent === surface);
     last.current = next;
     setSnapshot(next);
     setError(null);
-    const seen = known.current;
-    known.current = new Set(next.artifacts.map((a) => a.id));
+    const gone = (id: string) => !next.artifacts.some((a) => a.id === id);
     // Someone deleted what is open.
-    if (now.current.full && !known.current.has(now.current.full.id)) setFullCard(null);
-    if (surface !== null && !known.current.has(surface)) goRef.current(null);
+    if (now.current.full && gone(now.current.full.id)) setFullCard(null);
+    if (surface !== null && gone(surface)) goRef.current(null);
     else settle();
-    if (!seen) {
+    if (!before) {
       if (next.artifacts.length > 0) afterPaint(() => frame());
       return;
     }
+    const seen = new Set(before.artifacts.map((a) => a.id));
     const added = next.artifacts.filter((a) => !seen.has(a.id) && a.createdBy === "agent");
+    const wasEmpty = !before.artifacts.some((a) => a.parent === surface);
     const elsewhere = added.filter((a) => a.parent !== folderRef.current);
     const [other] = elsewhere;
     const away = now.current.full !== null;
@@ -198,7 +202,6 @@ function Canvas({ threadId }: { threadId: string }) {
     const surface = folderRef.current;
     try {
       const note = await client.call("addNote", { threadId, text: "", x: at.x - NOTE.w / 2, y: at.y - NOTE.h / 2, parent: surface });
-      known.current?.add(note.id);
       undo.push({ ids: [note.id], done: Promise.resolve(true), surface, back: async () => apply(await inOrder(() => client.call("remove", { threadId, ids: [note.id] }))) });
       apply(await client.call("canvas", { threadId }));
       setOpenId(note.id);

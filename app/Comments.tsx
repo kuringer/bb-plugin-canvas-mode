@@ -8,7 +8,7 @@ import "./comments.css";
 type Editor = Pick<Draft, "artifactId" | "anchor"> & { at: DOMRect; comment?: Annotation; preview?: Hit };
 type Options = {
   root: RefObject<HTMLElement | null>; threadId: string; snapshot: Snapshot | null;
-  apply(s: Snapshot): void; setOpen(id: string | null): void; fail(what: string): (e: unknown) => void;
+  apply(s: Snapshot): void; setOpen(id: string | null): void; fail(what: string): (e: unknown) => false;
 };
 
 const NO_COMMENTS: Snapshot["comments"] = [];
@@ -76,10 +76,7 @@ export function useAnnotations({ root, threadId, snapshot, apply, setOpen, fail 
         apply(result);
         close();
         return true;
-      }, (e) => {
-        fail("The comment was not saved")(e);
-        return false;
-      }).finally(() => {
+      }, fail("The comment was not saved")).finally(() => {
         pending.current = null;
         setSaving(false);
       });

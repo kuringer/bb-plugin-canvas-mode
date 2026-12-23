@@ -16,7 +16,7 @@ type Options = {
   last: RefObject<Snapshot | null>;
   setNodes: Dispatch<SetStateAction<ArtifactNode[]>>;
   apply: RefObject<(s: Snapshot) => void>;
-  fail(what: string): (e: unknown) => void;
+  fail(what: string): (e: unknown) => false;
   undo: ReturnType<typeof useUndo>;
 };
 
@@ -115,10 +115,7 @@ export function usePlaces({ root, client, threadId, folder, last, setNodes, appl
     starts.current.clear();
     // Through a folder and back: the cards belong to this surface again.
     carried.current = new Set();
-    const done = send(moved).then(() => true, (e) => {
-      fail("The layout was not saved")(e);
-      return false;
-    });
+    const done = send(moved).then(() => true, fail("The layout was not saved"));
     if (before.length === 0) return;
     undo.push({
       ids: before.map((b) => b.id), done, surface: folder.current,
@@ -148,8 +145,7 @@ export function usePlaces({ root, client, threadId, folder, last, setNodes, appl
     } catch (e) {
       carried.current = new Set();
       release(0);
-      fail(what)(e);
-      return false;
+      return fail(what)(e);
     }
   }, [hold, hide, inOrder, apply, fail]);
   /** Puts cards on another surface: at the given places, or without them where the server finds room. */

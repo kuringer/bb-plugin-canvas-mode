@@ -2,9 +2,8 @@
 import { useReactFlow, useViewport } from "@xyflow/react";
 import type { Artifact } from "../shared/model";
 import { CommentMode, useComments } from "./Comments";
+import type { MenuItem } from "./ContextMenu";
 import { useHost } from "./host";
-
-export type Action = { label: string; danger?: boolean; run(from: HTMLElement): void };
 
 export function TopBar({ folder, full, working, over, actions, onGo }: {
   folder: Artifact | undefined;
@@ -13,7 +12,7 @@ export function TopBar({ folder, full, working, over, actions, onGo }: {
   working: boolean;
   /** Dragged cards are over the path. */
   over: boolean;
-  actions: Action[];
+  actions: MenuItem[];
   /** null = the canvas. */
   onGo(folder: string | null): void;
 }) {

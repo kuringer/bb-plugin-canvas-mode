@@ -113,6 +113,25 @@ test("empty canvas offers a note at that place; keyboard, edge and closing", asy
   expect(Math.abs((note?.y ?? 0) - pane.y - 90)).toBeLessThan(3);
 });
 
+test("the bar at the top moves the marked cards to a folder", async ({ page }) => {
+  await start(page, cards);
+  await page.locator(".p-head").first().click({ button: "right" });
+  await item(page, "Move to…").click();
+  await item(page, "New folder").click();
+  await page.getByLabel("Folder name").fill("Ideas");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".p-folder-flap")).toHaveText("1 card");
+  await page.locator(".p-head").click();
+  const button = page.getByRole("toolbar", { name: "Selection" }).getByRole("button", { name: "Move to…" });
+  const from = await button.boundingBox();
+  await button.click();
+  const to = await menu(page).boundingBox();
+  expect(to?.x).toBeCloseTo(from?.x ?? 0, 0);
+  expect(to?.y).toBeCloseTo((from?.y ?? 0) + (from?.height ?? 0) + 6, 0);
+  await item(page, "Ideas").click();
+  await expect(page.locator(".p-folder-flap")).toHaveText("2 cards");
+});
+
 test("the controls do not cover a wide canvas shown whole", async ({ page }) => {
   // Wide and low: the width decides the zoom, so without room at the top the cards would sit under the controls.
   await start(page, [0, 1, 2, 3].map((i) => ({ name: `Card ${i}`, text: "a", x: i * 640, y: 0, w: 600, h: 1100 })));

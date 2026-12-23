@@ -76,7 +76,6 @@ export function TrashPanel({ count, version, load, onRestore, onEmpty }: Props) 
     },
     onPointerCancel: () => setPull(null),
   });
-  const area = box.current?.parentElement?.getBoundingClientRect();
   return (
     <div className="p-trash-corner" ref={box}>
       {open ? (
@@ -110,7 +109,7 @@ export function TrashPanel({ count, version, load, onRestore, onEmpty }: Props) 
       <button type="button" className="p-pill" aria-expanded={open} aria-label={count ? `Trash, ${count}` : "Trash, empty"} onClick={() => setOpen(!open)}>
         <Icon name="canvas-mode/trash" className="ds-ic" /><span>Trash</span>{count ? <em>{count}</em> : null}
       </button>
-      {pull?.moved && area ? <div className="p-pull" style={{ left: pull.x, top: pull.y }}><Thumb artifact={pull.item.artifact} w={92} h={66} /></div> : null}
+      {pull?.moved ? <div className="p-pull" style={{ left: pull.x, top: pull.y }}><Thumb artifact={pull.item.artifact} w={92} h={66} /></div> : null}
     </div>
   );
 }

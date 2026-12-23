@@ -1,16 +1,15 @@
 // What the user can do with cards: the right click on a card, a marked group and the empty canvas, and the bar at the top.
 import { useReactFlow } from "@xyflow/react";
 import { type Dispatch, type MouseEvent, type SetStateAction, useState } from "react";
-import type { Artifact } from "../shared/model";
+import { type Artifact, defaultSize } from "../shared/model";
 import { type Hit, type Location, pick } from "./anchors";
 import type { useAnnotations } from "./Comments";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
 import type { ArtifactNode } from "./nodes";
-import type { Action } from "./TopBar";
 import type { useOrganize } from "./useOrganize";
 
 /** Size of a new note. */
-export const NOTE = { w: 220, h: 96 };
+export const NOTE = defaultSize("note", "");
 
 type Options = {
   nodes: ArtifactNode[]; setNodes: Dispatch<SetStateAction<ArtifactNode[]>>;
@@ -76,53 +75,36 @@ export function useCanvasMenu({ nodes, setNodes, folder, folders, open, setOpen,
     if (move) return moveItems(now);
     const { id, kind } = one.data.artifact;
     const many = on.length > 1;
-    const last = { label: `Delete${many ? ` (${on.length})` : ""}`, keys: "⌫", danger: true, run: () => organize.remove(now) };
+    const last = { label: `Delete${many ? ` (${on.length})` : ""}`, keys: "⌫", danger: true, bar: true, run: () => organize.remove(now) };
     if (kind === "folder" && !many) return [
-      { label: "Open", keys: "↵", run: () => go(id) },
-      { label: "Rename", keys: "F2", run: () => setOpen(id) },
+      { label: "Open", keys: "↵", bar: true, run: () => go(id) },
+      { label: "Rename", keys: "F2", bar: true, run: () => setOpen(id) },
       { label: "Take apart", keys: "⇧⌘G", run: () => organize.ungroup(id) },
       last,
     ];
+    const chooseFolder = (from?: HTMLElement) => {
+      const r = from?.getBoundingClientRect();
+      setMenu({ ids: now, move: true, ...(r ? { x: r.left, y: r.bottom + 6 } : { x, y }) });
+    };
     const withFolder = on.some((n) => n.type === "folder");
     return [
       ...(many ? [] : [
         ...(kind === "note" && open !== id && !comments.mode ? [{ label: "Edit", run: () => setOpen(id) }] : []),
-        { label: "Full view", ...(kind === "note" ? {} : { keys: "↵" }), run: () => setFull(id) },
+        { label: "Full view", ...(kind === "note" ? {} : { keys: "↵" }), bar: true, run: () => setFull(id) },
       ]),
       ...(part ? [{ label: "Comment", run: () => void comment(part) }] : []),
       ...(withFolder ? [] : [
-        ...(many ? [{ label: "New folder", keys: "⌘G", run: () => void organize.group(now) }] : []),
-        { label: "Move to…", run: () => setMenu({ x, y, ids: now, move: true }) },
+        ...(many ? [{ label: "New folder", keys: "⌘G", bar: true, run: () => void organize.group(now) }] : []),
+        { label: "Move to…", bar: true, run: chooseFolder },
       ]),
-      ...(many ? [{ label: "Tidy up", run: () => organize.tidyUp(now) }] : []),
+      ...(many ? [{ label: "Tidy up", bar: true, run: () => organize.tidyUp(now) }] : []),
       { label: many ? "Show selection" : "Show whole card", run: () => frame(now) },
       last,
     ];
   };
   const selected = nodes.filter((n) => n.selected);
   /** The most used of the above for the marked cards. */
-  const actions = (): Action[] => {
-    const ids = selected.map((n) => n.id);
-    const [one] = selected;
-    if (!one) return [];
-    const { id } = one;
-    const many = ids.length > 1;
-    const last = { label: `Delete${many ? ` (${ids.length})` : ""}`, danger: true, run: () => organize.remove(ids) };
-    if (one.type === "folder" && !many) return [{ label: "Open", run: () => go(id) }, { label: "Rename", run: () => setOpen(id) }, last];
-    const move = (from: HTMLElement) => {
-      const r = from.getBoundingClientRect();
-      setMenu({ x: r.left, y: r.bottom + 6, ids, move: true });
-    };
-    return [
-      ...(many ? [] : [{ label: "Full view", run: () => setFull(id) }]),
-      ...(selected.some((n) => n.type === "folder") ? [] : [
-        ...(many ? [{ label: "New folder", run: () => void organize.group(ids) }] : []),
-        { label: "Move to…", run: move },
-      ]),
-      ...(many ? [{ label: "Tidy up", run: () => organize.tidyUp(ids) }] : []),
-      last,
-    ];
-  };
+  const actions = () => (selected.length ? itemsOf({ x: 0, y: 0, ids: selected.map((n) => n.id) }).filter((i) => i.bar) : []);
   const items = menu ? itemsOf(menu) : [];
   return {
     open: show,

@@ -22,7 +22,7 @@ type Options = {
   /** Shows a surface with these cards in view. */
   go(folder: string | null, focus?: string[]): void;
   say(text: string, action: string, run: () => void): void;
-  fail(what: string): (e: unknown) => void;
+  fail(what: string): (e: unknown) => false;
   places: ReturnType<typeof usePlaces>;
   undo: ReturnType<typeof useUndo>;
 };
@@ -77,10 +77,7 @@ export function useOrganize({ client, threadId, folder, last, apply, setNodes, s
     const was = card(id)?.title;
     if (was === undefined) return;
     const set = async (name: string) => apply.current(await inOrder(() => client.call("rename", { threadId, id, title: name })));
-    const done = set(title).then(() => true, (e) => {
-      fail("The folder was not renamed")(e);
-      return false;
-    });
+    const done = set(title).then(() => true, fail("The folder was not renamed"));
     undo.push({ ids: [id], done, surface: null, back: () => set(was) });
   }, [client, threadId, card, apply, inOrder, fail, undo]);
 
@@ -106,10 +103,7 @@ export function useOrganize({ client, threadId, folder, last, apply, setNodes, s
     }).then((s) => {
       apply.current(s);
       return true;
-    }, (e) => {
-      fail("It was not put back")(e);
-      return false;
-    });
+    }, fail("It was not put back"));
     undo.push({ ids: [id], done, surface: folder.current, back: async () => apply.current(await inOrder(() => client.call("remove", { threadId, ids: [id] }))) });
     if (!(await done) || here) return;
     const now = card(id);
