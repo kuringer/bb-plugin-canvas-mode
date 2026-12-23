@@ -38,7 +38,7 @@ function Table({ table }: { table: TableContent }) {
       <tbody>
         {table.rows.map((r, ri) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: rows have no identity, the whole table is replaced on change
-          <tr key={ri}>{table.columns.map((c, i) => <td key={keyOf(c, i)} className={numeric[i] ? "p-num" : undefined}>{typeof r[i] === "number" ? (r[i] as number).toLocaleString("sk-SK") : r[i]}</td>)}</tr>
+          <tr key={ri}>{table.columns.map((c, i) => <td key={keyOf(c, i)} className={numeric[i] ? "p-num" : undefined}>{typeof r[i] === "number" ? (r[i] as number).toLocaleString() : r[i]}</td>)}</tr>
         ))}
       </tbody>
     </table>

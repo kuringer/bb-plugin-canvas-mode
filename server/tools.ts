@@ -4,6 +4,7 @@ import { z } from "zod";
 import { type Artifact, chartSchema, HEAD_H, type Kind, KIND_LABEL, NOTE_MAX, overlaps, tableSchema, TEXT_MAX } from "../shared/model";
 import type { Images } from "./images";
 import { CanvasError, type Store } from "./store";
+import { contents, oneLine, quote } from "./words";
 
 const TOOLS = ["canvas_mode_read", "canvas_mode_create", "canvas_mode_update", "canvas_mode_move", "canvas_mode_delete"];
 const INSTRUCTIONS = [
@@ -33,7 +34,7 @@ type Field = keyof typeof FIELD_KIND;
 type Content = z.infer<z.ZodObject<typeof contentFields>>;
 
 const line = (a: Artifact) =>
-  `${a.id} | ${KIND_LABEL[a.kind]} | “${a.title}” | rev ${a.rev} | x ${a.x}, y ${a.y}, ${a.w} x ${a.h}${a.placedBy === "user" ? " | placed by the user" : ""}${a.writtenBy === "user" ? " | written by the user" : a.writtenBy === "both" ? " | written by the agent, edited by the user" : ""}`;
+  `${a.id} | ${KIND_LABEL[a.kind]} | ${oneLine(a.title)} | rev ${a.rev} | x ${a.x}, y ${a.y}, ${a.w} x ${a.h}${a.placedBy === "user" ? " | placed by the user" : ""}${a.writtenBy === "user" ? " | written by the user" : a.writtenBy === "both" ? " | written by the agent, edited by the user" : ""}`;
 
 function onlyField(input: Content): Field | null {
   const set = (Object.keys(FIELD_KIND) as Field[]).filter((f) => input[f] !== undefined);
@@ -96,11 +97,11 @@ export function registerTools(bb: BbPluginApi, store: Store, images: Images) {
       run(() => {
         if (!ids?.length) {
           const all = store.live(threadId);
-          return all.length ? all.map((a) => line(a) + (a.kind === "note" ? `\n  > ${a.content.replace(/\n/g, "\n  > ")}` : "")).join("\n") : "The canvas is empty.";
+          return all.length ? all.map((a) => line(a) + (a.kind === "note" ? quote(a.content) : "")).join("\n") : "The canvas is empty.";
         }
         const found = ids.map((i) => store.get(threadId, i));
         store.setWorking(threadId, ids);
-        return found.map((a) => `${line(a)}\n${a.content}`).join("\n\n---\n\n");
+        return contents(found.map((a) => ({ head: line(a), content: a.content })));
       }),
   });
   bb.agents.registerTool({
@@ -115,7 +116,7 @@ export function registerTools(bb: BbPluginApi, store: Store, images: Images) {
         const content = await stored(threadId, field, input);
         const a = await keep(field, content, signal, () => store.create(threadId, { kind: FIELD_KIND[field], title, content, x, y, w, h: field === "html" && h !== undefined ? h + HEAD_H : h }, "agent"));
         const under = store.live(threadId).filter((o) => o.id !== a.id && overlaps(a, o));
-        return `Created: ${line(a)}${under.length ? `\nWarning: it overlaps ${under.map((o) => `${o.id} “${o.title}”`).join(", ")}. Move it with canvas_mode_move.` : ""}`;
+        return `Created: ${line(a)}${under.length ? `\nWarning: it overlaps ${under.map((o) => `${o.id} ${oneLine(o.title)}`).join(", ")}. Move it with canvas_mode_move.` : ""}`;
       }),
   });
   bb.agents.registerTool({

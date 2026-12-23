@@ -76,7 +76,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
   };
   const alive = (threadId: string, id: string) => {
     const r = row(threadId, id);
-    if (r.deleted_at !== null) throw new CanvasError(`Artifact ${id} “${r.title}” is deleted.`);
+    if (r.deleted_at !== null) throw new CanvasError(`Artifact ${id} is deleted.`);
     return r;
   };
 

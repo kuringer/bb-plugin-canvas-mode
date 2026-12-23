@@ -7,7 +7,7 @@ A [bb](https://getbb.app) plugin that turns a thread into a canvas. The agent la
 ## Install
 
 ```sh
-bb plugin install github:kuringer/bb-plugin-canvas-mode
+bb plugin install git:https://github.com/kuringer/bb-plugin-canvas-mode
 ```
 
 ## Use
@@ -32,7 +32,9 @@ Kinds of cards: page (HTML), text, table, chart, image, note.
 
 - Desktop only. On a phone the thread stays in the regular chat.
 - A thread opened from the sidebar starts in the chat view.
-- Pages have no network: images and fonts must be inside the page. A page cannot reach bb, your cookies or other threads. This is not a full defence against a page built to leak data (Chromium cannot block WebRTC completely), so do not put somebody else's script and confidential numbers into one page.
+- Pages have no network: images and fonts must be inside the page. A page cannot reach bb, your cookies or other threads. This is not a full defence against a page built to leak data (Chromium cannot block WebRTC completely, Safari may still open a connection for `preconnect`), so do not put somebody else's script and confidential numbers into one page.
+- A page runs in the same browser tab as bb. A page with an endless loop freezes the tab, also when you open that canvas again: reload, stay in **Chat** and ask the agent to delete the card.
+- A page that focuses its own field while you type can take a letter before the message box gets the keyboard back.
 - Older versions of a card are not kept. Undo brings back deleted cards only.
 - Everything stays in bb's data folder on your machine. The plugin sends nothing anywhere.
 
@@ -41,6 +43,7 @@ Kinds of cards: page (HTML), text, table, chart, image, note.
 ```sh
 npm install
 npm run gate                      # lint, types, unit tests, build, unused code, SDK types
+npx playwright install chromium   # once, the browser for e2e
 npm run e2e -- --workers=2        # the page against the real server.ts on a fake host
 ```
 

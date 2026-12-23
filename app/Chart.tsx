@@ -2,7 +2,7 @@
 import type { ChartContent } from "../shared/model";
 
 const COLORS = ["var(--p-c1)", "var(--p-c2)", "var(--p-c3)", "var(--p-c4)", "var(--p-c5)"];
-const nf = new Intl.NumberFormat("sk-SK", { maximumFractionDigits: 2 });
+const nf = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 
 /** Round ticks that cover the values and always contain 0. */
 export function ticksFor(values: readonly number[], count = 4): number[] {

@@ -269,3 +269,11 @@ test("the agent deletes the card the user is dragging: the others of the selecti
   await agent.tool("canvas_mode_move", { items: [{ id: a, x: 300, y: 100 }] });
   await expect.poll(() => placeOf(page, "Direction A")).toEqual([300, 100]);
 });
+
+test("numbers follow the language of the browser", async ({ page, request }) => {
+  const agent = await start(page, request);
+  await agent.tool("canvas_mode_create", { name: "Prices", table: { columns: ["Item", "Price"], rows: [["Bread", 1234.5]] }, x: 0, y: 0 });
+  await agent.tool("canvas_mode_create", { name: "Orders", chart: { type: "bar", labels: ["Mon"], series: [{ name: "Orders", values: [1234.5] }] }, x: 500, y: 0 });
+  await expect(card(page, "Prices").getByText("1,234.5", { exact: true })).toBeVisible();
+  await expect(card(page, "Orders").getByText("1,234.5", { exact: true })).toBeVisible();
+});
