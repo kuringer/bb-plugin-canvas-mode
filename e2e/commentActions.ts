@@ -59,3 +59,23 @@ export async function shot(page: Page, name: string) {
   if (dir) await page.screenshot({ path: `${dir}/${name}.png` });
 }
 export const away = (page: Page) => page.locator(".react-flow__pane").click({ position: { x: 5, y: 300 } });
+
+/** A small text card; `x` keeps the cards of 1 test apart. */
+export const text = (name: string, x: number) => ({ name, text: `# ${name}`, x, y: 0, w: 260, h: 170 });
+export const node = (page: Page, name: string) => page.locator(".react-flow__node", { hasText: name }).last();
+/** The card as the server has it. */
+export async function saved(a: Awaited<ReturnType<typeof start>>, title: string) {
+  const c = (await a.post<Snapshot>("rpc/canvas")).artifacts.find((x) => x.title === title);
+  if (!c) throw new Error(`no ${title}`);
+  return c;
+}
+/** The user drags a card by its head. */
+export async function drag(page: Page, name: string, dx: number, dy: number) {
+  const b = await node(page, name).locator(".p-head").boundingBox();
+  if (!b) throw new Error("no card");
+  await page.mouse.move(b.x + 40, b.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(b.x + 40 + dx, b.y + 8 + dy, { steps: 6 });
+  await page.mouse.up();
+}
+export const undo = (page: Page) => page.keyboard.press("ControlOrMeta+z");

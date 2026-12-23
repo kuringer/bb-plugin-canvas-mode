@@ -80,8 +80,6 @@ export function FullView({ artifact, cards, from }: { artifact: Artifact; cards:
   }, []);
   const latest = useRef(step);
   latest.current = step;
-  const leave = useRef(close);
-  leave.current = close;
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const t = e.target;
@@ -96,7 +94,6 @@ export function FullView({ artifact, cards, from }: { artifact: Artifact; cards:
       if (e.key === "ArrowRight") latest.current(1);
       else if (e.key === "ArrowLeft") latest.current(-1);
       else if (e.key === "Enter" && !t.closest("button,a")) canvas?.querySelector<HTMLElement>(".p-dock :is([contenteditable=true],input,textarea)")?.focus();
-      else if (e.key === "Escape" && t === document.body) leave.current();
       else return;
       e.preventDefault();
     };

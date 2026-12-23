@@ -1,26 +1,9 @@
 // The user and the agent change the canvas at the same time, or the connection is slow.
 import { expect, type Page, test } from "@playwright/test";
-import type { Artifact, Snapshot } from "../shared/model";
-import { start } from "./commentActions";
+import type { Artifact } from "../shared/model";
+import { drag, node, saved, start, text, undo } from "./commentActions";
 
-type Agent = Awaited<ReturnType<typeof start>>;
-const text = (name: string, x: number) => ({ name, text: `# ${name}`, x, y: 0, w: 260, h: 170 });
-const node = (page: Page, name: string) => page.locator(".react-flow__node", { hasText: name }).last();
 const flap = (page: Page) => page.locator(".p-folder-flap");
-const saved = async (a: Agent, title: string) => {
-  const c = (await a.post<Snapshot>("rpc/canvas")).artifacts.find((x) => x.title === title);
-  if (!c) throw new Error(`no ${title}`);
-  return c;
-};
-async function drag(page: Page, name: string, dx: number, dy: number) {
-  const b = await node(page, name).locator(".p-head").boundingBox();
-  if (!b) throw new Error("no card");
-  await page.mouse.move(b.x + 40, b.y + 8);
-  await page.mouse.down();
-  await page.mouse.move(b.x + 40 + dx, b.y + 8 + dy, { steps: 6 });
-  await page.mouse.up();
-}
-const undo = (page: Page) => page.keyboard.press("ControlOrMeta+z");
 const overlap = (a: Artifact, b: Artifact) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 async function withBox(page: Page, cards: Record<string, unknown>[]) {
   const a = await start(page, cards);

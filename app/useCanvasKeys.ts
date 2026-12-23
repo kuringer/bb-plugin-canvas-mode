@@ -1,8 +1,9 @@
 // Keys on the canvas. The full view has its own, only undo and Escape are common.
-import type { Dispatch, KeyboardEvent, SetStateAction } from "react";
+import { type Dispatch, type SetStateAction, useEffect, useRef } from "react";
 import type { ArtifactNode } from "./nodes";
 import type { useOrganize } from "./useOrganize";
 
+type Key = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "shiftKey" | "target">;
 type Options = {
   selected: readonly ArtifactNode[];
   /** The open folder. */
@@ -22,7 +23,7 @@ type Options = {
 
 /** The returned function says false for a key it does not know. */
 export function useCanvasKeys({ selected, folder, full, open, commenting, setNodes, setOpen, setFull, go, organize, undo }: Options) {
-  return (e: KeyboardEvent): boolean => {
+  const press = (e: Key): boolean => {
     const target = e.target as HTMLElement;
     const mod = e.metaKey || e.ctrlKey;
     const key = e.key.toLowerCase();
@@ -53,4 +54,13 @@ export function useCanvasKeys({ selected, folder, full, open, commenting, setNod
     } else return false;
     return true;
   };
+  // The button or the field that had the focus is gone: the key comes to the body, but it belongs to the canvas.
+  const latest = useRef(press);
+  latest.current = press;
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.target === document.body && !e.defaultPrevented && latest.current(e)) e.preventDefault(); };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
+  return press;
 }

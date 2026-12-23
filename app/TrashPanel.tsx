@@ -43,7 +43,7 @@ export function TrashPanel({ count, version, load, onRestore, onEmpty }: Props) 
       e.preventDefault();
       setPull(null);
       setOpen(false);
-      box.current?.querySelector("button")?.focus();
+      box.current?.querySelector<HTMLElement>(".p-pill")?.focus();
     };
     window.addEventListener("pointerdown", away, true);
     window.addEventListener("keydown", key, true);
