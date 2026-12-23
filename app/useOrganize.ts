@@ -14,11 +14,11 @@ type Options = {
   client: Client;
   threadId: string;
   folder: RefObject<string | null>;
-  last: RefObject<Snapshot | null>;
+  snapshot: RefObject<Snapshot | null>;
   apply: RefObject<(s: Snapshot) => void>;
   setNodes: Dispatch<SetStateAction<ArtifactNode[]>>;
   /** Opens the name of a new folder. */
-  setOpen(id: string | null): void;
+  setEditing(id: string | null): void;
   /** Shows a surface with these cards in view. */
   go(folder: string | null, focus?: string[]): void;
   say(text: string, action: string, run: () => void): void;
@@ -27,10 +27,10 @@ type Options = {
   undo: ReturnType<typeof useUndo>;
 };
 
-export function useOrganize({ client, threadId, folder, last, apply, setNodes, setOpen, go, say, fail, places, undo }: Options) {
+export function useOrganize({ client, threadId, folder, snapshot, apply, setNodes, setEditing, go, say, fail, places, undo }: Options) {
   const flow = useReactFlow<ArtifactNode>();
   const { change, wasAt, arrange, inOrder, remember, save } = places;
-  const card = useCallback((id: string) => last.current?.artifacts.find((a) => a.id === id), [last]);
+  const card = useCallback((id: string) => snapshot.current?.artifacts.find((a) => a.id === id), [snapshot]);
   const label = useCallback((ids: readonly string[]) => {
     const one = ids.length === 1 && ids[0] ? card(ids[0]) : undefined;
     return one ? (one.kind === "note" ? "note" : one.title) : cardCount(ids.length);
@@ -60,18 +60,18 @@ export function useOrganize({ client, threadId, folder, last, apply, setNodes, s
     if (!(await done)) return;
     if (folder.current !== null) go(null, [made]);
     setNodes((prev) => prev.map((n) => ({ ...n, selected: n.id === made })));
-    setOpen(made);
-  }, [client, threadId, folder, apply, change, wasAt, inOrder, undo, go, setOpen, setNodes]);
+    setEditing(made);
+  }, [client, threadId, folder, apply, change, wasAt, inOrder, undo, go, setEditing, setNodes]);
 
   const ungroup = useCallback((id: string) => {
-    const ids = (last.current?.artifacts ?? []).filter((a) => a.parent === id).map((a) => a.id);
+    const ids = (snapshot.current?.artifacts ?? []).filter((a) => a.parent === id).map((a) => a.id);
     const before = wasAt(ids);
     const done = change([id], () => client.call("ungroup", { threadId, id }), "The folder was not taken apart");
     undo.push({ ids: [id, ...ids], done, surface: null, back: async () => apply.current(await inOrder(async () => {
       const s = await client.call("restore", { threadId, ids: [id] });
       return before.length ? client.call("arrange", { threadId, items: before }) : s;
     })) }, `Taken apart: ${label([id])}`);
-  }, [client, threadId, last, apply, change, wasAt, inOrder, label, undo]);
+  }, [client, threadId, snapshot, apply, change, wasAt, inOrder, label, undo]);
 
   const rename = useCallback((id: string, title: string) => {
     const was = card(id)?.title;

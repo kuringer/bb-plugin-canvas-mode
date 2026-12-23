@@ -47,7 +47,7 @@ export const FolderCard = memo(function FolderCard({ id, data, selected }: NodeP
   const { artifact, inside = [] } = data;
   const card = useCard();
   const drop = useContext(DropContext);
-  const renaming = card.open === id;
+  const renaming = card.editing === id;
   const box = useRef<HTMLElement>(null);
   const over = drop?.id === id ? (drop.opening ? "opening" : "over") : undefined;
   return (
@@ -70,14 +70,14 @@ export const FolderCard = memo(function FolderCard({ id, data, selected }: NodeP
             onDone={(next) => {
               // The next key belongs to the folder, not to a field that is gone.
               if (box.current?.contains(document.activeElement)) box.current.closest<HTMLElement>(".p-canvas")?.focus({ preventScroll: true });
-              card.setOpen(null);
+              card.setEditing(null);
               const title = next?.trim();
               if (title && title !== artifact.title) card.rename(id, title);
             }}
           />
         ) : (
           // biome-ignore lint/a11y/noStaticElementInteractions: F2 and the menu rename too
-          <span title={artifact.title} onDoubleClick={(e) => { e.stopPropagation(); card.setOpen(id); }}>{artifact.title}</span>
+          <span title={artifact.title} onDoubleClick={(e) => { e.stopPropagation(); card.setEditing(id); }}>{artifact.title}</span>
         )}
       </div>
     </article>

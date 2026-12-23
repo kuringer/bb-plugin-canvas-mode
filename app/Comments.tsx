@@ -1,3 +1,4 @@
+// Comments: their mode, the editor, the chips and saving. The marks on the cards are in CommentMarks.tsx.
 import { createContext, type RefObject, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Annotation, COMMENT_MAX, type Draft } from "../shared/comments";
 import type { Snapshot } from "../shared/model";
@@ -8,13 +9,13 @@ import "./comments.css";
 type Editor = Pick<Draft, "artifactId" | "anchor"> & { at: DOMRect; comment?: Annotation; preview?: Hit };
 type Options = {
   root: RefObject<HTMLElement | null>; threadId: string; snapshot: Snapshot | null;
-  apply(s: Snapshot): void; setOpen(id: string | null): void; fail(what: string): (e: unknown) => false;
+  apply(s: Snapshot): void; setEditing(id: string | null): void; fail(what: string): (e: unknown) => false;
 };
 
 const NO_COMMENTS: Snapshot["comments"] = [];
 const isUnsaved = (editor: Editor | null, typed: string) => !!editor && !!typed.trim() && typed.trim() !== editor.comment?.text;
 
-export function useAnnotations({ root, threadId, snapshot, apply, setOpen, fail }: Options) {
+export function useAnnotations({ root, threadId, snapshot, apply, setEditing, fail }: Options) {
   const { client } = useHost();
   const [mode, setMode] = useState(false);
   const [editor, setEditor] = useState<Editor | null>(null);
@@ -42,7 +43,7 @@ export function useAnnotations({ root, threadId, snapshot, apply, setOpen, fail 
     };
     const toggle = () => {
       void flush();
-      setOpen(null);
+      setEditing(null);
       setMode(!mode);
     };
     function edit(comment: Annotation, trigger: Element) {
@@ -98,7 +99,7 @@ export function useAnnotations({ root, threadId, snapshot, apply, setOpen, fail 
       }));
     }
     return { mode, toggle, locations, editor: shown, orphan, typed, title, close, comments, add, edit, drop, flush, saving, field };
-  }, [client, threadId, root, apply, setOpen, fail, mode, editor, shown, title, orphan, comments, saving]);
+  }, [client, threadId, root, apply, setEditing, fail, mode, editor, shown, title, orphan, comments, saving]);
   const { toggle, close, flush } = api;
   useEffect(() => {
     const key = (e: KeyboardEvent) => {

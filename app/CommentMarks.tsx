@@ -1,3 +1,4 @@
+// Comments on 1 card: the gestures that pick a part, the marks of the parts and the pins.
 import { useViewport } from "@xyflow/react";
 import { type MouseEvent, type PointerEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Annotation } from "../shared/comments";

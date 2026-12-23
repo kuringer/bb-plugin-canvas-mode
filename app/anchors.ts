@@ -1,3 +1,4 @@
+// The place of a comment: what lies under the pointer, its address and quote, and finding it again after a change.
 import { type Anchor, QUOTE_MAX } from "../shared/comments";
 import type { Artifact, Box } from "../shared/model";
 import { probe } from "./pageBridge";

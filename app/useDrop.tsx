@@ -40,10 +40,10 @@ export function useDrop({ root, folder, open }: {
   const [target, setTarget] = useState<Target | null>(null);
   const [opening, setOpening] = useState(false);
   const [at, setAt] = useState<Point>({ x: 0, y: 0 });
-  const now = useRef<{ drag: Drag; target: Target | null; at: Point; cancelled: boolean } | null>(null);
+  const dragging = useRef<{ drag: Drag; target: Target | null; at: Point; cancelled: boolean } | null>(null);
 
   const look = useCallback(() => {
-    const d = now.current;
+    const d = dragging.current;
     if (!d || !root.current) return;
     const next = targetAt(root.current, d.at, d.drag, folder.current);
     if (next) setAt(d.at);
@@ -54,13 +54,13 @@ export function useDrop({ root, folder, open }: {
   }, [root, folder]);
   const start = useCallback((cards: readonly Artifact[], from: Point) => {
     const d = { cards, from: folder.current };
-    now.current = { drag: d, target: null, at: from, cancelled: false };
+    dragging.current = { drag: d, target: null, at: from, cancelled: false };
     setDrag(d);
     setTarget(null);
   }, [folder]);
   const end = useCallback(() => {
-    const d = now.current;
-    now.current = null;
+    const d = dragging.current;
+    dragging.current = null;
     setDrag(null);
     setTarget(null);
     setOpening(false);
@@ -71,17 +71,17 @@ export function useDrop({ root, folder, open }: {
   useEffect(() => {
     if (!active) return;
     const move = (e: PointerEvent) => {
-      if (!now.current) return;
-      now.current.at = { x: e.clientX, y: e.clientY };
+      if (!dragging.current) return;
+      dragging.current.at = { x: e.clientX, y: e.clientY };
       look();
     };
     const key = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || !now.current) return;
+      if (e.key !== "Escape" || !dragging.current) return;
       e.preventDefault();
       e.stopPropagation();
-      now.current.cancelled = true;
+      dragging.current.cancelled = true;
       // React Flow has no way to give up a drag: it ends like any other and the canvas puts the cards back.
-      window.dispatchEvent(new MouseEvent("mouseup", { view: window, clientX: now.current.at.x, clientY: now.current.at.y }));
+      window.dispatchEvent(new MouseEvent("mouseup", { view: window, clientX: dragging.current.at.x, clientY: dragging.current.at.y }));
     };
     // The grabbed card may go away without a stop event (the agent deleted it).
     const up = () => window.setTimeout(end);
@@ -102,7 +102,7 @@ export function useDrop({ root, folder, open }: {
     let timer = window.setTimeout(() => {
       setOpening(true);
       timer = window.setTimeout(() => {
-        const d = now.current;
+        const d = dragging.current;
         if (!d) return;
         open(surface, d.drag.cards.map((c) => c.id));
         d.target = null;

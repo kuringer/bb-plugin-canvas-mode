@@ -9,8 +9,8 @@ import type { ArtifactNode } from "./nodes";
 type CardActions = {
   working: ReadonlySet<string>;
   /** The note the user writes, or the folder they rename. */
-  open: string | null;
-  setOpen(id: string | null): void;
+  editing: string | null;
+  setEditing(id: string | null): void;
   /** The card in the full view. */
   full: string | null;
   setFull(id: string | null): void;
@@ -112,12 +112,12 @@ export const ArtifactCard = memo(function ArtifactCard({ id, data, selected, wid
   const card = useCard();
   const parts = useParts(artifact);
   const working = card.working.has(id);
-  const open = card.open === id;
+  const editing = card.editing === id;
   const note = artifact.kind === "note";
   return (
     <>
       <NodeResizer
-        isVisible={selected && !open && !parts.mode}
+        isVisible={selected && !editing && !parts.mode}
         minWidth={MIN_W}
         minHeight={MIN_H}
         lineClassName="p-resize-line"
@@ -133,11 +133,11 @@ export const ArtifactCard = memo(function ArtifactCard({ id, data, selected, wid
         data-kind={artifact.kind}
         data-selected={selected || undefined}
         data-working={working || undefined}
-        data-open={open || undefined}
-        onDoubleClick={() => { if (!parts.mode && !open) (note ? card.setOpen : card.setFull)(id); }}
+        data-editing={editing || undefined}
+        onDoubleClick={() => { if (!parts.mode && !editing) (note ? card.setEditing : card.setFull)(id); }}
       >
         {note ? (
-          <Note artifact={artifact} editing={open} onClose={() => card.setOpen(null)} />
+          <Note artifact={artifact} editing={editing} onClose={() => card.setEditing(null)} />
         ) : (
           <>
             <header className="p-head">
@@ -149,7 +149,7 @@ export const ArtifactCard = memo(function ArtifactCard({ id, data, selected, wid
         )}
         {note && working ? <span className="p-note-working">agent is working</span> : null}
       </article>
-      {!open && card.full !== id && <CommentMarks artifact={artifact} card={parts.card} hover={parts.hover} />}
+      {!editing && card.full !== id && <CommentMarks artifact={artifact} card={parts.card} hover={parts.hover} />}
     </>
   );
 });

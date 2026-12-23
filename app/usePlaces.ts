@@ -13,14 +13,14 @@ type Options = {
   threadId: string;
   /** The open folder, null = the canvas. */
   folder: RefObject<string | null>;
-  last: RefObject<Snapshot | null>;
+  snapshot: RefObject<Snapshot | null>;
   setNodes: Dispatch<SetStateAction<ArtifactNode[]>>;
   apply: RefObject<(s: Snapshot) => void>;
   fail(what: string): (e: unknown) => false;
   undo: ReturnType<typeof useUndo>;
 };
 
-export function usePlaces({ root, client, threadId, folder, last, setNodes, apply, fail, undo }: Options) {
+export function usePlaces({ root, client, threadId, folder, snapshot, setNodes, apply, fail, undo }: Options) {
   const flow = useReactFlow<ArtifactNode>();
   /** Cards the user drags or resizes, or whose new place no snapshot contains yet: `at` = the version that does. */
   const held = useRef(new Map<string, { hold: number; at: number }>());
@@ -34,13 +34,13 @@ export function usePlaces({ root, client, threadId, folder, last, setNodes, appl
 
   /** Lets go of the cards whose place the last snapshot contains and draws it. */
   const settle = useCallback(() => {
-    const now = last.current;
+    const now = snapshot.current;
     if (!now) return;
     for (const map of [held.current, away.current]) for (const [id, { at }] of map) if (at <= now.version) map.delete(id);
     const keep = new Set(held.current.keys());
     const surface = { folder: folder.current, carried: carried.current, away: new Set(away.current.keys()) };
     setNodes((prev) => mergeNodes(prev, now, keep, surface));
-  }, [setNodes, last, folder]);
+  }, [setNodes, snapshot, folder]);
   /** Every hold is its own: the confirmation of an older move must not let go of a card the user moves again. */
   const mark = useCallback((map: typeof held.current, ids: readonly string[]) => {
     const mine = ++holds.current;
@@ -128,11 +128,11 @@ export function usePlaces({ root, client, threadId, folder, last, setNodes, appl
   }, [send, fail, undo, folder, apply, client, threadId]);
 
   /** What to send to `arrange` to have the cards where they are now, or were before the current gesture. */
-  const wasAt = useCallback((ids: readonly string[]) => (last.current?.artifacts ?? []).filter((a) => ids.includes(a.id)).map((a) => {
+  const wasAt = useCallback((ids: readonly string[]) => (snapshot.current?.artifacts ?? []).filter((a) => ids.includes(a.id)).map((a) => {
     // A move the snapshot does not know yet is on the screen.
     const from = starts.current.get(a.id) ?? (a.parent === folder.current ? flow.getNode(a.id)?.position : undefined) ?? a;
     return { id: a.id, parent: a.parent, x: from.x, y: from.y };
-  }), [last, folder, flow]);
+  }), [snapshot, folder, flow]);
   /** Runs a change that answers with a snapshot. `seen` = the cards stay on the screen where the user dropped them. */
   const change = useCallback(async (ids: readonly string[], work: () => Promise<Snapshot>, what: string, seen = false) => {
     const release = seen ? hold(ids) : hide(ids);

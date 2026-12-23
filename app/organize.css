@@ -92,7 +92,7 @@
 .p-app .p-full-area { position: absolute; inset: 60px 16px calc(var(--p-dock-h, 120px) + 28px); outline: none; }
 .p-app .p-full-area:focus-visible { outline: none; }
 .p-full-card { width: 100%; height: 100%; }
-.p-app .p-full-card[data-open] { box-shadow: 0 0 0 1px var(--p-line); }
+.p-app .p-full-card[data-live] { box-shadow: 0 0 0 1px var(--p-line); }
 .p-app .p-full-card[data-working] { box-shadow: 0 0 0 2px var(--p-work); }
 .p-full-card.p-note { padding: clamp(20px, 5%, 56px); font-size: 20px; }
 .p-full-card.p-note > .p-body { height: 100%; }

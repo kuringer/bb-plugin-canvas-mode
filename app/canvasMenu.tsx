@@ -15,7 +15,7 @@ type Options = {
   nodes: ArtifactNode[]; setNodes: Dispatch<SetStateAction<ArtifactNode[]>>;
   /** The open folder and all folders of the canvas. */
   folder: string | null; folders: readonly Artifact[];
-  open: string | null; setOpen(id: string): void;
+  editing: string | null; setEditing(id: string): void;
   setFull(id: string): void;
   go(folder: string | null): void;
   comments: ReturnType<typeof useAnnotations>;
@@ -27,7 +27,7 @@ type Options = {
 /** `ids` empty = the empty canvas. `part` = what lies under the pointer of 1 card, for a comment. `move` = the choice of a folder. */
 type Menu = { x: number; y: number; ids: string[]; move?: boolean; part?: { at: Location; hit: Promise<Hit | null> } };
 
-export function useCanvasMenu({ nodes, setNodes, folder, folders, open, setOpen, setFull, go, comments, addNote, frame, organize }: Options) {
+export function useCanvasMenu({ nodes, setNodes, folder, folders, editing, setEditing, setFull, go, comments, addNote, frame, organize }: Options) {
   const flow = useReactFlow<ArtifactNode>();
   const [menu, setMenu] = useState<Menu | null>(null);
 
@@ -60,46 +60,46 @@ export function useCanvasMenu({ nodes, setNodes, folder, folders, open, setOpen,
     ...folders.filter((f) => f.id !== folder).map((f) => ({ id: f.id, label: f.title, run: () => organize.moveTo(ids, f.id) })),
     { label: "New folder", run: () => void organize.group(ids) },
   ];
-  const itemsOf = ({ x, y, ids, part, move }: Menu): MenuItem[] => {
-    if (ids.length === 0) return [
+  const itemsOf = ({ x, y, ids: asked, part, move }: Menu): MenuItem[] => {
+    if (asked.length === 0) return [
       { label: "Add note here", run: () => noteAt({ x, y }) },
       ...(folder === null ? [{ label: "New folder here", run: () => void organize.group([], flow.screenToFlowPosition({ x, y })) }] : [{ label: "Back to the canvas", keys: "esc", run: () => go(null) }]),
       ...(all.length > 1 ? [{ label: "Tidy up", run: () => organize.tidyUp(all) }] : []),
       { label: "Show whole canvas", run: () => frame() },
     ];
     // The agent may have deleted some of them since.
-    const on = nodes.filter((n) => ids.includes(n.id));
+    const on = nodes.filter((n) => asked.includes(n.id));
     const [one] = on;
     if (!one) return [];
-    const now = on.map((n) => n.id);
-    if (move) return moveItems(now);
+    const ids = on.map((n) => n.id);
+    if (move) return moveItems(ids);
     const { id, kind } = one.data.artifact;
     const many = on.length > 1;
-    const last = { label: `Delete${many ? ` (${on.length})` : ""}`, keys: "⌫", danger: true, bar: true, run: () => organize.remove(now) };
+    const remove = { label: `Delete${many ? ` (${on.length})` : ""}`, keys: "⌫", danger: true, bar: true, run: () => organize.remove(ids) };
     if (kind === "folder" && !many) return [
       { label: "Open", keys: "↵", bar: true, run: () => go(id) },
-      { label: "Rename", keys: "F2", bar: true, run: () => setOpen(id) },
+      { label: "Rename", keys: "F2", bar: true, run: () => setEditing(id) },
       { label: "Take apart", keys: "⇧⌘G", run: () => organize.ungroup(id) },
-      last,
+      remove,
     ];
     const chooseFolder = (from?: HTMLElement) => {
       const r = from?.getBoundingClientRect();
-      setMenu({ ids: now, move: true, ...(r ? { x: r.left, y: r.bottom + 6 } : { x, y }) });
+      setMenu({ ids, move: true, ...(r ? { x: r.left, y: r.bottom + 6 } : { x, y }) });
     };
     const withFolder = on.some((n) => n.type === "folder");
     return [
       ...(many ? [] : [
-        ...(kind === "note" && open !== id && !comments.mode ? [{ label: "Edit", run: () => setOpen(id) }] : []),
+        ...(kind === "note" && editing !== id && !comments.mode ? [{ label: "Edit", run: () => setEditing(id) }] : []),
         { label: "Full view", ...(kind === "note" ? {} : { keys: "↵" }), bar: true, run: () => setFull(id) },
       ]),
       ...(part ? [{ label: "Comment", run: () => void comment(part) }] : []),
       ...(withFolder ? [] : [
-        ...(many ? [{ label: "New folder", keys: "⌘G", bar: true, run: () => void organize.group(now) }] : []),
+        ...(many ? [{ label: "New folder", keys: "⌘G", bar: true, run: () => void organize.group(ids) }] : []),
         { label: "Move to…", bar: true, run: chooseFolder },
       ]),
-      ...(many ? [{ label: "Tidy up", bar: true, run: () => organize.tidyUp(now) }] : []),
-      { label: many ? "Show selection" : "Show whole card", run: () => frame(now) },
-      last,
+      ...(many ? [{ label: "Tidy up", bar: true, run: () => organize.tidyUp(ids) }] : []),
+      { label: many ? "Show selection" : "Show whole card", run: () => frame(ids) },
+      remove,
     ];
   };
   const selected = nodes.filter((n) => n.selected);

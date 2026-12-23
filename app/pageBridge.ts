@@ -1,3 +1,4 @@
+// Questions to the probe in an untrusted page. An answer counts only from the right frame, for this request and in this shape.
 import { z } from "zod";
 import type { Anchor } from "../shared/comments";
 import { QUOTE_MAX } from "../shared/comments";

@@ -11,7 +11,7 @@ export function useFrameGuard() {
       const frame = document.activeElement;
       if (!(frame instanceof HTMLIFrameElement) || !frame.matches(".p-app .p-frame")) return;
       // In the full view a click into the page is how the user goes there.
-      if (frame.closest("[data-open]") && frame.matches(":hover")) return;
+      if (frame.closest("[data-live]") && frame.matches(":hover")) return;
       frame.blur();
       if (mine?.isConnected) mine.focus({ preventScroll: true });
     });
