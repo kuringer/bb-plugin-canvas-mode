@@ -2,8 +2,9 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { type Artifact, chartSchema, HEAD_H, type Kind, NOTE_MAX, overlaps, TEXT_MAX, TITLE_MAX, tableSchema } from "../shared/model";
+import { CanvasError, MissingArtifact } from "./db";
 import type { Images } from "./images";
-import { CanvasError, type Store } from "./store";
+import type { Store } from "./store";
 import { contents, oneLine, quote } from "./words";
 
 const TOOLS = ["canvas_mode_read", "canvas_mode_create", "canvas_mode_update", "canvas_mode_move", "canvas_mode_delete"];
@@ -34,8 +35,10 @@ const FIELD_KIND = { html: "page", text: "text", table: "table", chart: "chart",
 type Field = keyof typeof FIELD_KIND;
 type Content = z.infer<z.ZodObject<typeof contentFields>>;
 
+const WRITTEN = { agent: "", user: " | written by the user", both: " | written by the agent, edited by the user" };
 const line = (a: Artifact) =>
-  `${a.id} | ${a.kind} | ${oneLine(a.title)} | rev ${a.rev} | x ${a.x}, y ${a.y}, ${a.w} x ${a.h}${a.parent ? ` | in folder ${a.parent}` : ""}${a.placedBy === "user" ? " | placed by the user" : ""}${a.writtenBy === "user" ? " | written by the user" : a.writtenBy === "both" ? " | written by the agent, edited by the user" : ""}`;
+  `${a.id} | ${a.kind} | ${oneLine(a.title)} | rev ${a.rev} | x ${a.x}, y ${a.y}, ${a.w} x ${a.h}` +
+  (a.parent ? ` | in folder ${a.parent}` : "") + (a.placedBy === "user" ? " | placed by the user" : "") + WRITTEN[a.writtenBy];
 
 function onlyField(input: Content): Field | null {
   const set = (Object.keys(FIELD_KIND) as Field[]).filter((f) => input[f] !== undefined);
@@ -83,8 +86,9 @@ export function registerTools(bb: BbPluginApi, store: Store, images: Images) {
     try {
       return await work();
     } catch (e) {
-      if (e instanceof CanvasError) return { content: [{ type: "text" as const, text: e.message }], isError: true };
-      throw e;
+      if (!(e instanceof CanvasError)) throw e;
+      const text = e instanceof MissingArtifact ? `${e.message} For a list call canvas_mode_read without ids.` : e.message;
+      return { content: [{ type: "text" as const, text }], isError: true };
     }
   };
   const present = (pending: string, completed: string) => ({ label: { pending, completed } });
@@ -108,7 +112,12 @@ export function registerTools(bb: BbPluginApi, store: Store, images: Images) {
   bb.agents.registerTool({
     name: "canvas_mode_create",
     description: "A new artifact on the canvas. Its kind follows from the one content field you give: html, text, table, chart, image, note or folder. Place and size are optional. For html, w and h are the page's viewport (e.g. 1200 x 800, phone 390 x 760); the card is taller by its header.",
-    parameters: z.object({ name: cardName, ...contentFields, folder: z.literal(true).optional().describe("An empty folder. Put cards into it with canvas_mode_move or with `in`."), in: id.optional().describe("Id of the folder the artifact goes into; without it, it lies on the canvas."), x: coord.optional(), y: coord.optional(), w: side.optional(), h: side.optional() }),
+    parameters: z.object({
+      name: cardName, ...contentFields,
+      folder: z.literal(true).optional().describe("An empty folder. Put cards into it with canvas_mode_move or with `in`."),
+      in: id.optional().describe("Id of the folder the artifact goes into; without it, it lies on the canvas."),
+      x: coord.optional(), y: coord.optional(), w: side.optional(), h: side.optional(),
+    }),
     presentation: present("Creating an artifact", "Added an artifact to the canvas"),
     execute: ({ name: title, x, y, w, h, folder, in: parent, ...input }, { threadId, signal }) =>
       run(async () => {

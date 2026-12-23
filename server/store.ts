@@ -3,22 +3,11 @@
 import { randomBytes } from "node:crypto";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { Draft } from "../shared/comments";
-import { type Actor, type Artifact, type Box, defaultSize, type Kind, MIN_H, MIN_W, placeFree, type Snapshot } from "../shared/model";
+import { type Actor, type Artifact, type Box, defaultSize, MIN_H, MIN_W, placeFree, type Snapshot } from "../shared/model";
 import { commentMigrations, commentsOf } from "./comments";
+import { CanvasError, type Db, type Footprint, LIVE, MissingArtifact, type NewArtifact, type Row, toArtifact } from "./db";
 import { foldersOf } from "./folders";
 
-export type Db = ReturnType<BbPluginApi["storage"]["database"]>;
-export type Row = {
-  id: string; thread_id: string; kind: Kind; title: string; content: string; rev: number;
-  x: number; y: number; w: number; h: number; placed_by: Actor; created_by: Actor; user_seq: number; deleted_at: number | null;
-  /** The last text the user wrote into a note. The agent may rewrite the note, this stays theirs. */
-  user_text: string | null; deleted_by: Actor | null;
-  /** First rev with a text of the agent. A text the user saves over such a rev is not only theirs: user_mixed. */
-  agent_rev: number | null; user_mixed: number;
-  parent: string | null;
-  /** Where the card lay on the canvas before it went into a folder. */
-  home_x: number | null; home_y: number | null;
-};
 type CanvasRow = { thread_id: string; enabled: number; version: number; sent_version: number; working: string; ended_version: number; reload: number };
 
 /** Append-only (bb.storage.migrate). */
@@ -45,17 +34,9 @@ const MIGRATIONS = [
   "ALTER TABLE artifacts ADD COLUMN parent TEXT",
   "ALTER TABLE artifacts ADD COLUMN home_x REAL",
   "ALTER TABLE artifacts ADD COLUMN home_y REAL",
+  "CREATE INDEX artifacts_parent ON artifacts (parent, deleted_at) WHERE parent IS NOT NULL",
 ];
-/** A card in a deleted folder is gone with it, but keeps no mark of its own: the folder brings it back. */
-const LIVE = "deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM artifacts f WHERE f.id = a.parent AND f.deleted_at IS NOT NULL)";
 
-/** Expected refusal with a message for the agent or for the user. */
-export class CanvasError extends Error {}
-
-export const toArtifact = (r: Row): Artifact => ({
-  id: r.id, kind: r.kind, parent: r.parent, title: r.title, content: r.content, rev: r.rev, x: r.x, y: r.y, w: r.w, h: r.h, placedBy: r.placed_by, createdBy: r.created_by,
-  writtenBy: r.user_text !== r.content ? "agent" : r.user_mixed ? "both" : "user",
-});
 /** Lowercase without look-alikes, first char is a letter: easy for the agent to repeat. */
 const newId = () => {
   const abc = "abcdefghjkmnpqrstuvwxyz23456789";
@@ -65,12 +46,11 @@ const newId = () => {
 const titleOf = (s: string) => s.replace(/\s+/g, " ").trim() || "Untitled";
 const sizeOf = (b: { w: number; h: number }) => ({ w: Math.max(MIN_W, Math.round(b.w)), h: Math.max(MIN_H, Math.round(b.h)) });
 
-export type NewArtifact = { kind: Kind; title: string; content: string; parent?: string | null } & Partial<Box>;
-/** `text` = what the user saved (`mixed` = over a text of the agent); `now` differs when the agent rewrote or deleted the note since. */
-export type UserNote = { now: Artifact; text: string; mixed: boolean; gone: boolean };
+/** `text` = what the user saved (`mixed` = over a text of the agent); `artifact` differs when the agent rewrote or deleted the note since. */
+export type UserNote = { artifact: Artifact; text: string; mixed: boolean; gone: boolean };
 export type UserChanges = { version: number; notes: UserNote[]; deleted: Artifact[]; restored: Artifact[] };
 
-export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId: string) => void, now: () => number = Date.now) {
+export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId: string) => void) {
   const db: Db = bb.storage.database();
   bb.storage.migrate(db, MIGRATIONS);
   const comments = commentsOf(db);
@@ -80,19 +60,21 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
     (db.prepare(`SELECT * FROM artifacts a WHERE thread_id = ? AND ${LIVE} ORDER BY created_at, rowid`).all(threadId) as Row[]).map(toArtifact);
   const row = (threadId: string, id: string) => {
     const r = db.prepare("SELECT * FROM artifacts WHERE id = ? AND thread_id = ?").get(id, threadId) as Row | undefined;
-    if (!r) throw new CanvasError(`Artifact ${id} is not on this thread's canvas. For a list call canvas_mode_read without ids.`);
+    if (!r) throw new MissingArtifact(`Artifact ${id} is not on this thread's canvas.`);
     return r;
   };
   const gone = (threadId: string, r: Row) => r.deleted_at !== null || (r.parent !== null && row(threadId, r.parent).deleted_at !== null);
-  const alive = (threadId: string, id: string) => {
+  const liveRow = (threadId: string, id: string) => {
     const r = row(threadId, id);
     if (gone(threadId, r)) throw new CanvasError(`Artifact ${id} is deleted.`);
     return r;
   };
 
-  const surface = (threadId: string, parent: string | null) => live(threadId).filter((a) => a.parent === parent);
+  const surface = (threadId: string, parent: string | null) =>
+    db.prepare(`SELECT id, x, y, w, h FROM artifacts a WHERE thread_id = ? AND parent IS ? AND ${LIVE}`).all(threadId, parent) as Footprint[];
+  const liveParent = db.prepare(`SELECT 1 FROM artifacts a WHERE thread_id = ? AND id = ? AND ${LIVE}`);
   const folder = (threadId: string, id: string) => {
-    if (alive(threadId, id).kind !== "folder") throw new CanvasError(`${id} is not a folder.`);
+    if (liveRow(threadId, id).kind !== "folder") throw new CanvasError(`${id} is not a folder.`);
     return id;
   };
 
@@ -117,13 +99,18 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
     db.prepare(
       `INSERT INTO artifacts (id, thread_id, parent, kind, title, content, x, y, w, h, placed_by, created_by, user_seq, user_text, agent_rev, user_mixed, created_at, updated_at)
        VALUES (@id, @threadId, @parent, @kind, @title, @content, @x, @y, @w, @h, @by, @by, @userSeq, @userText, @agentRev, @mixed, @at, @at)`,
-    ).run({ id, threadId, parent, kind: a.kind, title: titleOf(a.title), content: a.content, x: at.x, y: at.y, w: size.w, h: size.h, by, userSeq, userText: by === "user" && a.kind !== "folder" ? a.content : null, agentRev: by === "agent" || mixed ? 1 : null, mixed: mixed ? 1 : 0, at: now() });
+    ).run({
+      id, threadId, parent, kind: a.kind, title: titleOf(a.title), content: a.content,
+      x: at.x, y: at.y, w: size.w, h: size.h, by, userSeq,
+      userText: by === "user" && a.kind !== "folder" ? a.content : null,
+      agentRev: by === "agent" || mixed ? 1 : null, mixed: mixed ? 1 : 0, at: Date.now(),
+    });
     return toArtifact(row(threadId, id));
   }
 
   const setContent = (id: string, title: string, content: string) =>
-    db.prepare("UPDATE artifacts SET title = ?, content = ?, rev = rev + 1, updated_at = ? WHERE id = ?").run(titleOf(title), content, now(), id);
-  const setTitle = (id: string, title: string) => db.prepare("UPDATE artifacts SET title = ?, rev = rev + 1, updated_at = ? WHERE id = ?").run(titleOf(title), now(), id);
+    db.prepare("UPDATE artifacts SET title = ?, content = ?, rev = rev + 1, updated_at = ? WHERE id = ?").run(titleOf(title), content, Date.now(), id);
+  const setTitle = (id: string, title: string) => db.prepare("UPDATE artifacts SET title = ?, rev = rev + 1, updated_at = ? WHERE id = ?").run(titleOf(title), Date.now(), id);
   const setWorking = (threadId: string, ids: readonly string[]) => db.prepare("UPDATE canvases SET working = ? WHERE thread_id = ?").run(JSON.stringify(ids), threadId);
   const workingOf = (threadId: string) => JSON.parse(canvas(threadId)?.working ?? "[]") as string[];
 
@@ -134,12 +121,11 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
     if (selected.length || cards.length) setWorking(threadId, [...new Set([...selected, ...cards])]);
   };
 
-  const folders = foldersOf({ db, live, row, alive, folder, surface, insert, setTitle, change, forgetComments: comments.forgetCard, now });
+  const folders = foldersOf({ db, row, liveRow, folder, surface, insert, setTitle, change, forgetComments: comments.forgetCard });
 
   return {
     live,
     folders,
-    version: (threadId: string) => canvas(threadId)?.version ?? 0,
     snapshot(threadId: string): Snapshot {
       const artifacts = live(threadId);
       const pins = comments.list(threadId);
@@ -150,14 +136,14 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
     drafts: (threadId: string) => comments.list(threadId).filter((c) => c.state === "draft"),
     putComment(threadId: string, draft: Draft, edit?: { id: number; seq: number }) {
       change(threadId, (v) => {
-        if (alive(threadId, draft.artifactId).kind === "folder") throw new CanvasError("A folder takes no comments.");
+        if (liveRow(threadId, draft.artifactId).kind === "folder") throw new CanvasError("A folder takes no comments.");
         comments.put(threadId, v, draft, edit);
       });
     },
     dropComment(threadId: string, id: number, seq: number) {
       change(threadId, () => comments.drop(threadId, id, seq));
     },
-    get: (threadId: string, id: string) => toArtifact(alive(threadId, id)),
+    get: (threadId: string, id: string) => toArtifact(liveRow(threadId, id)),
 
     /** Canvas mode of the thread: decides whether its agent gets the canvas_mode_* tools. On since the first note or message from the canvas, a look at an empty one costs the thread nothing. */
     enabled: (threadId: string) => canvas(threadId)?.enabled === 1,
@@ -179,7 +165,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
     /** Agent changes content. `rev` = what it last read; a newer one means someone changed it meanwhile. */
     update: (threadId: string, id: string, rev: number, patch: { title?: string; content?: string }, previousImage?: string) =>
       change(threadId, () => {
-        const r = alive(threadId, id);
+        const r = liveRow(threadId, id);
         if (r.rev !== rev) throw new CanvasError(`Artifact ${id} changed meanwhile (rev ${r.rev}, you have ${rev}). Read it with canvas_mode_read and redo the change.`);
         setContent(id, patch.title ?? r.title, patch.content ?? r.content);
         if (patch.content !== undefined && patch.content !== r.content) comments.contentChanged(id, true, previousImage);
@@ -213,7 +199,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
     layout(threadId: string, items: readonly ({ id: string } & Partial<Box>)[], by: Actor): number {
       return change(threadId, (v) => {
         for (const item of items) {
-          const r = by === "user" ? row(threadId, item.id) : alive(threadId, item.id);
+          const r = by === "user" ? row(threadId, item.id) : liveRow(threadId, item.id);
           const size = r.kind === "folder" ? r : sizeOf({ w: item.w ?? r.w, h: item.h ?? r.h });
           db.prepare("UPDATE artifacts SET x = ?, y = ?, w = ?, h = ?, placed_by = ? WHERE id = ?").run(
             Math.round(item.x ?? r.x), Math.round(item.y ?? r.y), size.w, size.h, by, item.id,
@@ -227,9 +213,8 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
       change(threadId, (v) => {
         for (const id of ids) {
           const r = row(threadId, id);
-          if (r.deleted_at === null) db.prepare("UPDATE artifacts SET deleted_at = ?, deleted_by = ?, user_seq = ? WHERE id = ?").run(now(), by, by === "user" ? v : r.user_seq, id);
+          if (r.deleted_at === null) db.prepare("UPDATE artifacts SET deleted_at = ?, deleted_by = ?, user_seq = ? WHERE id = ?").run(Date.now(), by, by === "user" ? v : r.user_seq, id);
         }
-        return v;
       }),
     restore: (threadId: string, ids: readonly string[]) =>
       change(threadId, (v) => {
@@ -243,20 +228,22 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
           // Notes that went with the folder may have missed a message meanwhile.
           if (r.kind === "folder") db.prepare("UPDATE artifacts SET user_seq = ? WHERE parent = ? AND deleted_at IS NULL AND user_text IS NOT NULL").run(v, id);
           // Its folder is still in the trash or gone for good: the card comes back on the canvas.
-          if (r.parent !== null && !live(threadId).some((a) => a.id === r.parent)) folders.put(threadId, { ...r, deleted_at: null }, null);
+          if (r.parent !== null && !liveParent.get(threadId, r.parent)) folders.put(threadId, { ...r, deleted_at: null }, null);
         }
         comments.checkLimit(threadId);
-        return v;
       }),
 
     /** Notes the user added or changed and artifacts they deleted since the last message from the canvas. */
     userChanges(threadId: string): UserChanges {
       const c = canvas(threadId);
       const rows = db.prepare("SELECT * FROM artifacts WHERE thread_id = ? AND user_seq > ? ORDER BY user_seq").all(threadId, c?.sent_version ?? 0) as Row[];
+      const folderDeletedByUser = (r: Row) => r.parent !== null && row(threadId, r.parent).deleted_by === "user";
       return {
         version: c?.version ?? 0,
         // A note in a folder the user deleted went with it. A folder the agent deleted takes no words of the user along.
-        notes: rows.filter((r) => r.user_text && r.deleted_by !== "user" && !(r.parent !== null && row(threadId, r.parent).deleted_by === "user")).map((r) => ({ now: toArtifact(r), text: r.user_text ?? "", mixed: r.user_mixed === 1, gone: gone(threadId, r) })),
+        notes: rows.filter((r) => r.user_text && r.deleted_by !== "user" && !folderDeletedByUser(r)).map((r) => ({
+          artifact: toArtifact(r), text: r.user_text ?? "", mixed: r.user_mixed === 1, gone: gone(threadId, r),
+        })),
         deleted: rows.filter((r) => r.deleted_by === "user").map(toArtifact),
         restored: rows.filter((r) => r.user_text === null && r.deleted_at === null).map(toArtifact),
       };

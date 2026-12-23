@@ -105,7 +105,7 @@ export default function plugin(bb: BbPluginApi) {
     await Promise.race([release.done, new Promise((next) => setTimeout(next, RELEASE_MS).unref())]);
     release.late = true;
     // A stop still on its way would hit the new turn. Not "wait": Send now on a queued message skips this hook.
-    return release.stopping ? { action: "reject", message: "The agent is still restarting with the canvas tools. Send the message again in a moment." } : { action: "proceed" };
+    return release.stopping ? { action: "reject", message: "The agent is still restarting. Send the message again in a moment." } : { action: "proceed" };
   });
   async function releaseSession(threadId: string, release: { late: boolean; stopping: boolean }) {
     try {

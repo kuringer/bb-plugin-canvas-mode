@@ -4,7 +4,7 @@
   "linter": {
     "enabled": true,
     "domains": { "react": "recommended" },
-    "rules": { "style": { "noDescendingSpecificity": "off" } }
+    "rules": { "style": { "noDescendingSpecificity": "off" }, "suspicious": { "noImportCycles": "error" } }
   },
   "formatter": { "enabled": false },
   "assist": { "enabled": true }

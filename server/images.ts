@@ -5,7 +5,7 @@ import { readFile, unlink, writeFile } from "node:fs/promises";
 import { extname, isAbsolute, join } from "node:path";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { Artifact, ImageContent } from "../shared/model";
-import { CanvasError } from "./store";
+import { CanvasError } from "./db";
 
 /** No SVG: opened as its own document it could run script on bb's origin. An SVG belongs into a page artifact. */
 const MIME: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif" };
@@ -49,6 +49,7 @@ export function registerImages(bb: BbPluginApi) {
       if (bytes.length > MAX_BYTES) throw new CanvasError("image: the file is over 15 MB, make it smaller.");
       if (!isPicture(bytes)) throw new CanvasError("image: the file is not a png, jpg, webp or gif.");
       const name = `${randomUUID()}${ext}`;
+      // ponytail: a crash before the row is written leaves the file behind; sweep the directory at start if it ever matters
       await writeFile(pathOf(name), bytes);
       return { file: name, mime: MIME[ext], source: path, digest: createHash("sha256").update(bytes).digest("hex") };
     },

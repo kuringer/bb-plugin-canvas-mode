@@ -1,0 +1,31 @@
+// Artifact rows and visibility shared by the store, folders and comments.
+import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { Actor, Artifact, Box, Kind } from "../shared/model";
+
+export type Db = ReturnType<BbPluginApi["storage"]["database"]>;
+export type Row = {
+  id: string; thread_id: string; kind: Kind; title: string; content: string; rev: number;
+  x: number; y: number; w: number; h: number; placed_by: Actor; created_by: Actor; user_seq: number; deleted_at: number | null;
+  /** The last text the user wrote into a note. The agent may rewrite the note, this stays theirs. */
+  user_text: string | null; deleted_by: Actor | null;
+  /** First rev with a text of the agent. A text the user saves over such a rev is not only theirs: user_mixed. */
+  agent_rev: number | null; user_mixed: number;
+  parent: string | null;
+  /** Where the card lay on the canvas before it went into a folder. */
+  home_x: number | null; home_y: number | null;
+};
+export type Footprint = Box & { id: string };
+export type NewArtifact = { kind: Kind; title: string; content: string; parent?: string | null } & Partial<Box>;
+
+/** A card in a deleted folder is gone with it, but keeps no mark of its own: the folder brings it back. */
+export const LIVE = "a.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM artifacts f WHERE f.id = a.parent AND f.deleted_at IS NOT NULL)";
+
+/** Expected refusal with a message for the agent or for the user. */
+export class CanvasError extends Error {}
+export class MissingArtifact extends CanvasError {}
+
+export const toArtifact = (r: Row): Artifact => ({
+  id: r.id, kind: r.kind, parent: r.parent, title: r.title, content: r.content, rev: r.rev,
+  x: r.x, y: r.y, w: r.w, h: r.h, placedBy: r.placed_by, createdBy: r.created_by,
+  writtenBy: r.user_text !== r.content ? "agent" : r.user_mixed ? "both" : "user",
+});

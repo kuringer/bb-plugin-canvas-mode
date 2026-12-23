@@ -1,28 +1,52 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import * as db from "../server/db";
 import { type Artifact, overlaps, type Snapshot, type Trashed } from "../shared/model";
-import { canvasHost } from "./host";
+import { type CanvasHost, host } from "./fixture";
 
-type Host = Awaited<ReturnType<typeof canvasHost>>;
-const card = async (h: Host, name: string, over: Record<string, unknown> = {}) => {
+const card = async (h: CanvasHost, name: string, over: Record<string, unknown> = {}) => {
   const r = await h.tool("canvas_mode_create", { name, text: name, w: 300, h: 200, ...over });
   expect(r.error, r.text).toBe(false);
   return /Created: (\w+)/.exec(r.text)?.[1] ?? "";
 };
-const now = (h: Host) => h.rpc<Snapshot>("canvas");
 const find = (s: Snapshot, id: string): Artifact => {
   const a = s.artifacts.find((x) => x.id === id);
   if (!a) throw new Error(`no ${id}`);
   return a;
 };
-const group = async (h: Host, ids: string[], at = {}) => (await h.rpc<{ id: string }>("group", { ids, ...at })).id;
+const group = async (h: CanvasHost, ids: string[], at = {}) => (await h.rpc<{ id: string }>("group", { ids, ...at })).id;
 
 describe("folders", () => {
+  it("moving and restoring cards only read unrelated pages for the returned snapshot", async () => {
+    const h = await host();
+    await h.tool("canvas_mode_create", { name: "Large", html: "x".repeat(600_000) });
+    const page = await h.only();
+    const ids = [await card(h, "A"), await card(h, "B")];
+    const parent = await group(h, []);
+    const reads = vi.spyOn(db, "toArtifact");
+    onTestFinished(() => reads.mockRestore());
+    const pageReads = () => {
+      const n = reads.mock.calls.filter(([row]) => row.id === page.id).length;
+      reads.mockClear();
+      return n;
+    };
+    await h.rpc("arrange", { items: ids.map((id) => ({ id, parent })) });
+    expect.soft(pageReads()).toBe(1);
+    await h.rpc("arrange", { items: [{ id: ids[0], parent, x: 10, y: 20 }] });
+    expect.soft(pageReads()).toBe(1);
+    await h.rpc("remove", { ids });
+    expect.soft(pageReads()).toBe(1);
+    expect(await h.rpc<Trashed[]>("trash")).toHaveLength(ids.length);
+    expect.soft(pageReads()).toBe(0);
+    await h.rpc("restore", { ids });
+    expect(pageReads()).toBe(1);
+  });
+
   it("cards go in side by side and come back out to the place they had", async () => {
-    const h = await canvasHost();
+    const h = await host();
     const a = await card(h, "a", { x: 0, y: 0 });
     const b = await card(h, "b", { x: 0, y: 30 });
     const f = await group(h, [a, b]);
-    const s = await now(h);
+    const s = await h.canvas();
     expect(find(s, f)).toMatchObject({ kind: "folder", title: "New folder", parent: null, w: 190, h: 156 });
     expect([find(s, a).parent, find(s, b).parent]).toEqual([f, f]);
     expect(overlaps(find(s, a), find(s, b))).toBe(false);
@@ -32,22 +56,22 @@ describe("folders", () => {
     // The empty folder is no trash, but Undo can bring it back.
     expect(out.trashed).toBe(0);
     await h.rpc("restore", { ids: [f] });
-    expect((await now(h)).artifacts).toHaveLength(3);
+    expect((await h.canvas()).artifacts).toHaveLength(3);
   });
 
   it("cards from one row do not end up on each other in the folder", async () => {
-    const h = await canvasHost();
+    const h = await host();
     const [a, b, c] = [await card(h, "a", { x: 0, y: 0 }), await card(h, "b", { x: 600, y: 0 }), await card(h, "c", { x: 1200, y: 0 })] as const;
     await group(h, [a, b, c]);
-    const s = await now(h);
+    const s = await h.canvas();
     for (const [one, two] of [[a, b], [a, c], [b, c]] as const) expect(overlaps(find(s, one), find(s, two))).toBe(false);
   });
 
   it("a taken place on the canvas is not covered, an exact one is kept", async () => {
-    const h = await canvasHost();
+    const h = await host();
     const a = await card(h, "a", { x: 0, y: 0 });
     const f = await group(h, [a], { x: 1000, y: 1000 });
-    expect(find(await now(h), f)).toMatchObject({ x: 1000, y: 1000 });
+    expect(find(await h.canvas(), f)).toMatchObject({ x: 1000, y: 1000 });
     const c = await card(h, "c", { x: 10, y: 10 });
     const out = await h.rpc<Snapshot>("arrange", { items: [{ id: a, parent: null }] });
     expect(overlaps(find(out, a), find(out, c))).toBe(false);
@@ -56,7 +80,7 @@ describe("folders", () => {
   });
 
   it("no folder in a folder, no card in a card, and only a folder takes a name", async () => {
-    const h = await canvasHost();
+    const h = await host();
     const a = await card(h, "a");
     const f = await group(h, []);
     const g = await group(h, []);
@@ -64,52 +88,52 @@ describe("folders", () => {
     await expect(h.rpc("arrange", { items: [{ id: f, parent: a }] })).rejects.toThrow(/not a folder/);
     await expect(h.rpc("rename", { id: a, title: "x" })).rejects.toThrow(/not a folder/);
     expect(find(await h.rpc<Snapshot>("rename", { id: f, title: " Old  ideas " }), f).title).toBe("Old ideas");
-    expect((await now(h)).artifacts.every((x) => x.parent === null)).toBe(true);
+    expect((await h.canvas()).artifacts.every((x) => x.parent === null)).toBe(true);
   });
 });
 
 describe("trash", () => {
   it("a folder goes and comes back with its cards; the agent hears about it once", async () => {
-    const h = await canvasHost();
+    const h = await host();
     const a = await card(h, "a");
     const note = await h.rpc<Artifact>("addNote", { text: "mine", x: 0, y: 900 });
     const f = await group(h, [a, note.id]);
     await h.rpc("remove", { ids: [f] });
-    const s = await now(h);
+    const s = await h.canvas();
     expect(s).toMatchObject({ artifacts: [], trashed: 1 });
     expect(await h.rpc<Trashed[]>("trash")).toMatchObject([{ artifact: { id: f }, count: 2, from: null }]);
-    const { text } = await h.rpc<{ text: string }>("compose", { selected: [] });
+    const { text } = await h.compose();
     expect(text).toContain(`- ${f} "New folder"`);
     expect(text).not.toContain("mine");
     expect((await h.tool("canvas_mode_update", { id: a, rev: 1, name: "x" })).text).toMatch(/deleted/);
     await h.rpc("restore", { ids: [f] });
-    expect((await now(h)).artifacts).toHaveLength(3);
+    expect((await h.canvas()).artifacts).toHaveLength(3);
   });
 
   it("a card returns to its folder, or to the canvas when the folder is gone", async () => {
-    const h = await canvasHost();
+    const h = await host();
     const a = await card(h, "a");
     const b = await card(h, "b");
     const f = await group(h, [a, b]);
     await h.rpc("remove", { ids: [a] });
     expect(await h.rpc<Trashed[]>("trash")).toMatchObject([{ artifact: { id: a }, from: "New folder" }]);
     await h.rpc("restore", { ids: [a] });
-    expect(find(await now(h), a).parent).toBe(f);
+    expect(find(await h.canvas(), a).parent).toBe(f);
     await h.rpc("remove", { ids: [a] });
     await h.rpc("remove", { ids: [f] });
     await h.rpc("restore", { ids: [a] });
-    expect((await now(h)).artifacts).toMatchObject([{ id: a, parent: null }]);
+    expect((await h.canvas()).artifacts).toMatchObject([{ id: a, parent: null }]);
     // Both at once: the folder first, whatever the order.
     await h.rpc("arrange", { items: [{ id: a, parent: null }] });
     await h.rpc("restore", { ids: [f] });
     await h.rpc("arrange", { items: [{ id: a, parent: f }] });
     await h.rpc("remove", { ids: [a, f] });
     await h.rpc("restore", { ids: [a, f] });
-    expect(find(await now(h), a).parent).toBe(f);
+    expect(find(await h.canvas(), a).parent).toBe(f);
   });
 
   it("empties for good only what is in the trash, a folder with its cards", async () => {
-    const h = await canvasHost();
+    const h = await host();
     const [a, b, c] = [await card(h, "a"), await card(h, "b"), await card(h, "c")];
     const f = await group(h, [a]);
     await h.rpc("remove", { ids: [f, b] });
@@ -121,58 +145,57 @@ describe("trash", () => {
 
 describe("the agent and folders", () => {
   it("makes a folder, creates into it, moves in and out", async () => {
-    const h = await canvasHost();
+    const h = await host();
     const made = await h.tool("canvas_mode_create", { name: "Ideas", folder: true });
     const f = /Created: (\w+) \| folder/.exec(made.text)?.[1] ?? "";
     const a = await card(h, "a", { in: f });
-    expect(find(await now(h), a).parent).toBe(f);
+    expect(find(await h.canvas(), a).parent).toBe(f);
     expect((await h.tool("canvas_mode_read", {})).text).toContain(`in folder ${f}`);
     await h.tool("canvas_mode_move", { items: [{ id: a, in: "canvas" }] });
-    expect(find(await now(h), a).parent).toBeNull();
+    expect(find(await h.canvas(), a).parent).toBeNull();
     const b = await card(h, "b", { in: f, x: 0, y: 0 });
     // Same coordinates on another surface are no overlap.
     expect((await h.tool("canvas_mode_create", { name: "c", text: "c", x: 0, y: 1000, in: f })).text).not.toContain("overlaps");
     expect((await h.tool("canvas_mode_move", { items: [{ id: b, in: "canvas" }, { id: "nope", x: 1 }] })).error).toBe(true);
-    expect(find(await now(h), b).parent).toBe(f);
+    expect(find(await h.canvas(), b).parent).toBe(f);
     expect((await h.tool("canvas_mode_create", { name: "x", text: "x", in: a })).text).toMatch(/not a folder/);
     expect((await h.tool("canvas_mode_create", { name: "x", folder: true, in: f })).error).toBe(true);
   });
 
   it("learns which folder the user looks into and what a selected one holds", async () => {
-    const h = await canvasHost();
+    const h = await host();
     const a = await card(h, "Plan");
     const f = await group(h, [a]);
-    const { text } = await h.rpc<{ text: string }>("compose", { selected: [f], folder: f });
+    const { text } = await h.compose([f], f);
     expect(text).toContain(`inside the folder ${f}`);
     expect(text).toContain(`inside: ${a} "Plan"`);
-    expect((await h.rpc<{ text: string }>("compose", { selected: [], folder: null })).text).not.toContain("inside the folder");
+    expect((await h.compose([], null)).text).not.toContain("inside the folder");
   });
 });
 
 describe("what the review found", () => {
-  const words = async (h: Host) => (await h.rpc<{ text: string; version: number }>("compose", { selected: [] }));
-  const noteInFolder = async (h: Host) => {
+  const noteInFolder = async (h: CanvasHost) => {
     const { id } = await h.rpc<{ id: string }>("group", { ids: [] });
     await h.rpc("addNote", { text: "MY WORDS", x: 0, y: 0, parent: id });
     return id;
   };
   it("a note reaches the agent although the agent deleted its folder", async () => {
-    const h = await canvasHost();
+    const h = await host();
     await h.tool("canvas_mode_delete", { ids: [await noteInFolder(h)] });
-    expect((await words(h)).text).toContain("MY WORDS");
+    expect((await h.compose()).text).toContain("MY WORDS");
   });
   it("a note that went to the trash with its folder is told after the folder is back", async () => {
-    const h = await canvasHost();
+    const h = await host();
     const id = await noteInFolder(h);
     await h.rpc("remove", { ids: [id] });
-    const first = await words(h);
+    const first = await h.compose();
     expect(first.text).not.toContain("MY WORDS");
     await h.rpc("sent", { version: first.version, selected: [], sequence: 1 });
     await h.rpc("restore", { ids: [id] });
-    expect((await words(h)).text).toContain("MY WORDS");
+    expect((await h.compose()).text).toContain("MY WORDS");
   });
   it("empties a trash with more than 200 cards and says what is gone, cards of folders too", async () => {
-    const h = await canvasHost();
+    const h = await host();
     const inside = await noteInFolder(h);
     const ids = [inside];
     for (let i = 0; i < 201; i++) ids.push((await h.rpc<Artifact>("addNote", { text: `n${i}`, x: i * 300, y: 0 })).id);
@@ -182,15 +205,15 @@ describe("what the review found", () => {
     expect(out.snapshot.trashed).toBe(0);
   });
   it("a card the user drops on another surface counts as placed by the user", async () => {
-    const h = await canvasHost();
+    const h = await host();
     const a = await card(h, "a", { x: 0, y: 0 });
     await group(h, [a]);
-    expect(find(await now(h), a).placedBy).toBe("agent");
+    expect(find(await h.canvas(), a).placedBy).toBe("agent");
     await h.rpc("arrange", { items: [{ id: a, parent: null, x: 900, y: 900 }] });
-    expect(find(await now(h), a)).toMatchObject({ x: 900, placedBy: "user" });
+    expect(find(await h.canvas(), a)).toMatchObject({ x: 900, placedBy: "user" });
   });
   it("moves 300 cards into a folder without blocking the server or covering one with another", async () => {
-    const h = await canvasHost();
+    const h = await host();
     const ids: string[] = [];
     for (let i = 0; i < 300; i++) ids.push((await h.rpc<Artifact>("addNote", { text: "n".repeat(1 + (i % 7) * 60), x: i * 300, y: 0 })).id);
     const f = await group(h, []);

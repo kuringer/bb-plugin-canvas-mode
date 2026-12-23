@@ -1,13 +1,10 @@
+// Track drafts through delivery and mark them done only for confirmed changes to the card.
 import { createHash } from "node:crypto";
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { type Annotation, COMMENT_COUNT, type Draft, draftSchema } from "../shared/comments";
 import type { Artifact, ImageContent } from "../shared/model";
+import { CanvasError, type Db, LIVE } from "./db";
 
-type Db = ReturnType<BbPluginApi["storage"]["database"]>;
 type Row = Pick<Annotation, "id" | "seq" | "n" | "state" | "text"> & { artifact_id: string; anchor: string };
-
-/** The card is on the canvas and so is its folder. */
-const LIVE = "a.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM artifacts f WHERE f.id = a.parent AND f.deleted_at IS NOT NULL)";
 
 export const commentMigrations = [
   `CREATE TABLE comments (
@@ -39,7 +36,7 @@ export function commentsOf(db: Db) {
   const checkLimit = (threadId: string) => {
     const { count } = db.prepare(`SELECT count(*) AS count FROM comments c JOIN artifacts a ON a.id = c.artifact_id
       WHERE c.thread_id = ? AND ${LIVE}`).get(threadId) as { count: number };
-    if (count > COMMENT_COUNT) throw new Error(`A canvas can hold at most ${COMMENT_COUNT} visible comments.`);
+    if (count > COMMENT_COUNT) throw new CanvasError(`A canvas can hold at most ${COMMENT_COUNT} visible comments.`);
   };
   return {
     list, checkLimit,
@@ -49,7 +46,7 @@ export function commentsOf(db: Db) {
         const result = db.prepare(`UPDATE comments SET text = ?, seq = ?, queue_id = NULL, retry_of = NULL
           WHERE thread_id = ? AND artifact_id = ? AND id = ? AND seq = ? AND state = 'draft'`)
           .run(text, version, threadId, artifactId, edit.id, edit.seq);
-        if (!result.changes) throw new Error("The comment changed meanwhile.");
+        if (!result.changes) throw new CanvasError("The comment changed meanwhile.");
         return;
       }
       const { n } = db.prepare("SELECT coalesce(max(n), 0) + 1 AS n FROM comments WHERE thread_id = ?").get(threadId) as { n: number };
