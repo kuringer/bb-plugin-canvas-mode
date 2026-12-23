@@ -1,0 +1,109 @@
+// Artifact kinds, their content and default sizes. Imported by the server and by the app: no node or DOM API here.
+import type { Annotation } from "./comments";
+import { z } from "zod";
+
+export const KINDS = ["page", "text", "table", "chart", "image", "note"] as const;
+export type Kind = (typeof KINDS)[number];
+export type Actor = "agent" | "user";
+
+export const KIND_LABEL: Record<Kind, string> = {
+  page: "page",
+  text: "text",
+  table: "table",
+  chart: "chart",
+  image: "image",
+  note: "note",
+};
+
+export const TEXT_MAX = 600_000;
+export const NOTE_MAX = 10_000;
+const cell = z.union([z.string(), z.number()]);
+export const tableSchema = z.object({
+  columns: z.array(z.string()).min(1).max(20),
+  rows: z.array(z.array(cell).max(20)).max(500),
+});
+export const chartSchema = z
+  .object({
+    type: z.enum(["bar", "line"]),
+    labels: z.array(z.string()).min(1).max(60),
+    series: z.array(z.object({ name: z.string(), values: z.array(z.number()) })).min(1).max(5),
+    unit: z.string().max(12).optional(),
+  })
+  .refine((c) => c.series.every((s) => s.values.length === c.labels.length), "Every series needs as many values as there are labels.");
+/** The picture itself lives in a file of the plugin; `file` is its name there, `source` the path the agent gave. */
+export type ImageContent = { file: string; mime: string; source: string; digest?: string };
+export type TableContent = z.infer<typeof tableSchema>;
+export type ChartContent = z.infer<typeof chartSchema>;
+
+export type Box = { x: number; y: number; w: number; h: number };
+export type Artifact = Box & {
+  id: string;
+  kind: Kind;
+  title: string;
+  /** page: HTML, text: Markdown, note: plain text, table / chart / image: JSON of the types above. */
+  content: string;
+  /** Grows with every content or title change. Position and size never touch it. */
+  rev: number;
+  placedBy: Actor;
+  createdBy: Actor;
+  /** Whose words the content is now: a note of one may be rewritten by the other. "both" = the user edited a text of the agent. */
+  writtenBy: Actor | "both";
+};
+export type Snapshot = {
+  /** Grows with every change of the canvas; an older snapshot must not replace a newer one. */
+  version: number;
+  artifacts: Artifact[];
+  /** Artifacts the agent works on in the running turn. */
+  working: string[];
+  comments: Annotation[];
+};
+
+/** Title bar of a card; the content gets the rest of the height. */
+export const HEAD_H = 36;
+export const MIN_W = 140;
+export const MIN_H = 80;
+const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
+const lines = (text: string, perLine: number) => text.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / perLine)), 0);
+
+/** Card size when the agent gives none: tall enough to show the content without a scrollbar, up to a cap. */
+export function defaultSize(kind: Kind, content: string): { w: number; h: number } {
+  if (kind === "page") return { w: 720, h: 520 };
+  if (kind === "text") return { w: 420, h: clamp(80 + lines(content, 52) * 24, 160, 620) };
+  if (kind === "table") {
+    const t = JSON.parse(content) as TableContent;
+    const w = clamp(t.columns.length * 180, 360, 900);
+    const perLine = Math.max(8, (w / t.columns.length - 24) / 7.5);
+    const rows = t.rows.reduce((sum, r) => sum + 15 + 20 * Math.max(1, ...r.map((c) => lines(String(c), perLine))), 0);
+    return { w, h: clamp(HEAD_H + 36 + rows, 120, 900) };
+  }
+  if (kind === "chart") return { w: 480, h: 340 };
+  if (kind === "image") return { w: 480, h: 360 };
+  return { w: 220, h: clamp(36 + lines(content, 27) * 21, 96, 420) };
+}
+
+export const GAP = 40;
+const ROW_W = 1600;
+export const overlaps = (a: Box, b: Box, gap = 0) => a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap;
+
+/** First free place: left to right in rows up to ROW_W wide, then lower. Never moves what is already there. */
+export function placeFree(taken: readonly Box[], size: { w: number; h: number }): { x: number; y: number } {
+  if (taken.length === 0) return { x: 0, y: 0 };
+  const left = Math.min(...taken.map((b) => b.x));
+  const xs = [left, ...taken.map((b) => b.x + b.w + GAP)].sort((a, b) => a - b);
+  const ys = [Math.min(...taken.map((b) => b.y)), ...taken.map((b) => b.y + b.h + GAP)].sort((a, b) => a - b);
+  for (const y of ys) {
+    for (const x of xs) {
+      if (x > left && x + size.w > left + ROW_W) continue;
+      if (!taken.some((b) => overlaps({ x, y, ...size }, b, GAP - 1))) return { x, y };
+    }
+  }
+  return { x: left, y: Math.max(...taken.map((b) => b.y + b.h)) + GAP };
+}
+
+/** The artifact a note belongs to by position: the one it covers or touches (up to 60 px away), closest center first. */
+export function nearestTo(note: Box, others: readonly Artifact[]): Artifact | null {
+  const center = (b: Box) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
+  const c = center(note);
+  const dist = (b: Box) => Math.hypot(center(b).x - c.x, center(b).y - c.y);
+  return others.filter((o) => o.kind !== "note" && overlaps(note, o, 60)).sort((a, b) => dist(a) - dist(b))[0] ?? null;
+}

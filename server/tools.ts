@@ -1,0 +1,176 @@
+// The agent's side of the canvas: 5 tools, given only to threads in canvas mode (configure at the end).
+import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { z } from "zod";
+import { type Artifact, chartSchema, HEAD_H, type Kind, KIND_LABEL, NOTE_MAX, overlaps, tableSchema, TEXT_MAX } from "../shared/model";
+import type { Images } from "./images";
+import { CanvasError, type Store } from "./store";
+
+const TOOLS = ["canvas_mode_read", "canvas_mode_create", "canvas_mode_update", "canvas_mode_move", "canvas_mode_delete"];
+const INSTRUCTIONS = [
+  "This thread is in Canvas Mode: the user sees an infinite canvas with artifacts and a message box below it, not the full chat.",
+  "- Put results (a design, text, comparison, numbers, image) on the canvas with canvas_mode_create. One artifact = one thing. Variants are separate artifacts side by side.",
+  "- To change something that exists, call canvas_mode_update on the same artifact. Create a new artifact only for another direction or when the user asks for one.",
+  "- “Title”, “heading” and “text” in the user's message mean the content inside the artifact. The name field is only the card's name: change it only when the user talks about the card's name.",
+  "- Save artifacts one by one, as soon as each is ready, not all at once at the end.",
+  "- Do not move what the user placed unless they ask. Leave out coordinates when you create: a free place is found for you.",
+  "- Keep the chat reply short (1 to 2 sentences) and do not repeat the artifact's content. Reply and write artifacts in the user's language. The canvas_mode_* tools never change project files.",
+].join("\n");
+
+const id = z.string().min(1).max(12);
+const cardName = z.string().min(1).max(120).describe("Name of the card in the list and in its header, not a heading in the content.");
+const coord = z.number().min(-100_000).max(100_000);
+const side = z.number().min(80).max(4000);
+const contentFields = {
+  html: z.string().max(TEXT_MAX).optional().describe("A page: 1 complete HTML document with everything inline (CSS, JS, SVG). It has no network: no CDN, web fonts or external images, only data: URIs. The card is the page's viewport."),
+  text: z.string().max(TEXT_MAX).optional().describe("Text in Markdown."),
+  table: tableSchema.optional(),
+  chart: chartSchema.optional().describe("A bar or line chart from numbers."),
+  image: z.string().optional().describe("Absolute path to a png, jpg, webp or gif on the thread's machine. The file is copied."),
+  note: z.string().max(NOTE_MAX).optional().describe("A short sticky note, plain text."),
+};
+const FIELD_KIND = { html: "page", text: "text", table: "table", chart: "chart", image: "image", note: "note" } as const satisfies Record<string, Kind>;
+type Field = keyof typeof FIELD_KIND;
+type Content = z.infer<z.ZodObject<typeof contentFields>>;
+
+const line = (a: Artifact) =>
+  `${a.id} | ${KIND_LABEL[a.kind]} | “${a.title}” | rev ${a.rev} | x ${a.x}, y ${a.y}, ${a.w} x ${a.h}${a.placedBy === "user" ? " | placed by the user" : ""}${a.writtenBy === "user" ? " | written by the user" : a.writtenBy === "both" ? " | written by the agent, edited by the user" : ""}`;
+
+function onlyField(input: Content): Field | null {
+  const set = (Object.keys(FIELD_KIND) as Field[]).filter((f) => input[f] !== undefined);
+  if (set.length > 1) throw new CanvasError(`Give only 1 kind of content, not ${set.join(" + ")}.`);
+  return set[0] ?? null;
+}
+
+/** The schema limits what one call sends; edits, table cells and chart texts can still add up to more. */
+function within(kind: Kind, content: string): string {
+  const max = kind === "note" ? NOTE_MAX : TEXT_MAX;
+  if (content.length > max) throw new CanvasError(`The content has ${content.length} characters, the limit is ${max}. Shorten or split it.`);
+  return content;
+}
+
+/** Exact text replacements, so a small change of a long page does not resend the whole page. */
+function applyEdits(content: string, edits: readonly { oldText: string; newText: string }[]): string {
+  let out = content;
+  for (const e of edits) {
+    const at = out.indexOf(e.oldText);
+    if (at < 0) throw new CanvasError(`edits: text not found in the artifact: ${JSON.stringify(e.oldText.slice(0, 80))}`);
+    if (out.indexOf(e.oldText, at + 1) >= 0) throw new CanvasError(`edits: text appears more than once in the artifact, include more of its surroundings: ${JSON.stringify(e.oldText.slice(0, 80))}`);
+    out = out.slice(0, at) + e.newText + out.slice(at + e.oldText.length);
+  }
+  return out;
+}
+
+export function registerTools(bb: BbPluginApi, store: Store, images: Images) {
+  const stored = async (threadId: string, field: Field, input: Content) => {
+    if (field === "image") return JSON.stringify(await images.take(threadId, input.image ?? ""));
+    const value = input[field];
+    return within(FIELD_KIND[field], typeof value === "string" ? value : JSON.stringify(value));
+  };
+  /** Writes the artifact; a copied picture is dropped when the write fails or the thread is gone meanwhile. */
+  const keep = async (field: Field | null, content: string | undefined, signal: AbortSignal, write: () => Artifact): Promise<Artifact> => {
+    try {
+      if (signal.aborted) throw new CanvasError("The call was cancelled, nothing changed on the canvas.");
+      return write();
+    } catch (e) {
+      if (field === "image" && content) await images.drop([{ kind: "image", content }]);
+      throw e;
+    }
+  };
+  /** Refusals go back to the agent as a tool error with the reason; anything else is a real crash and bb logs it. */
+  const run = async (work: () => string | Promise<string>) => {
+    try {
+      return await work();
+    } catch (e) {
+      if (e instanceof CanvasError) return { content: [{ type: "text" as const, text: e.message }], isError: true };
+      throw e;
+    }
+  };
+  const present = (pending: string, completed: string) => ({ label: { pending, completed } });
+
+  bb.agents.registerTool({
+    name: "canvas_mode_read",
+    description: "What is on the canvas: without ids a list of all artifacts (id, kind, name, rev, place), with ids also their full content. canvas_mode_update needs the rev from this output.",
+    parameters: z.object({ ids: z.array(id).max(20).optional() }),
+    presentation: present("Reading the canvas", "Read the canvas"),
+    execute: ({ ids }, { threadId }) =>
+      run(() => {
+        if (!ids?.length) {
+          const all = store.live(threadId);
+          return all.length ? all.map((a) => line(a) + (a.kind === "note" ? `\n  > ${a.content.replace(/\n/g, "\n  > ")}` : "")).join("\n") : "The canvas is empty.";
+        }
+        const found = ids.map((i) => store.get(threadId, i));
+        store.setWorking(threadId, ids);
+        return found.map((a) => `${line(a)}\n${a.content}`).join("\n\n---\n\n");
+      }),
+  });
+  bb.agents.registerTool({
+    name: "canvas_mode_create",
+    description: "A new artifact on the canvas. Its kind follows from the one content field you give: html, text, table, chart, image or note. Place and size are optional. For html, w and h are the page's viewport (e.g. 1200 x 800, phone 390 x 760); the card is taller by its header.",
+    parameters: z.object({ name: cardName, ...contentFields, x: coord.optional(), y: coord.optional(), w: side.optional(), h: side.optional() }),
+    presentation: present("Creating an artifact", "Added an artifact to the canvas"),
+    execute: ({ name: title, x, y, w, h, ...input }, { threadId, signal }) =>
+      run(async () => {
+        const field = onlyField(input);
+        if (!field) throw new CanvasError("Content is missing: html, text, table, chart, image or note.");
+        const content = await stored(threadId, field, input);
+        const a = await keep(field, content, signal, () => store.create(threadId, { kind: FIELD_KIND[field], title, content, x, y, w, h: field === "html" && h !== undefined ? h + HEAD_H : h }, "agent"));
+        const under = store.live(threadId).filter((o) => o.id !== a.id && overlaps(a, o));
+        return `Created: ${line(a)}${under.length ? `\nWarning: it overlaps ${under.map((o) => `${o.id} “${o.title}”`).join(", ")}. Move it with canvas_mode_move.` : ""}`;
+      }),
+  });
+  bb.agents.registerTool({
+    name: "canvas_mode_update",
+    description: "Changes an artifact's content or name; its place and size stay. Give the rev you last saw. Content: the full new content in the field of the same kind, or for html, text and note just edits (exact text replacements).",
+    parameters: z.object({
+      id,
+      rev: z.number().int(),
+      name: cardName.optional(),
+      ...contentFields,
+      edits: z.array(z.object({ oldText: z.string().min(1), newText: z.string() })).min(1).max(50).optional(),
+    }),
+    presentation: present("Changing an artifact", "Changed an artifact"),
+    execute: ({ id: target, rev, name: title, edits, ...input }, { threadId, signal }) =>
+      run(async () => {
+        const now = store.get(threadId, target);
+        const field = onlyField(input);
+        if (field && FIELD_KIND[field] !== now.kind) throw new CanvasError(`${target} is of the kind ${KIND_LABEL[now.kind]}, the field ${field} does not fit it.`);
+        if (field && edits) throw new CanvasError("Give either the full content or edits, not both.");
+        if (edits && !["page", "text", "note"].includes(now.kind)) throw new CanvasError(`edits work for html, text and note. For the kind ${KIND_LABEL[now.kind]} give the full content.`);
+        if (!field && !edits && title === undefined) throw new CanvasError("Nothing to change: give name, content or edits.");
+        // Check rev before edits: a text not found because of a newer version must say so.
+        if (now.rev !== rev) store.update(threadId, target, rev, {});
+        const previousImage = field === "image" ? await images.legacyDigest(now.content) : undefined;
+        const content = edits ? within(now.kind, applyEdits(now.content, edits)) : field ? await stored(threadId, field, input) : undefined;
+        const changed = await keep(field, content, signal, () => store.update(threadId, target, rev, { title, content }, previousImage));
+        if (field === "image") await images.drop([now]);
+        return `Changed: ${line(changed)}`;
+      }),
+  });
+  bb.agents.registerTool({
+    name: "canvas_mode_move",
+    description: `Moves or resizes artifacts (w and h of the whole card, its header is ${HEAD_H} px). Never touches the content.`,
+    parameters: z.object({ items: z.array(z.object({ id, x: coord.optional(), y: coord.optional(), w: side.optional(), h: side.optional() })).min(1).max(50) }),
+    presentation: present("Moving artifacts", "Moved artifacts"),
+    execute: ({ items }, { threadId }) =>
+      run(() => {
+        store.layout(threadId, items, "agent");
+        return items.map((i) => line(store.get(threadId, i.id))).join("\n");
+      }),
+  });
+  bb.agents.registerTool({
+    name: "canvas_mode_delete",
+    description: "Deletes artifacts from the canvas. Only when the user asks for it or to undo your own mistake.",
+    parameters: z.object({ ids: z.array(id).min(1).max(50) }),
+    presentation: present("Deleting artifacts", "Deleted artifacts"),
+    execute: ({ ids }, { threadId }) =>
+      run(() => {
+        store.remove(threadId, ids, "agent");
+        return `Deleted: ${ids.join(", ")}`;
+      }),
+  });
+
+  bb.agents.configure((ctx) => {
+    if (ctx.origin.pluginId === "side-chat" || !store.enabled(ctx.thread.id)) return { tools: [], skills: [] };
+    return { tools: TOOLS, skills: [], instructions: INSTRUCTIONS };
+  });
+}

@@ -1,0 +1,84 @@
+// Dev server for the e2e harness: the canvas page against the plugin's real server.ts on bb's fake host.
+// The test plays the agent through /api/tool, so a spec covers page -> server -> agent tool -> page.
+import type { IncomingMessage } from "node:http";
+import { fileURLToPath } from "node:url";
+import { makeQueueEntry, makeThreadResponse } from "@get-bb/plugin-sdk/testing";
+import { defineConfig, type Plugin } from "vite";
+import { type CanvasHost, canvasHost } from "../test/host";
+
+type Call = { threadId: string; input?: Record<string, unknown>; request?: unknown };
+
+async function readBody(req: IncomingMessage): Promise<Call> {
+  let text = "";
+  for await (const chunk of req) text += String(chunk);
+  return JSON.parse(text || "{}") as Call;
+}
+
+function api(): Plugin {
+  const sent = new Map<string, unknown[]>();
+  const busy = new Set<string>();
+  let probes = 0;
+  const routes: Record<string, (host: CanvasHost, name: string, call: Call) => Promise<unknown>> = {
+    rpc: (host, name, call) => host.rpc(name, { ...call.input, threadId: call.threadId }),
+    tool: (host, name, call) => host.tool(name, call.input ?? {}, call.threadId),
+    send: async (_, __, { threadId, request }) => {
+      sent.set(threadId, [...(sent.get(threadId) ?? []), request]);
+      busy.add(threadId);
+      return { delivery: "sent" };
+    },
+    // Stands for bb's API: only the server knows whether a request came, the page sees a CORS error either way.
+    probe: async () => ({ probes: ++probes }),
+    queue: async (host, id, { threadId }) => {
+      host.turns.queue.push({ id });
+      return { delivery: "queued", queuedMessage: { id, threadId } };
+    },
+    cancel: async (host, id, { threadId }) => {
+      host.turns.queue = host.turns.queue.filter((q) => q.id !== id);
+      await host.harness.behavior.emitThreadEvent("message.cancelled", { entry: makeQueueEntry({ threadId, id }) });
+      return null;
+    },
+    idle: async (host, _, { threadId }) => {
+      busy.delete(threadId);
+      await host.harness.behavior.emitThreadEvent("thread.idle", { thread: makeThreadResponse({ id: threadId }), lastAssistantText: null });
+      return null;
+    },
+    state: async (host, _, { threadId }) => {
+      const { version, working } = await host.rpc<{ version: number; working: string[] }>("canvas", { threadId });
+      return { signal: `${version} ${working.join()}`, busy: busy.has(threadId), sent: sent.get(threadId) ?? [] };
+    },
+  };
+  return {
+    name: "canvas-mode-api",
+    async configureServer(server) {
+      const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
+      const host = await canvasHost({ files: { "/tmp/test.png": png } });
+      server.middlewares.use("/api", async (req, res) => {
+        const [, route = "", name = ""] = (req.url ?? "").split("/");
+        if (route === "image") {
+          const image = await host.harness.behavior.fetchHttp("GET", `/image?f=${name}`);
+          res.setHeader("content-type", "image/png");
+          res.end(Buffer.from(await image.arrayBuffer()));
+          return;
+        }
+        res.setHeader("content-type", "application/json");
+        try {
+          const run = routes[route];
+          if (!run) throw new Error(`no route ${route}`);
+          res.end(JSON.stringify(await run(host, name, await readBody(req))));
+        } catch (e) {
+          res.statusCode = 500;
+          res.end(JSON.stringify({ message: e instanceof Error ? e.message : String(e) }));
+        }
+      });
+    },
+  };
+}
+
+export default defineConfig({
+  root: fileURLToPath(new URL("./harness", import.meta.url)),
+  resolve: { dedupe: ["react", "react-dom"] },
+  esbuild: { jsx: "automatic" },
+  plugins: [api()],
+  server: { strictPort: true, fs: { allow: [fileURLToPath(new URL("../", import.meta.url))] } },
+  logLevel: "warn",
+});

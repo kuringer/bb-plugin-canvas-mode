@@ -1,0 +1,6 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": ["server.ts", "app.tsx", "e2e/harness/*.{ts,tsx}"],
+  "project": ["server/**/*.ts", "shared/**/*.ts", "app/**/*.{ts,tsx}", "e2e/**/*.{ts,tsx}", "test/**/*.ts"],
+  "ignoreBinaries": ["bb"]
+}

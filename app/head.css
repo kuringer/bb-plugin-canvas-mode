@@ -1,0 +1,3 @@
+/* Chat | Canvas in bb's title bar. */
+.canvas-mode-switch { display: flex; gap: 2px; margin: 0; padding: 2px; border: 0; border-radius: var(--ds-r-col); background: var(--ds-sec); font-size: var(--ds-fs-head); }
+.canvas-mode-switch .ds-tab { height: 26px; }

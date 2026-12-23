@@ -1,0 +1,193 @@
+import { createContext, type RefObject, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type Annotation, COMMENT_MAX, type Draft } from "../shared/comments";
+import type { Snapshot } from "../shared/model";
+import { geometry, type Hit, labelOf, type Location } from "./anchors";
+import { type SendRequest, useHost } from "./host";
+import "./comments.css";
+
+type Editor = Pick<Draft, "artifactId" | "anchor"> & { at: DOMRect; comment?: Annotation; preview?: Hit };
+type Options = {
+  root: RefObject<HTMLElement | null>; threadId: string; snapshot: Snapshot | null;
+  apply(s: Snapshot): void; setOpen(id: string | null): void; fail(what: string): (e: unknown) => void;
+};
+
+export function useAnnotations({ root, threadId, snapshot, apply, setOpen, fail }: Options) {
+  const { client } = useHost();
+  const [mode, setMode] = useState(false);
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const [saving, setSaving] = useState(false);
+  const comments = snapshot?.comments ?? [];
+  const field = useRef<HTMLTextAreaElement>(null);
+  const locations = useRef(new Map<number, Pick<Annotation, "id" | "seq" | "anchor">>());
+  const pending = useRef<Promise<boolean> | null>(null);
+  const close = () => {
+    setEditor(null);
+    window.getSelection()?.removeAllRanges();
+  };
+  const toggle = () => {
+    void flush();
+    setOpen(null);
+    setMode(!mode);
+  };
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const t = e.target;
+      if (e.defaultPrevented || e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || !(t instanceof Element)) return;
+      if (t !== document.body && !root.current?.contains(t)) return;
+      if (t.closest("input,textarea,select,[contenteditable],[role=textbox],[role=menu]")) return;
+      if (e.key.toLowerCase() === "c") toggle();
+      else if (e.key === "Escape" && editor) close();
+      else if (e.key === "Escape" && mode) toggle();
+      else return;
+      e.stopPropagation();
+      e.preventDefault();
+    };
+    const away = (e: PointerEvent) => {
+      if (editor && e.target instanceof Element && !e.target.closest(".p-comment-pop,.p-send-comments")) void flush();
+    };
+    window.addEventListener("keydown", key, true);
+    window.addEventListener("pointerdown", away, true);
+    return () => {
+      window.removeEventListener("keydown", key, true);
+      window.removeEventListener("pointerdown", away, true);
+    };
+  });
+
+  function edit(comment: Annotation, trigger: Element) {
+    if (pending.current) return;
+    const pin = root.current?.querySelector(`[data-pin="${comment.id}"]`);
+    const marks = root.current?.querySelectorAll(`[data-mark="${comment.id}"]`);
+    const first = marks?.[0]?.getBoundingClientRect(), last = marks?.[marks.length - 1]?.getBoundingClientRect();
+    const at = first && last ? new DOMRect(last.left, first.top, last.width, last.bottom - first.top) : (pin ?? trigger).getBoundingClientRect();
+    setEditor({ comment, artifactId: comment.artifactId, anchor: locations.current.get(comment.id)?.anchor ?? comment.anchor, at });
+  }
+  function add({ card, artifact }: Location, hit: Hit) {
+    if (pending.current) return;
+    const { anchor, boxes } = hit;
+    const a = boxes[0], b = boxes.at(-1);
+    if (!a || !b) return;
+    const comment = comments.find((c) => {
+      const current = locations.current.get(c.id)?.anchor ?? c.anchor;
+      return c.state === "draft" && c.artifactId === artifact.id && current.kind === anchor.kind &&
+        current.key === anchor.key && current.start === anchor.start && current.quote === anchor.quote &&
+        (anchor.kind !== "point" || (current.x === anchor.x && current.y === anchor.y && current.rev === artifact.rev));
+    });
+    const { zoom } = geometry(card);
+    const r = card.getBoundingClientRect();
+    const at = new DOMRect(r.left + b.x * zoom, r.top + a.y * zoom, b.w * zoom, (b.y + b.h - a.y) * zoom);
+    window.getSelection()?.removeAllRanges();
+    setEditor({ artifactId: artifact.id, anchor, comment, preview: hit, at });
+  }
+  function write(request: Promise<Snapshot>) {
+    setSaving(true);
+    pending.current = request.then((result) => {
+      apply(result);
+      close();
+      return true;
+    }, (e) => {
+      fail("The comment was not saved")(e);
+      return false;
+    }).finally(() => {
+      pending.current = null;
+      setSaving(false);
+    });
+    return pending.current;
+  }
+  const drop = ({ id, seq }: Annotation) => pending.current ?? write(client.call("dropComment", { threadId, id, seq }));
+  // Pointer-down outside the field and the composer's submit can race. Both await the same write.
+  function flush() {
+    if (pending.current) return pending.current;
+    const text = field.current?.value.trim();
+    if (!editor || !text || text === editor.comment?.text) {
+      if (editor) close();
+      return true;
+    }
+    const { artifactId, anchor, comment } = editor;
+    return write(client.call("putComment", {
+      threadId, draft: { artifactId, anchor, text }, ...(comment ? { edit: { id: comment.id, seq: comment.seq } } : {}),
+    }));
+  }
+  const card = snapshot?.artifacts.find((a) => a.id === editor?.artifactId);
+  return { mode, toggle, locations, editor: card ? editor : null, title: card?.title, close, comments, add, edit, drop, flush, saving, field };
+}
+
+export const CommentContext = createContext<ReturnType<typeof useAnnotations> | null>(null);
+export function useComments() {
+  const c = useContext(CommentContext);
+  if (!c) throw new Error("Missing CommentContext");
+  return c;
+}
+
+export function CommentMode() {
+  const { mode, toggle } = useComments();
+  return <button type="button" className="ds-tab p-comment-mode" aria-pressed={mode} aria-keyshortcuts="C" onClick={toggle}>Comment <kbd className="ds-kbd">C</kbd></button>;
+}
+
+function Popup({ editor }: { editor: Editor }) {
+  const { flush, close, drop, saving, title, field } = useComments();
+  const { at, comment, anchor } = editor;
+  const [text, setText] = useState(comment?.text ?? "");
+  const pop = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = pop.current;
+    const canvas = el?.parentElement;
+    if (!el || !canvas) return;
+    const r = canvas.getBoundingClientRect();
+    const bottom = (canvas.querySelector(".p-dock")?.getBoundingClientRect().top ?? r.bottom) - 12;
+    el.style.left = `${Math.max(12, Math.min(at.left - r.left, r.width - el.offsetWidth - 12))}px`;
+    const y = at.bottom + 10 + el.offsetHeight > bottom ? at.top - el.offsetHeight - 14 : at.bottom + 10;
+    el.style.top = `${Math.max(12, Math.min(y, bottom - el.offsetHeight) - r.top)}px`;
+    field.current?.focus({ preventScroll: true });
+  }, [at, field]);
+  const submit = () => { if (!saving && text.trim()) void flush(); };
+  return (
+    <div ref={pop} className="p-comment-pop" role="dialog" aria-label="Comment">
+      <p><b>{title}</b> · {labelOf(anchor)}</p>
+      <textarea ref={field} readOnly={saving} aria-label="Comment" placeholder="What should change here?" value={text} maxLength={COMMENT_MAX}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return;
+          if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
+          if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); }
+        }} />
+      <div>
+        {comment && <button type="button" className="ds-btn" disabled={saving} onClick={() => void drop(comment)}>Delete</button>}
+        <button type="button" className="ds-btn" style={{ marginLeft: "auto" }} onClick={close}>Cancel</button>
+        <button type="button" className="ds-btn ds-btn-primary" disabled={saving || !text.trim()} onClick={submit}>{comment ? "Save" : "Add"}</button>
+      </div>
+    </div>
+  );
+}
+
+export function CommentOverlay() {
+  const { editor, mode } = useComments();
+  return <>
+    {mode && <span className="p-comment-tip">Click an element or select words in a text.</span>}
+    {editor && <Popup key={editor.comment?.id ?? "new"} editor={editor} />}
+  </>;
+}
+
+export function CommentChips({ send, sending }: { send?(request: SendRequest): Promise<void>; sending: boolean }) {
+  const { comments, edit, drop, saving, locations } = useComments();
+  const drafts = comments.filter((c) => c.state === "draft");
+  const n = drafts.length;
+  const count = `${n} ${n === 1 ? "comment" : "comments"}`;
+  const sendOnly = async () => {
+    try {
+      const input = [{ type: "text", text: "Work in my comments on the canvas.", mentions: [] }];
+      await send?.({ input, mode: "queue-if-active" });
+    } catch {
+      // Dock reports delivery failures; leave the editable chips in place.
+    }
+  };
+  return <>
+    {drafts.map((c) => {
+      const text = `${c.n}  ${labelOf(locations.current.get(c.id)?.anchor ?? c.anchor)}: ${c.text}`;
+      return <li key={c.id} className="ds-tag ds-tag-violet p-chip">
+        <button type="button" className="p-chip-go" title={text} onClick={(e) => edit(c, e.currentTarget)}>{text}</button>
+        <button type="button" disabled={saving || sending} aria-label={`Remove: ${text}`} onClick={() => void drop(c)}>×</button>
+      </li>;
+    })}
+    {n > 0 && send && <li className="p-send-comments"><button type="button" className="ds-btn ds-btn-primary" disabled={sending} onClick={() => void sendOnly()}>Send {count}</button></li>}
+  </>;
+}

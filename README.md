@@ -1,3 +1,51 @@
-# bb-plugin-canvas-mode
+# Canvas Mode
 
-<Co to je, ako to spustit.>
+A [bb](https://getbb.app) plugin that turns a thread into a canvas. The agent lays out pages, texts, tables, charts and images on an infinite surface, and what you write below the canvas goes to the same thread.
+
+![A thread in Canvas Mode](./screenshots/canvas.png)
+
+## Install
+
+```sh
+bb plugin install github:kuringer/bb-plugin-canvas-mode
+```
+
+## Use
+
+1. Open a thread and click **Canvas** in its header. **Chat** takes you back.
+2. Say below what the agent should make. Cards appear on the canvas as they are ready.
+3. Click a card and write: the message is about that card. Or press `C` and comment on one part of it.
+
+| What | How |
+| --- | --- |
+| Comment on a part | `C`, then click an element or select words; send all comments at once |
+| Add a note | double-click the canvas, or the Note button |
+| Move, resize | drag a card, drag the corner of a selected card |
+| Delete, undo | `Backspace`, then Undo or `Cmd/Ctrl+Z` |
+| Menu of a card or of the canvas | right click |
+| Use a page | double-click it, `Esc` to leave |
+| Pan, zoom | two fingers, `Cmd/Ctrl` + wheel, or the buttons |
+
+Kinds of cards: page (HTML), text, table, chart, image, note.
+
+## Limits
+
+- Desktop only. On a phone the thread stays in the regular chat.
+- A thread opened from the sidebar starts in the chat view.
+- Pages have no network: images and fonts must be inside the page. A page cannot reach bb, your cookies or other threads. This is not a full defence against a page built to leak data (Chromium cannot block WebRTC completely), so do not put somebody else's script and confidential numbers into one page.
+- Older versions of a card are not kept. Undo brings back deleted cards only.
+- Everything stays in bb's data folder on your machine. The plugin sends nothing anywhere.
+
+## Development
+
+```sh
+npm install
+npm run gate                      # lint, types, unit tests, build, unused code, SDK types
+npm run e2e -- --workers=2        # the page against the real server.ts on a fake host
+```
+
+Rules for changes are in [AGENTS.md](./AGENTS.md).
+
+## License
+
+MIT

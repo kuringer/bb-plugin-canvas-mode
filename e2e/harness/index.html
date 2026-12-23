@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="sk">
+  <head>
+    <meta charset="utf-8" />
+    <title>Canvas Mode - e2e harness</title>
+    <style>
+      html, body, #root { height: 100%; margin: 0; }
+      body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      .dark { --background: #19181b; --card: #242328; --foreground: #faf9fc; --border: #47434d; --secondary: #302f34; --muted-foreground: #c4c0ca; }
+      .fake-composer { border-radius: 14px; padding: 12px; box-shadow: 0 0 0 1px var(--ds-border); background: var(--ds-raised); }
+      .fake-composer input { background: none; border: 0; color: inherit; font: inherit; width: calc(100% - 90px); }
+      .fake-composer > button { float: right; }
+      .fake-composer::after { display: block; content: ""; clear: both; }
+      .p-text h2 { font-size: 18px; margin: 0 0 10px; }
+      .p-text p { margin: 0 0 10px; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,95 @@
+// Runs in the opaque inner frame, BEFORE the page. No authority: the page can replace any result or stay silent.
+// The host sends only coordinates or an address previously supplied by this page, never a comment or other card data.
+export const PAGE_PROBE = `<script>(()=>{
+  const host = parent.parent;
+  addEventListener("keydown", e => {
+    if (e.isTrusted && e.key === "Escape") host.postMessage("canvas-mode:escape", "*");
+  }, true);
+  function path(target) {
+    const parts = [];
+    let el = target;
+    while (el && el !== document.documentElement && parts.length < 24) {
+      if (el.id) {
+        const id = "#" + CSS.escape(el.id);
+        if (document.querySelectorAll(id).length === 1) { parts.unshift(id); break; }
+      }
+      const tag = el.localName;
+      let i = 1;
+      for (let p = el.previousElementSibling; p; p = p.previousElementSibling) if (tag === p.localName) i++;
+      parts.unshift(CSS.escape(tag) + ":nth-of-type(" + i + ")");
+      el = el.parentElement;
+    }
+    const key = parts.join(">");
+    return key && key.length <= 256 && document.querySelectorAll(key).length === 1 && document.querySelector(key) === target ? key : "";
+  }
+  function words(from, to) {
+    const caret = p => document.caretRangeFromPoint(p.x, p.y);
+    let a = caret(from), b = caret(to);
+    if (!a || !b) return;
+    if (a.compareBoundaryPoints(Range.START_TO_START,b) > 0) [a,b] = [b,a];
+    a.setEnd(b.startContainer,b.startOffset);
+    if (!a.collapsed && a.toString().trim()) return a;
+  }
+  function locate(el, start, length) {
+    const w = document.createTreeWalker(el,NodeFilter.SHOW_TEXT), r = document.createRange();
+    let at = 0;
+    while (w.nextNode()) {
+      const t = w.currentNode, end = at + t.length;
+      if (at <= start && end > start) r.setStart(t,start-at);
+      if (end >= start + length) { r.setEnd(t,start+length-at); return r; }
+      at = end;
+    }
+  }
+  addEventListener("message", e => {
+    const q = e.data;
+    if (e.source !== host || !q || q.type !== "canvas-mode:probe") return;
+    try {
+      const missing = () => host.postMessage("canvas-mode:part:" + JSON.stringify({id:q.id,missing:true}),"*");
+      const found = q.key && document.querySelectorAll(q.key);
+      let el = !q.key ? document.elementFromPoint(q.x,q.y) : found.length === 1 ? found[0] : null;
+      const matches = el && (!q.tag || q.tag === el.localName);
+      let r = q.from ? words(q.from,q) : null;
+      // After a revision, even a quote still at its old address may belong to a different part.
+      if (q.changed && !q.quote.trim()) return missing();
+      if (q.start !== undefined) {
+        if (!q.changed && matches) r = locate(el,q.start,q.quote.length);
+        if (!r || r.toString() !== q.quote) {
+          const text = document.body.textContent, i = text.indexOf(q.quote);
+          if (i < 0 || text.lastIndexOf(q.quote) !== i) return missing();
+          r = locate(document.body,i,q.quote.length);
+          if (!r) return missing();
+          el = r.commonAncestorContainer;
+          if (el.nodeType !== 1) el = el.parentElement;
+        }
+      } else if (q.key && (q.changed || !matches || el.textContent.slice(0,400) !== q.quote)) {
+        el = null;
+        if (!q.tag || !q.quote) return missing();
+        for (const candidate of document.getElementsByTagName(q.tag)) {
+          if (candidate.textContent.slice(0,400) !== q.quote) continue;
+          if (el) return missing();
+          el = candidate;
+        }
+      }
+      if (!el || el === document.documentElement) return missing();
+      let start;
+      if (r) {
+        const node = r.commonAncestorContainer;
+        if (!q.key) el = node.nodeType === 1 ? node : node.parentElement;
+        const before = document.createRange();
+        before.selectNodeContents(el);
+        before.setEnd(r.startContainer,r.startOffset);
+        start = before.toString().length;
+      } else if (!q.key) {
+        el = el.closest("button,a,h1,h2,h3,h4,h5,h6,footer,[role=button]") || el;
+      }
+      const key = path(el);
+      if (!key) return missing();
+      const label = ({h1:"Title",h2:"Heading",h3:"Heading",h4:"Heading",h5:"Heading",h6:"Heading",button:"Button",p:"Paragraph",footer:"Footer",a:"Link",img:"Image",li:"Item"})[el.localName]
+        || (el.matches(".cta,[role=button]") ? "Button" : el.matches(".foot") ? "Footer" : el.localName);
+      const quote = (r ? r.toString() : el.textContent || "").slice(0,400);
+      const rects = Array.from(r ? r.getClientRects() : [el.getBoundingClientRect()]).filter(b=>b.width && b.height).slice(0,32)
+        .map(b=>({x:b.left,y:b.top,w:b.width,h:b.height}));
+      host.postMessage("canvas-mode:part:" + JSON.stringify({id:q.id,key,tag:el.localName,label,quote,start,rects}),"*");
+    } catch {}
+  });
+})();</script>`;

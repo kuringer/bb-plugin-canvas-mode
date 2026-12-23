@@ -1,0 +1,34 @@
+.p-canvas .p-controls .p-comment-mode[aria-pressed=true] { color: var(--ds-violet); background: var(--ds-violet-bg); box-shadow: none; }
+.p-app .p-comment-mode .ds-kbd { color: inherit; background: color-mix(in srgb, currentColor 10%, transparent); }
+.p-comment-tip { position: absolute; top: 18px; left: 24px; z-index: 4; pointer-events: none; font-size: var(--ds-fs-head); color: var(--ds-mfg); }
+@container (max-width: 760px) { .p-comment-tip { display: none; } }
+
+/* With drag AND selection off, React Flow sets pointer-events:none inline on each node. */
+.p-canvas[data-commenting] .react-flow__node > article { pointer-events: auto; }
+.p-canvas[data-commenting] :is(.p-head,.p-body,.p-note) { cursor: pointer; }
+.p-canvas[data-commenting] :is(.p-text,.p-note-text,.p-text *) { user-select: text; cursor: text; }
+.p-canvas[data-commenting] ::selection { background: color-mix(in srgb, var(--ds-violet) 22%, transparent); }
+.p-canvas[data-commenting] .react-flow__nodesselection { display: none; }
+.p-pin, .p-part-box, .p-part-hover, .p-word-mark { box-sizing: border-box; position: absolute; z-index: 3; pointer-events: none; }
+.p-part-box, .p-part-hover { border: 1.5px solid var(--ds-violet); border-radius: 5px; }
+.p-part-hover { border-width: 2px; }
+/* A page or photo may have the opposite color scheme to bb. */
+.p-card ~ :is(.p-part-box, .p-part-hover), .p-note ~ :is(.p-part-box, .p-part-hover) { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ds-raised) 55%, transparent); }
+.p-part-hover span { position: absolute; left: -2px; bottom: 100%; padding: 1px 6px; border-radius: 4px 4px 0 0; background: var(--ds-violet); color: var(--ds-raised); font-size: var(--ds-fs-tag); line-height: 18px; font-weight: 500; white-space: nowrap; max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+.p-word-mark { background: color-mix(in srgb, var(--ds-violet) 16%, transparent); border-bottom: 2px solid var(--ds-violet); }
+.p-app .p-pin { pointer-events: auto; z-index: 4; transform-origin: top left; width: 24px; height: 24px; padding: 0; border: 2px solid var(--ds-raised); border-radius: 50% 50% 50% 4px; background: var(--ds-violet); color: var(--ds-raised); font-size: var(--ds-fs-tag); font-weight: 600; line-height: 20px; text-align: center; box-shadow: 0 1px 4px rgb(0 0 0 / .3); cursor: pointer; }
+.p-app .p-pin:disabled { opacity: 1; cursor: default; }
+.p-pin[data-state=done] { background: var(--ds-green); }
+.p-comment-pop { position: absolute; box-sizing: border-box; z-index: 8; width: 280px; padding: 10px; border-radius: var(--ds-r-dialog); background: var(--ds-raised); box-shadow: 0 0 0 1px var(--ds-border), 0 12px 32px -8px rgb(0 0 0 / .3); }
+.p-comment-pop p { margin: 0 0 8px; font-size: var(--ds-fs-meta); color: var(--ds-mfg); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.p-comment-pop b { color: var(--ds-violet); font-weight: 600; }
+.p-comment-pop textarea { display: block; box-sizing: border-box; width: 100%; height: 58px; padding: 7px 9px; resize: none; border: 0; border-radius: var(--ds-radius); background: none; font: inherit; color: inherit; box-shadow: inset 0 0 0 1px var(--ds-border); }
+.p-app .p-comment-pop textarea:focus-visible, .p-app .p-comment-pop textarea:focus { outline: none; box-shadow: inset 0 0 0 2px var(--ds-violet); }
+.p-comment-pop > div { display: flex; gap: 6px; margin-top: 8px; }
+.p-app .p-comment-pop .ds-btn, .p-chips .p-send-comments .ds-btn { width: auto; height: var(--ds-h-control-sm); padding: 0 10px; font-size: var(--ds-fs-head); }
+.p-dock .p-chips { max-height: 22vh; overflow-y: auto; padding: 6px 10px 8px; }
+.p-dock .p-chips .p-chip { min-width: 0; max-width: min(316px, 100%); height: 26px; padding: 0; gap: 0; font-size: var(--ds-fs-meta); font-weight: 400; }
+.p-dock .p-chip button { flex: none; width: 24px; height: 24px; padding: 0; margin: 0; font: inherit; font-size: var(--ds-fs-dialog); }
+.p-dock .p-chip button.p-chip-go { display: block; flex: 1; width: auto; min-width: 0; height: 100%; padding: 0 2px 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: inherit; }
+.p-dock .p-send-comments { margin-left: auto; height: 28px; }
+.p-dock .p-send-comments .ds-btn-primary { background: var(--ds-fg); color: var(--ds-bg); }

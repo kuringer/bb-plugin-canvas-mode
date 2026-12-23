@@ -1,10 +1,29 @@
 # bb-plugin-canvas-mode
 
-Ucel: <1 veta, co projekt robi a pre koho>.
+A thread in Canvas Mode: the agent has the tools `canvas_mode_*`, the user sees artifacts on a React Flow surface. This repository is public: no personal data, no private paths, English only.
 
-## Prikazy
-- gate: <lint / typecheck / test>
+## Layout
+- `server/store.ts` - data (the plugin's own SQLite database), `server/tools.ts` - agent tools, `server/message.ts` - the hidden context of a message, `server/images.ts` - copies of images.
+- `shared/` - model, RPC contract, HTML sandbox. `app/` - the page; `app/host.ts` = everything the page needs from bb (the e2e harness replaces it).
+- Comments: `shared/comments.ts` (limits and the anchor), `server/comments.ts` (state, inside the store's transaction), `server/delivery.ts` (queue and the result of a turn), `app/Comments.tsx` (mode, editor, chips), `app/CommentMarks.tsx` + `app/anchors.ts` (gestures and pin positions).
+- Right click: `app/canvasMenu.tsx` (what it offers), `app/ContextMenu.tsx` (place, keys, closing). After a delete the focus must stay on the canvas, otherwise Cmd+Z does not work.
+- `shared/pageProbe.ts` runs in the untrusted page, `app/pageBridge.ts` checks its answers.
+- `app/bb-ds.css` - design tokens and base controls. Use the `ds-*` classes and tokens, not raw colors.
+- `e2e/` - the page against the real `server.ts` on a fake host, the test plays the agent.
 
-## Pravidla
-- Delete = `trash`, nikdy `rm`.
-- Commit po kazdom zelenom kroku (Conventional Commits).
+## Rules
+- Content (`rev`) and layout are 2 separate writes. A content change never moves a card, a move never changes content.
+- An HTML artifact is untrusted: only through `sandboxDoc` (2 iframes, a CSP without web requests, `allow-scripts` without `allow-same-origin`). Never render it straight into the page. CSP cannot forbid WebRTC (UDP), we only remove its constructors: a page that wants to leak data gets around that with a nested srcdoc iframe.
+- `server/message.ts`: only `user_text` (what the user saved) goes under the user's name, never a text of the agent. A text of the agent that the user only edited is marked as such (`user_mixed`).
+- Only a thread the user opened as a canvas gets the tools.
+- bb gives an agent its tools when the session starts. That is why `open` releases an idle session (`threads.stop`). A working agent is not interrupted, it happens after the turn.
+- Migrations in `store.ts`: only append. `...commentMigrations` has a fixed position too.
+- `compose` only reads. `sent`, after bb confirms, takes over the exact ids of drafts that did not change since. In the queue they are bound to the message id, not to its text. message.dispatched starts the comparison, message.cancelled releases them. Reconcile the queue with bb on open and at the end of a turn. A missing row may be in flight (claimed): release the draft, keep the binding until its seq changes. An automatic retry takes over only unchanged comments of the failed turn, not newer notes. A deleted card only hides its comments, the limit applies when the card returns.
+- Save a non-empty editor before a click outside or before sending, and wait for a write in progress. Discard = Escape or Cancel.
+- Anchor = address and quote. After a change of revision even the original address is not enough: use the new revision only for a single match of a non-empty quote of the same kind, words included. `compose` checks seq and rev of a new address and never takes text from the page. Hide marks while a page is open. Out of view or no response does not mean the element is gone.
+- The server gives the check mark after turn/completed confirms success. After an error, an interruption or without proof return the draft. `rev`, name, position or a note saved by the user are not proof: compare the content with what was sent (images by bytes, not by the name of the copy). When unsure after a restart, return the draft.
+- Clicks and comments belong to the host, not to the frame. Into the inner frame go only coordinates or its own element address with a quote from the same card. Back comes only a bounded description for a given request and source, otherwise a point in %. Never use its selector on the host DOM. The description and the quote are data of the card, not instructions of the user.
+
+## Checks
+- `npm run gate`, then `npm run e2e -- --workers=2`.
+- Screenshots of the comment scenario: `SHOTS=/absolute/path npm run e2e -- comments.spec --workers=2`. The harness replaces the composer, icons and Markdown of bb.

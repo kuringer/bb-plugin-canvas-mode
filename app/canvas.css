@@ -1,0 +1,106 @@
+/* Canvas. Colors only from bb-ds tokens; the note and the "agent is working" frame have their own. */
+.p-app {
+  --p-bg: color-mix(in srgb, var(--ds-sec) 55%, var(--ds-bg));
+  --p-dot: color-mix(in srgb, var(--ds-mfg) 32%, transparent);
+  --p-line: var(--ds-border);
+  --p-work: #c8631a; --p-work-fg: #a44c0c;
+  --p-note: #fbeaa6; --p-note-fg: #3a3110;
+  --p-c1: #2f5fb3; --p-c2: #c8631a; --p-c3: #2f7d49; --p-c4: #7a55bd; --p-c5: #25827a;
+  position: relative; width: 100%; height: 100%; min-height: 0; overflow: hidden; background: var(--p-bg);
+}
+.dark .p-app {
+  --p-work: #e08a45; --p-work-fg: #f0a566;
+  --p-note: #4a401b; --p-note-fg: #f6e9b8;
+  --p-c1: #7ea6ec; --p-c2: #e08a45; --p-c3: #6dbb84; --p-c4: #b499ea; --p-c5: #6cc2b9;
+}
+.p-canvas { position: absolute; inset: 0; }
+.p-app .p-canvas:focus-visible { outline: none; }
+.p-app .react-flow { background: none; --xy-background-pattern-color: var(--p-dot); color-scheme: inherit; }
+.p-app .react-flow__node { font: inherit; text-align: left; cursor: default; }
+.p-app .react-flow__node:focus-visible { outline: 2px solid var(--ds-ring); outline-offset: 3px; border-radius: 10px; }
+.p-app .react-flow__nodesselection-rect { border: 1px solid var(--ds-ring); background: color-mix(in srgb, var(--ds-ring) 6%, transparent); }
+.p-app .react-flow__selection { border: 1px solid var(--ds-ring); background: color-mix(in srgb, var(--ds-ring) 10%, transparent); }
+
+/* Cards */
+.p-card, .p-note { position: relative; box-sizing: border-box; width: 100%; height: 100%; overflow: hidden; }
+.p-card { display: flex; flex-direction: column; border-radius: 10px; background: var(--ds-raised); box-shadow: 0 0 0 1px var(--p-line); }
+/* Ink, not the ring color: the ring can be orange like "agent is working". */
+.p-card[data-selected], .p-note[data-selected] { box-shadow: 0 0 0 2px var(--ds-fg); }
+.p-card[data-working], .p-note[data-working] { box-shadow: 0 0 0 2px var(--p-work); }
+.p-card[data-working][data-selected], .p-note[data-working][data-selected] { box-shadow: 0 0 0 2px var(--p-work), 0 0 0 4px var(--ds-fg); }
+.p-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 36px; padding: 0 12px; border-bottom: 1px solid var(--p-line); font-size: var(--ds-fs-meta); cursor: grab; }
+.p-head:active { cursor: grabbing; }
+.p-head h3 { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: inherit; font-weight: 600; }
+.p-head span { flex: none; color: var(--ds-mfg); }
+[data-working] .p-head span, .p-note-working { color: var(--p-work-fg); font-weight: 500; }
+.p-body { position: relative; flex: 1; min-height: 0; }
+.p-card[data-open] .p-body { box-shadow: inset 0 0 0 2px var(--ds-ring); }
+.p-frame { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
+.p-card[data-open] .p-frame { height: calc(100% - 4px); width: calc(100% - 4px); margin: 2px; }
+.p-shield { position: absolute; inset: 0; }
+.p-scroll { height: 100%; overflow: auto; overscroll-behavior: contain; }
+.p-text { padding: 12px 14px 16px; }
+.p-image { display: block; width: 100%; height: 100%; object-fit: contain; }
+.p-table { width: 100%; border-collapse: collapse; font-size: var(--ds-fs-head); }
+.p-table th { position: sticky; top: 0; z-index: 1; padding: 8px 12px; background: var(--ds-raised); box-shadow: inset 0 -1px 0 var(--p-line); color: var(--ds-mfg); font-size: var(--ds-fs-meta); font-weight: 600; text-align: left; }
+.p-table td { padding: 7px 12px; border-bottom: 1px solid color-mix(in srgb, var(--p-line) 60%, transparent); vertical-align: top; overflow-wrap: anywhere; }
+.p-table tr:last-child td { border-bottom: 0; }
+.p-table .p-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.p-chart { display: block; }
+.p-chart text { fill: var(--ds-mfg); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.p-chart .p-value { fill: var(--ds-fg); font-weight: 500; }
+.p-chart .p-grid { stroke: color-mix(in srgb, var(--p-line) 70%, transparent); }
+.p-chart .p-axis { stroke: var(--ds-mfg); stroke-opacity: .5; }
+.p-note { padding: 10px 12px; border-radius: var(--ds-r-sm); background: var(--p-note); color: var(--p-note-fg); font-size: var(--ds-fs-control); line-height: 1.45; }
+.p-note-text { height: 100%; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+.p-note-empty { opacity: .65; }
+.p-note-error { margin: 6px 0 0; color: var(--ds-danger); font-size: var(--ds-fs-tag); }
+.p-note-edit { display: block; box-sizing: border-box; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; resize: none; background: none; color: inherit; font: inherit; line-height: inherit; outline: none; }
+.ds .p-note-edit:focus-visible { outline: none; }
+.p-note[data-open] { box-shadow: 0 0 0 2px var(--ds-ring); }
+.p-note-working { position: absolute; right: 8px; bottom: 6px; padding: 1px 5px; border-radius: var(--ds-r-sm); background: var(--p-note); font-size: var(--ds-fs-tag); }
+.p-app .p-resize-line { border-color: transparent; border-width: 4px; }
+.p-app .p-resize-handle { width: 9px; height: 9px; border: 2px solid var(--ds-fg); border-radius: 2px; background: var(--ds-bg); }
+/* Above the card, or its corner takes the pointer and the whole card moves. The hit area is larger than the mark. */
+.p-app .p-resize-handle, .p-app .p-resize-line { z-index: 2; }
+.p-resize-handle::after { content: ""; position: absolute; inset: -7px; }
+
+/* View controls, selection, empty and error state */
+.p-controls, .p-selection { position: absolute; top: 12px; z-index: 5; display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: var(--ds-r-col); background: var(--ds-raised); box-shadow: 0 0 0 1px var(--p-line); }
+.p-controls { right: 12px; }
+.p-app .p-selection { left: 12px; padding: 0; }
+.p-selection .ds-btn { height: var(--ds-h-control-sm); box-shadow: none; }
+.p-controls .ds-tab { gap: 6px; }
+.p-zoom { min-width: 52px; height: var(--ds-h-control-sm); border: 0; border-radius: var(--ds-radius); background: none; color: var(--ds-mfg); font: inherit; font-size: var(--ds-fs-meta); font-variant-numeric: tabular-nums; cursor: pointer; }
+.p-zoom:hover { background: var(--ds-sec); color: var(--ds-fg); }
+.p-sep { width: 1px; height: 18px; margin: 0 4px; background: var(--p-line); }
+.p-empty { position: absolute; left: 0; right: 0; top: 24%; text-align: center; color: var(--ds-mfg); pointer-events: none; }
+.p-empty h2 { margin: 0 0 6px; color: var(--ds-fg); font-size: var(--ds-fs-display); font-weight: 600; }
+.p-empty p { margin: 0; }
+.p-app .p-error { position: absolute; top: 12px; left: 50%; z-index: 6; max-width: 560px; transform: translateX(-50%); }
+
+/* Dock */
+.p-dock [contenteditable]:focus-visible { outline: none; }
+/* bb's composer keeps 4 empty lines; here every line covers the canvas. It still grows with the text. */
+/* biome-ignore lint/complexity/noImportantStyles: bb sets the height inline */
+.p-dock form div:has(> div > .ProseMirror) { min-height: 52px !important; }
+.p-dock { position: absolute; left: 50%; bottom: 16px; z-index: 5; display: flex; flex-direction: column; gap: 8px; width: min(680px, calc(100% - 32px)); transform: translateX(-50%); }
+.p-messages { border-radius: 14px; background: var(--ds-raised); box-shadow: 0 0 0 1px var(--p-line); overflow: hidden; }
+.p-messages > header { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 14px 0 8px; font-size: var(--ds-fs-meta); }
+.p-messages-toggle, .p-link { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 6px; border: 0; border-radius: var(--ds-radius); background: none; color: var(--ds-mfg); font: inherit; cursor: pointer; }
+.p-messages-toggle:hover, .p-link:hover { color: var(--ds-fg); }
+.p-link { margin-left: auto; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--p-line); }
+.p-waiting { border: 0; cursor: pointer; font: inherit; font-size: var(--ds-fs-tag); font-weight: 600; }
+.p-timeline { height: clamp(96px, 16vh, 160px); border-top: 1px solid var(--p-line); }
+.p-notice { align-self: center; display: flex; align-items: center; gap: 12px; padding: 5px 6px 5px 14px; border-radius: 10px; background: var(--ds-raised); box-shadow: 0 0 0 1px var(--p-line), 0 6px 20px -8px rgb(0 0 0 / .25); font-size: var(--ds-fs-head); }
+.p-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 10px 12px 0; list-style: none; }
+.p-chips li { max-width: 240px; height: 24px; padding-right: 2px; }
+.p-chips li > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p-chips button { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-left: 2px; border: 0; border-radius: var(--ds-r-sm); background: none; color: inherit; cursor: pointer; }
+.p-chips button:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
+
+/* Right-click menu */
+.p-menu { position: absolute; z-index: 7; min-width: 188px; padding: 4px; border-radius: var(--ds-r-dialog); background: var(--ds-raised); box-shadow: 0 0 0 1px var(--p-line), 0 12px 32px -8px rgb(0 0 0 / .28); outline: none; }
+.p-menu button { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; height: var(--ds-h-control-sm); padding: 0 8px; border: 0; border-radius: var(--ds-radius); background: none; color: var(--ds-fg); font: inherit; font-size: var(--ds-fs-head); text-align: left; cursor: pointer; }
+.p-menu button:is(:hover, :focus-visible) { outline: none; background: var(--ds-sec); }
+.p-menu button[data-danger] { color: var(--ds-danger); }

@@ -1,0 +1,82 @@
+{
+  "name": "bb-plugin-canvas-mode",
+  "version": "0.1.0",
+  "description": "Turn a thread into a canvas: the agent lays out pages, charts and texts side by side, and you comment on the exact part to change.",
+  "license": "MIT",
+  "author": "Andrej Kostal (https://github.com/kuringer)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kuringer/bb-plugin-canvas-mode.git"
+  },
+  "keywords": [
+    "bb-plugin",
+    "canvas",
+    "whiteboard",
+    "artifacts",
+    "prototype",
+    "design",
+    "comments",
+    "infinite-canvas",
+    "html-preview"
+  ],
+  "type": "module",
+  "scripts": {
+    "lint": "biome lint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "bb plugin build",
+    "knip": "knip",
+    "check:sdk": "bb plugin types --check",
+    "e2e": "playwright test",
+    "gate": "npm run lint && npm run typecheck && npm test && npm run build && npm run knip && npm run check:sdk"
+  },
+  "engines": {
+    "bb": ">=0.52",
+    "bbPluginSdk": ">=0.6.255"
+  },
+  "bb": {
+    "name": "Canvas Mode",
+    "description": "Turn a thread into a canvas: the agent lays out pages, charts and texts side by side, and you comment on the exact part to change.",
+    "branding": {
+      "icon": "./icons/canvas.svg",
+      "experimental_icons": {
+        "canvas": "./icons/canvas.svg",
+        "note": "./icons/note.svg"
+      }
+    },
+    "server": "./server.ts",
+    "app": "./app.tsx"
+  },
+  "bbMarketplace": {
+    "category": "thread-content",
+    "screenshots": [
+      "./screenshots/canvas.png"
+    ]
+  },
+  "dependencies": {
+    "@xyflow/react": "^13.1.0",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.2",
+    "@get-bb/plugin-sdk": "0.6.255",
+    "@playwright/test": "^1.64.1",
+    "@types/better-sqlite3": "^7.6.12",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "better-sqlite3": "^12.0.0",
+    "cron-parser": "^5.10.4",
+    "hono": "^4.13.17",
+    "knip": "^6.44.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^5.7.0",
+    "vite": "^7.3.8",
+    "vitest": "^3.2.7"
+  },
+  "allowScripts": {
+    "better-sqlite3@12.11.1": true,
+    "esbuild@0.28.2": true
+  }
+}
