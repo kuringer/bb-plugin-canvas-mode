@@ -54,7 +54,7 @@ async function drag(page: Page, from: { x: number; y: number }, by: { x: number;
 
 test("two directions appear live, a message about a marked one changes the same artifact", async ({ page, request }) => {
   const agent = await start(page, request);
-  expect((await agent.say("sprav 2 smery a porovnaj ich")).text).toBe("sprav 2 smery a porovnaj ich");
+  expect((await agent.say("make 2 directions and compare them")).text).toBe("sprav 2 smery a porovnaj ich");
   await agent.tool("canvas_mode_create", { name: "Direction A", html: "<h1>Long title</h1>", w: 640, h: 420 });
   await agent.tool("canvas_mode_create", { name: "Direction B", html: "<h1>B</h1>", w: 640, h: 420 });
   await agent.tool("canvas_mode_create", { name: "Comparison", table: { columns: ["Criterion", "A", "B"], rows: [["Price", 1200, 900]] } });

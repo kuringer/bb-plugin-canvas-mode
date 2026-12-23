@@ -41,7 +41,7 @@ export function registerImages(bb: BbPluginApi) {
     async take(threadId: string, path: string): Promise<ImageContent> {
       const ext = extname(path).toLowerCase();
       if (!isAbsolute(path)) throw new CanvasError("image: give an absolute path to the file.");
-      if (!MIME[ext]) throw new CanvasError("image: podporujem png, jpg, webp a gif. SVG daj do html.");
+      if (!MIME[ext]) throw new CanvasError("image: only png, jpg, webp and gif are supported. Put an SVG into html.");
       const { environmentId } = await bb.sdk.threads.get({ threadId });
       const hostId = environmentId ? (await bb.sdk.environments.get({ environmentId })).hostId : undefined;
       const file = await bb.sdk.files.read({ path, ...(hostId ? { hostId } : {}) });
