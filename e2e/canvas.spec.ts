@@ -187,17 +187,19 @@ test("a move confirmed late does not hide the agent's move, a failed undo can be
   await expect(card(page, "Direction A")).toBeVisible();
 });
 
-test("Escape inside an open page closes only that page", async ({ page, request }) => {
+test("a page is live only in the full view; Escape inside it goes back", async ({ page, request }) => {
   const agent = await start(page, request);
   await agent.tool("canvas_mode_create", { name: "Input", html: "<!doctype html><input>" });
   const a = card(page, "Input");
   await expect(a).toBeVisible();
   await settled(page);
   await a.locator(".p-shield").dblclick();
-  const field = a.frameLocator("iframe").frameLocator("iframe").locator("input");
+  const full = page.locator(".p-full");
+  const field = full.frameLocator("iframe").frameLocator("iframe").locator("input");
   await field.fill("abc");
-  await expect(a.locator(".p-shield")).toHaveCount(0);
+  await expect(full.locator(".p-shield")).toHaveCount(0);
   await field.press("Escape");
+  await expect(full).toHaveCount(0);
   await expect(a.locator(".p-shield")).toBeVisible();
 });
 

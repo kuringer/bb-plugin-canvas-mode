@@ -1,7 +1,7 @@
 // Right-click menu of the canvas. What it offers is up to the caller; here is only the place, the keyboard and the closing.
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef } from "react";
 
-type MenuItem = { label: string; keys?: string; danger?: boolean; run(): void };
+export type MenuItem = { /** When 2 items may have the same label. */ id?: string; label: string; keys?: string; danger?: boolean; run(): void };
 type Props = { at: { x: number; y: number }; label: string; items: MenuItem[]; onClose(): void };
 
 export function ContextMenu({ at, label, items, onClose }: Props) {
@@ -47,8 +47,8 @@ export function ContextMenu({ at, label, items, onClose }: Props) {
   return (
     <div ref={box} className="p-menu" role="menu" tabIndex={-1} aria-label={label} onKeyDown={onKeyDown} onContextMenu={(e) => e.preventDefault()}>
       {items.map((item) => (
-        <button key={item.label} type="button" role="menuitem" data-danger={item.danger || undefined} onClick={() => { onClose(); item.run(); }}>
-          {item.label}{item.keys ? <kbd className="ds-kbd">{item.keys}</kbd> : null}
+        <button key={item.id ?? item.label} type="button" role="menuitem" data-danger={item.danger || undefined} onClick={() => { onClose(); item.run(); }}>
+          <span>{item.label}</span>{item.keys ? <kbd className="ds-kbd">{item.keys}</kbd> : null}
         </button>
       ))}
     </div>

@@ -29,8 +29,14 @@ export default function plugin(bb: BbPluginApi) {
       return store.create(threadId, { kind: "note", title: "Note", content: text, x, y, parent }, "user");
     },
     saveNote: ({ threadId, id, baseRev, text }) => store.saveNote(threadId, id, baseRev, text),
-    remove: ({ threadId, ids }) => ({ version: store.remove(threadId, ids, "user") }),
-    restore: ({ threadId, ids }) => ({ version: store.restore(threadId, ids) }),
+    remove({ threadId, ids }) {
+      store.remove(threadId, ids, "user");
+      return store.snapshot(threadId);
+    },
+    restore({ threadId, ids }) {
+      store.restore(threadId, ids);
+      return store.snapshot(threadId);
+    },
     arrange({ threadId, items }) {
       store.folders.arrange(threadId, items);
       return store.snapshot(threadId);

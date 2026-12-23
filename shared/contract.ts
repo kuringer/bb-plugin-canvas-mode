@@ -25,8 +25,8 @@ export const contract = defineRpcContract({
   layout: { input: z.object({ threadId, items: z.array(z.object({ id: z.string(), x: at.optional(), y: at.optional(), w: at.optional(), h: at.optional() })).max(200) }), output: version },
   addNote: { input: z.object({ threadId, text: z.string().max(NOTE_MAX), x: at, y: at, parent: cardId.nullable().optional() }), output: artifact },
   saveNote: { input: z.object({ threadId, id: z.string(), baseRev: z.number(), text: z.string().max(NOTE_MAX) }), output: artifact },
-  remove: { input: z.object({ threadId, ids }), output: version },
-  restore: { input: z.object({ threadId, ids }), output: version },
+  remove: { input: z.object({ threadId, ids }), output: snapshot },
+  restore: { input: z.object({ threadId, ids }), output: snapshot },
   /** Puts cards on a surface: a folder or the canvas (`parent` null). Without x and y the server finds a free place. */
   arrange: { input: z.object({ threadId, items: z.array(z.object({ id: cardId, parent: cardId.nullable(), x: at.optional(), y: at.optional() })).min(1).max(200) }), output: snapshot },
   /** A new folder on the canvas with these cards; without cards an empty one at x, y. */

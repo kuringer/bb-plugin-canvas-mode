@@ -1,6 +1,6 @@
 .p-canvas .p-controls .p-comment-mode[aria-pressed=true] { color: var(--ds-violet); background: var(--ds-violet-bg); box-shadow: none; }
 .p-app .p-comment-mode .ds-kbd { color: inherit; background: color-mix(in srgb, currentColor 10%, transparent); }
-.p-comment-tip { position: absolute; top: 18px; left: 24px; z-index: 4; pointer-events: none; font-size: var(--ds-fs-head); color: var(--ds-mfg); }
+.p-comment-tip { pointer-events: none; font-size: var(--ds-fs-head); color: var(--ds-mfg); }
 @container (max-width: 760px) { .p-comment-tip { display: none; } }
 
 /* With drag AND selection off, React Flow sets pointer-events:none inline on each node. */

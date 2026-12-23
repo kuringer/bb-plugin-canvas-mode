@@ -1,0 +1,80 @@
+// Content of a card by kind: on the canvas, in the full view and as a small still picture (folder, trash, card in the hand).
+import { memo, useEffect, useMemo, useRef } from "react";
+import { type Artifact, type ChartContent, HEAD_H, type ImageContent, type TableContent } from "../shared/model";
+import { sandboxDoc, stillDoc } from "../shared/sandbox";
+import { Chart } from "./Chart";
+import { useHost } from "./host";
+import { innerWindow } from "./pageBridge";
+
+/** Column names may repeat. */
+const keyOf = (name: string, i: number) => `${i}-${name}`;
+
+function Table({ table }: { table: TableContent }) {
+  const numeric = table.columns.map((_, i) => table.rows.length > 0 && table.rows.every((r) => typeof r[i] === "number"));
+  return (
+    <table className="p-table">
+      <thead>
+        <tr>{table.columns.map((c, i) => <th key={keyOf(c, i)} className={numeric[i] ? "p-num" : undefined}>{c}</th>)}</tr>
+      </thead>
+      <tbody>
+        {table.rows.map((r, ri) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: rows have no identity, the whole table is replaced on change
+          <tr key={ri}>{table.columns.map((c, i) => <td key={keyOf(c, i)} className={numeric[i] ? "p-num" : undefined}>{typeof r[i] === "number" ? (r[i] as number).toLocaleString() : r[i]}</td>)}</tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function Page({ html, title, active, onEscape }: { html: string; title: string; active: boolean; onEscape?(): void }) {
+  const doc = useMemo(() => sandboxDoc(html), [html]);
+  const frame = useRef<HTMLIFrameElement>(null);
+  useEffect(() => {
+    if (!active) return;
+    const listen = (e: MessageEvent) => {
+      if (e.data !== "canvas-mode:escape" || !frame.current || document.activeElement !== frame.current || e.source !== innerWindow(frame.current)) return;
+      frame.current.blur();
+      onEscape?.();
+    };
+    window.addEventListener("message", listen);
+    return () => window.removeEventListener("message", listen);
+  }, [active, onEscape]);
+  // The shield keeps drag, zoom and comments working over the frame.
+  return (
+    <>
+      <iframe ref={frame} className="p-frame" title={title} sandbox="allow-scripts" srcDoc={doc} />
+      {active ? null : <div className="p-shield" />}
+    </>
+  );
+}
+
+type BodyProps = { artifact: Artifact; width: number; height: number; /** The page takes the pointer and the keyboard. */ active?: boolean; onEscape?(): void };
+/** Everything but a note, which is only its text. `height` without the head. */
+export function Body({ artifact, width, height, active = false, onEscape }: BodyProps) {
+  const { Markdown, imageUrl } = useHost();
+  const json = useMemo(() => (["table", "chart", "image"].includes(artifact.kind) ? JSON.parse(artifact.content) : null), [artifact]);
+  // A probe for a new revision must never use the previous srcdoc while the next document loads.
+  if (artifact.kind === "page") return <Page key={artifact.rev} html={artifact.content} title={artifact.title} active={active} onEscape={onEscape} />;
+  if (artifact.kind === "chart") return <Chart chart={json as ChartContent} width={width} height={height} />;
+  if (artifact.kind === "image") return <img className="p-image" src={imageUrl((json as ImageContent).file)} alt={artifact.title} draggable={false} />;
+  return <div className="p-scroll nowheel">{artifact.kind === "table" ? <Table table={json as TableContent} /> : <div className="p-text"><Markdown content={artifact.content} /></div>}</div>;
+}
+
+/** A still picture `w` x `h` px of a card: its top, scaled to the width. */
+export const Thumb = memo(function Thumb({ artifact, w, h }: { artifact: Artifact; w: number; h: number }) {
+  const { Icon } = useHost();
+  const { kind } = artifact;
+  const still = useMemo(() => (kind === "page" ? stillDoc(artifact.content) : ""), [kind, artifact.content]);
+  if (kind === "folder") return <div className="p-thumb p-thumb-folder" style={{ width: w, height: h }}><Icon name="canvas-mode/folder" className="ds-ic" /></div>;
+  const scale = w / artifact.w;
+  const size = { width: artifact.w, height: Math.max(artifact.h - HEAD_H, h / scale) };
+  return (
+    <div className="p-thumb" data-kind={kind} style={{ width: w, height: h }} aria-hidden inert>
+      <div style={{ ...size, transform: `scale(${scale})` }}>
+        {kind === "note" ? <div className="p-thumb-note">{artifact.content}</div>
+          : kind === "page" ? <iframe className="p-frame" title={artifact.title} tabIndex={-1} sandbox="" srcDoc={still} />
+          : <Body artifact={artifact} {...size} />}
+      </div>
+    </div>
+  );
+});

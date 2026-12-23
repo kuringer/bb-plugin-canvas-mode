@@ -71,7 +71,7 @@ export const HEAD_H = 36;
 export const MIN_W = 140;
 export const MIN_H = 80;
 /** Every folder has the same size. */
-export const FOLDER = { w: 190, h: 156 };
+const FOLDER = { w: 190, h: 156 };
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 const lines = (text: string, perLine: number) => text.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / perLine)), 0);
 
@@ -105,7 +105,7 @@ export function placeFree(taken: readonly Box[], size: { w: number; h: number })
   for (const y of ys) {
     for (const x of xs) {
       if (x > left && x + size.w > left + ROW_W) continue;
-      if (!taken.some((b) => overlaps({ x, y, ...size }, b, GAP - 1))) return { x, y };
+      if (!taken.some((b) => overlaps({ x, y, w: size.w, h: size.h }, b, GAP - 1))) return { x, y };
     }
   }
   return { x: left, y: Math.max(...taken.map((b) => b.y + b.h)) + GAP };

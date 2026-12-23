@@ -41,7 +41,10 @@
       "icon": "./icons/canvas.svg",
       "experimental_icons": {
         "canvas": "./icons/canvas.svg",
-        "note": "./icons/note.svg"
+        "note": "./icons/note.svg",
+        "folder": "./icons/folder.svg",
+        "trash": "./icons/trash.svg",
+        "out": "./icons/out.svg"
       }
     },
     "server": "./server.ts",

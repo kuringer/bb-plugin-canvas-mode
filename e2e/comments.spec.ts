@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { add, away, field, select, shot, start } from "./commentActions";
+import { add, field, select, shot, start } from "./commentActions";
 
 const html = `<!doctype html><style>
 body{display:flex;flex-direction:column;align-items:flex-start;gap:14px;box-sizing:border-box;margin:0;height:100vh;padding:34px 30px;background:#f4e7d3;color:#3a2115;font:14px/1.45 system-ui}
@@ -182,7 +182,7 @@ test("comment mode keeps pan and zoom but not node selection or drag; Escape can
   await expect.poll(place).not.toBe(old);
 });
 
-const inner = (page: Page) => page.frameLocator("iframe").frameLocator("iframe");
+const inner = (page: Page, where = ".react-flow__node") => page.locator(where).frameLocator("iframe").frameLocator("iframe");
 async function clickInner(page: Page, el: Locator) {
   const b = await el.boundingBox();
   if (!b) throw new Error("Missing element");
@@ -255,10 +255,10 @@ test("review: hide marks in the live page, remeasure when closed", async ({ page
   await add(page, "Paragraph", "Row");
   await page.keyboard.press("Escape");
   await shield.dblclick({ position: { x: 200, y: 200 } });
-  await inner(page).locator("body").evaluate(() => window.scrollTo(0, 40));
+  await inner(page, ".p-full").locator("body").evaluate(() => window.scrollTo(0, 40));
   await shot(page, process.env.REVIEW_STAGE ?? "live-page");
-  await expect(page.locator(".p-pin,[data-mark]")).toHaveCount(0);
-  await away(page);
+  await expect(page.locator(".p-full :is(.p-pin,[data-mark])")).toHaveCount(0);
+  await page.getByRole("button", { name: "Close full view" }).click();
   await marked(page, inner(page).getByText("Row 1", { exact: true }));
 });
 
@@ -268,10 +268,9 @@ test("review: offscreen and unresponsive pages do not claim the part changed", a
   const a = await start(page, [{ name: "S", html: longPage, w: 400, h: 300 }]);
   const shield = page.locator(".p-shield");
   await shield.dblclick();
-  await inner(page).locator("body").evaluate(() => window.scrollTo(0, 600));
-  await away(page);
-  await page.keyboard.press("c");
-  await shield.click({ position: { x: 30, y: 60 } });
+  await inner(page, ".p-full").locator("body").evaluate(() => window.scrollTo(0, 600));
+  await page.getByRole("button", { name: "Comment C" }).click();
+  await page.locator(".p-full .p-shield").click({ position: { x: 30, y: 60 } });
   await add(page, "Paragraph", "Row");
   await page.reload();
   await expect(page.locator(".p-pin")).toHaveAttribute("title", /out of view/);

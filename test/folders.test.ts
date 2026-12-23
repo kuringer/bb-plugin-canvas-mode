@@ -35,6 +35,14 @@ describe("folders", () => {
     expect((await now(h)).artifacts).toHaveLength(3);
   });
 
+  it("cards from one row do not end up on each other in the folder", async () => {
+    const h = await canvasHost();
+    const [a, b, c] = [await card(h, "a", { x: 0, y: 0 }), await card(h, "b", { x: 600, y: 0 }), await card(h, "c", { x: 1200, y: 0 })] as const;
+    await group(h, [a, b, c]);
+    const s = await now(h);
+    for (const [one, two] of [[a, b], [a, c], [b, c]] as const) expect(overlaps(find(s, one), find(s, two))).toBe(false);
+  });
+
   it("a taken place on the canvas is not covered, an exact one is kept", async () => {
     const h = await canvasHost();
     const a = await card(h, "a", { x: 0, y: 0 });

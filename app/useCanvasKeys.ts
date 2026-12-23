@@ -1,0 +1,56 @@
+// Keys on the canvas. The full view has its own, only undo and Escape are common.
+import type { Dispatch, KeyboardEvent, SetStateAction } from "react";
+import type { ArtifactNode } from "./nodes";
+import type { useOrganize } from "./useOrganize";
+
+type Options = {
+  selected: readonly ArtifactNode[];
+  /** The open folder. */
+  folder: string | null;
+  full: boolean;
+  /** The note or the folder name the user writes. */
+  open: string | null;
+  commenting: boolean;
+  setNodes: Dispatch<SetStateAction<ArtifactNode[]>>;
+  setOpen(id: string | null): void;
+  setFull(id: string | null): void;
+  go(folder: string | null): void;
+  organize: ReturnType<typeof useOrganize>;
+  /** False = there is nothing to undo. */
+  undo(): boolean;
+};
+
+/** The returned function says false for a key it does not know. */
+export function useCanvasKeys({ selected, folder, full, open, commenting, setNodes, setOpen, setFull, go, organize, undo }: Options) {
+  return (e: KeyboardEvent): boolean => {
+    const target = e.target as HTMLElement;
+    const mod = e.metaKey || e.ctrlKey;
+    const key = e.key.toLowerCase();
+    if (mod && key === "z" && !e.shiftKey && undo()) return true;
+    if (full) {
+      if (e.key !== "Escape") return false;
+      setFull(null);
+      return true;
+    }
+    const ids = selected.map((n) => n.id);
+    const [one] = selected;
+    if (e.key === "Escape") {
+      if (open) setOpen(null);
+      else if (ids.length) setNodes((prev) => prev.map((n) => (n.selected ? { ...n, selected: false } : n)));
+      else if (folder !== null) go(null);
+      else return false;
+      return true;
+    }
+    if (commenting) return false;
+    if (mod && key === "a") setNodes((prev) => prev.map((n) => ({ ...n, selected: true })));
+    else if (mod && key === "g" && e.shiftKey && one?.type === "folder" && ids.length === 1) organize.ungroup(one.id);
+    else if (mod && key === "g" && !e.shiftKey && one && !selected.some((n) => n.type === "folder")) void organize.group(ids);
+    else if (e.key === "F2" && one?.type === "folder" && ids.length === 1) setOpen(one.id);
+    else if (e.key === "Enter" && !mod && one && ids.length === 1 && !target.closest("button,a")) {
+      if (one.type === "folder") go(one.id);
+      else if (one.data.artifact.kind === "note") setOpen(one.id);
+      else setFull(one.id);
+    } else return false;
+    return true;
+  };
+}

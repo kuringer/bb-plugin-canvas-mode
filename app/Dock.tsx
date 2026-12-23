@@ -49,9 +49,11 @@ function useNewestInView(open: boolean) {
 
 const chipText = (a: Artifact) => (a.kind === "note" ? a.content.split("\n")[0]?.slice(0, 40) || "Note" : a.title);
 
-export function Dock({ threadId, selected, notice, onUnselect, onSubmit, ref }: {
+export function Dock({ threadId, selected, full, notice, onUnselect, onSubmit, ref }: {
   threadId: string;
   selected: readonly Artifact[];
+  /** The message is about the card in the full view: it cannot be unselected and the messages make room. */
+  full: boolean;
   notice: Notice | null;
   onUnselect(id: string): void;
   onSubmit(request: SendRequest): Promise<void>;
@@ -74,9 +76,12 @@ export function Dock({ threadId, selected, notice, onUnselect, onSubmit, ref }: 
       setSending(false);
     }
   };
-  const [open, setOpen] = useState(readOpen);
+  const [opened, setOpen] = useState(readOpen);
+  const [openFull, setOpenFull] = useState(false);
+  const open = full ? openFull : opened;
   const timeline = useNewestInView(open);
   const toggle = () => {
+    if (full) return setOpenFull(!open);
     setOpen(!open);
     try {
       localStorage.setItem(KEY, open ? "0" : "1");
@@ -115,7 +120,7 @@ export function Dock({ threadId, selected, notice, onUnselect, onSubmit, ref }: 
               {selected.map((a) => (
                 <li key={a.id} className="ds-tag ds-tag-neutral" title={`${a.title} (${KIND_LABEL[a.kind]})`}>
                   <span>{chipText(a)}</span>
-                  <button type="button" aria-label={`Unselect: ${chipText(a)}`} onClick={() => onUnselect(a.id)}><Icon name="X" className="ds-ic" /></button>
+                  {full ? null : <button type="button" aria-label={`Unselect: ${chipText(a)}`} onClick={() => onUnselect(a.id)}><Icon name="X" className="ds-ic" /></button>}
                 </li>
               ))}
               <CommentChips send={empty ? submit : undefined} sending={sending} />

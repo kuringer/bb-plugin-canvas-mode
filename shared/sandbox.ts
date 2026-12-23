@@ -31,8 +31,12 @@ const NO_RTC = "<script>for (const k of ['RTCPeerConnection', 'webkitRTCPeerConn
  */
 const DOCTYPE = /^(?:\s|<!--(?:(?!-->)[\s\S])*-->)*<!doctype[^>]*>/i;
 
-export function sandboxDoc(page: string): string {
+/** The same page as a still picture: no scripts at all. For small previews. */
+export const stillDoc = (page: string) => wrap(page, "");
+export const sandboxDoc = (page: string) => wrap(page, SANDBOX);
+
+function wrap(page: string, sandbox: string): string {
   const head = DOCTYPE.exec(page)?.[0] ?? "";
   const html = head + NO_RTC + PAGE_PROBE + page.slice(head.length);
-  return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}"><style>html,body{margin:0;height:100%;overflow:hidden}iframe{display:block;border:0;width:100%;height:100%;background:#fff}</style><iframe sandbox="${SANDBOX}" srcdoc="${attr(html)}"></iframe>`;
+  return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}"><style>html,body{margin:0;height:100%;overflow:hidden}iframe{display:block;border:0;width:100%;height:100%;background:#fff}</style><iframe sandbox="${sandbox}" srcdoc="${attr(html)}"></iframe>`;
 }

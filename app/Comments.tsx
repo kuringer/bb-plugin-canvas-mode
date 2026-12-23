@@ -170,11 +170,8 @@ function Popup({ editor }: { editor: Editor }) {
 }
 
 export function CommentOverlay() {
-  const { editor, mode } = useComments();
-  return <>
-    {mode && <span className="p-comment-tip">Click an element or select words in a text.</span>}
-    {editor && <Popup key={editor.comment?.id ?? "new"} editor={editor} />}
-  </>;
+  const { editor } = useComments();
+  return editor ? <Popup key={editor.comment?.id ?? "new"} editor={editor} /> : null;
 }
 
 export function CommentChips({ send, sending }: { send?(request: SendRequest): Promise<void>; sending: boolean }) {

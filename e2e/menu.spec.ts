@@ -15,7 +15,7 @@ const cards = [
 test("right click on a card deletes it, Cmd+Z right after brings it back", async ({ page }) => {
   await start(page, cards);
   await nodes(page).filter({ hasText: "Paragraph" }).click({ button: "right" });
-  await expect(menu(page)).toHaveText(/Comment.*Show whole card.*Delete/);
+  await expect(menu(page)).toHaveText(/Full view.*Comment.*Move to….*Show whole card.*Delete/);
   await expect(page.getByRole("list", { name: "Message is about" })).toContainText("Text");
   await shot(page, "menu-card");
   await item(page, /Delete/).click();
@@ -36,14 +36,15 @@ test("right click on a card deletes it, Cmd+Z right after brings it back", async
   await expect(nodes(page)).toHaveCount(2);
 });
 
-test("an open page is deleted from its head and the canvas keeps its shortcuts", async ({ page }) => {
+test("the full view opens from the menu, Escape goes back and the canvas keeps its shortcuts", async ({ page }) => {
   await start(page, cards);
   const html = nodes(page).filter({ has: page.locator("iframe") });
   await html.click({ button: "right" });
-  await item(page, "Interact with page").click();
-  await expect(html.locator("article")).toHaveAttribute("data-open", "true");
+  await item(page, "Full view").click();
+  await expect(page.locator(".p-full")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".p-full")).toHaveCount(0);
   await html.locator(".p-head").click({ button: "right" });
-  await expect(item(page, "Interact with page")).toHaveCount(0);
   await item(page, /Delete/).click();
   await expect(nodes(page)).toHaveCount(1);
   await page.locator(".p-head").click();
@@ -100,7 +101,8 @@ test("empty canvas offers a note at that place; keyboard, edge and closing", asy
 
   await page.mouse.click(pane.x + 40, pane.y + 90, { button: "right" });
   await shot(page, "menu-pane");
-  await page.keyboard.press("ArrowDown");
+  await expect(menu(page)).toHaveText(/Add note here.*New folder here.*Tidy up.*Show whole canvas/);
+  await page.keyboard.press("ArrowUp");
   await expect(item(page, "Show whole canvas")).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
