@@ -47,3 +47,23 @@ test("the last of two quick moves wins even when the first one arrives late", as
   await expect(card(page, "Card")).toBeVisible();
   expect((await placeOf(page, "Card"))[0]).toBe(x + 10);
 });
+
+test("a held arrow key is 1 save and 1 undo step", async ({ page, request }) => {
+  const agent = await start(page, request);
+  await agent.tool("canvas_mode_create", { name: "Card", text: "A" });
+  await settled(page);
+  const [x = 0] = await placeOf(page, "Card");
+  let saves = 0;
+  page.on("request", (r) => { if (r.url().includes("rpc/layout")) saves++; });
+  await card(page, "Card").locator(".p-head").click();
+  await card(page, "Card").focus();
+  for (let i = 1; i <= 6; i++) {
+    await page.keyboard.down("ArrowRight");
+    await expect.poll(async () => (await placeOf(page, "Card"))[0]).toBe(x + 5 * i);
+  }
+  expect(saves).toBe(0);
+  await page.keyboard.up("ArrowRight");
+  await expect.poll(() => saves).toBe(1);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => (await placeOf(page, "Card"))[0]).toBe(x);
+});

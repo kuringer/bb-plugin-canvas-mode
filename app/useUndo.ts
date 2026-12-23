@@ -1,5 +1,5 @@
 // Everything the user changes by hand can go back with 1 key, newest first. Texts of notes have the browser's own undo.
-import { useCallback, useRef } from "react";
+import { useCallback, useMemo, useRef } from "react";
 
 type Step = {
   /** Cards it is about: a step on a card deleted for good is over. */
@@ -62,5 +62,6 @@ export function useUndo({ say, fail, show }: {
   const forget = useCallback((ids: readonly string[]) => {
     steps.current = steps.current.filter((s) => !s.ids.some((id) => ids.includes(id)));
   }, []);
-  return { push, undo, forget, any: () => steps.current.length > 0 };
+  // Always the same object: a new one would end the move of a held arrow key at every repeat.
+  return useMemo(() => ({ push, undo, forget, any: () => steps.current.length > 0 }), [push, undo, forget]);
 }
