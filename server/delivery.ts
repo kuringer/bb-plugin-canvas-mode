@@ -1,7 +1,7 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { Store } from "./store";
 
-type Receipt = { threadId: string; version: number; comments?: number[]; selected: string[]; queueId?: string };
+type Receipt = { threadId: string; version: number; comments?: number[]; selected: string[]; queueId?: string; sequence?: number };
 
 export function delivery(bb: BbPluginApi, store: Store) {
   // A queued row can leave the queue before the browser gets its send response. Keep only the recent
@@ -23,30 +23,41 @@ export function delivery(bb: BbPluginApi, store: Store) {
     for (const id of store.tracked(thread.id)) store.release(thread.id, id, false);
     store.finishTurn(thread.id, true);
   });
+  async function reconcile(threadId: string) {
+    const queued = store.queued(threadId);
+    if (!queued.length) return;
+    const live = await bb.sdk.threads.queuedMessages.list({ threadId }).catch(() => null);
+    if (!live) return;
+    // Missing: cancelled while bb was down, or claimed and about to dispatch. Only unlock the draft.
+    for (const id of queued) if (!live.some((entry) => entry.id === id)) store.unlock(threadId, id);
+  }
+  /** Whether the turn that got the message still runs. Any running turn is not enough: it can be a later one. */
+  async function stillRuns(threadId: string, sequence?: number) {
+    if (sequence === undefined) return false;
+    const { status } = await bb.sdk.threads.get({ threadId });
+    if (!["active", "starting", "pending"].includes(status)) return false;
+    const ends = await bb.sdk.threads.events.list({ threadId, types: ["turn/completed", "system/thread/interrupted"], afterSeq: sequence, limit: 1 }).catch(() => null);
+    return ends?.length === 0;
+  }
   return {
-    async reconcile(threadId: string) {
-      const queued = store.queued(threadId);
-      if (!queued.length) return;
-      const live = await bb.sdk.threads.queuedMessages.list({ threadId }).catch(() => null);
-      if (!live) return;
-      // Missing: cancelled while bb was down, or claimed and about to dispatch. Only unlock the draft.
-      for (const id of queued) if (!live.some((entry) => entry.id === id)) store.unlock(threadId, id);
-    },
-    async receipt({ threadId, version, comments = [], selected, queueId }: Receipt) {
+    reconcile,
+    async receipt({ threadId, version, comments = [], selected, queueId, sequence }: Receipt) {
       if (queueId) {
         const k = key(threadId, queueId);
         const dispatched = early.get(k);
         early.delete(k);
-        if (dispatched === undefined) return store.queue(threadId, queueId, version, selected, comments);
+        if (dispatched === undefined) {
+          store.queue(threadId, queueId, version, selected, comments);
+          // The row may be gone already: its event came before a plugin reload or with the archiving of the thread.
+          return reconcile(threadId);
+        }
         if (!dispatched) return;
       }
       const ended = store.ended(threadId);
-      if (ended > version) {
-        // Distinguish the previous idle racing send from a receipt arriving after its own fast turn.
-        const thread = await bb.sdk.threads.get({ threadId });
-        if (!["active", "starting", "pending"].includes(thread.status)) return;
-      }
-      store.markSent(threadId, version, selected, comments, ended);
+      // A turn ended after compose: the one before this message, or already its own. Without proof the comments stay
+      // drafts, only the changes count as delivered.
+      const late = ended > version && !(await stillRuns(threadId, sequence));
+      store.markSent(threadId, version, late ? [] : selected, late ? [] : comments, ended);
     },
     async end(threadId: string, failed: boolean, request?: string) {
       // Freeze the evidence before the first await: the next dispatch may already be starting.

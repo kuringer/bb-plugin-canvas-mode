@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { add, field, select, shot, start } from "./commentActions";
+import { add, away, field, select, shot, start } from "./commentActions";
 
 const html = `<!doctype html><style>
 body{display:flex;flex-direction:column;align-items:flex-start;gap:14px;box-sizing:border-box;margin:0;height:100vh;padding:34px 30px;background:#f4e7d3;color:#3a2115;font:14px/1.45 system-ui}
@@ -183,7 +183,6 @@ test("comment mode keeps pan and zoom but not node selection or drag; Escape can
 });
 
 const inner = (page: Page) => page.frameLocator("iframe").frameLocator("iframe");
-const away = (page: Page) => page.locator(".react-flow__pane").click({ position: { x: 5, y: 300 } });
 async function clickInner(page: Page, el: Locator) {
   const b = await el.boundingBox();
   if (!b) throw new Error("Missing element");
@@ -283,38 +282,6 @@ test("review: offscreen and unresponsive pages do not claim the part changed", a
   await a.update(0, { rev: 2, html: "<p>New</p>" });
   await expect(page.locator(".p-pin")).toHaveAttribute("title", /the part changed/);
   expect(errors).toEqual([]);
-});
-
-test("review: send waits for the typed second comment even with slow storage", async ({ page }) => {
-  const a = await start(page, [{ name: "Text", text: "First\n\nSecond" }]);
-  await page.keyboard.press("c");
-  await page.locator(".p-text p").first().click();
-  await add(page, "Paragraph 1", "First comment");
-  await page.locator(".p-text p").last().click();
-  await field(page).fill("Second comment");
-  await page.route("**/api/rpc/putComment", async (r) => { await page.waitForTimeout(300); await r.continue(); });
-  await page.locator(".p-send-comments button").click();
-  await expect.poll(async () => (await a.state()).sent.length).toBe(1);
-  expect((await a.state()).sent[0]?.input[1]?.text).toContain("Second comment");
-  await expect(page.locator(".p-pin[data-state=working]")).toHaveCount(2);
-});
-
-test("review: click away saves, Escape and Cancel discard", async ({ page }) => {
-  await start(page, [{ name: "Text", text: "First" }]);
-  await page.keyboard.press("c");
-  await page.locator(".p-text p").click();
-  await field(page).fill("Save me");
-  await away(page);
-  await expect(page.locator(".p-chip")).toContainText("Save me");
-  await page.locator(".p-chip-go").click();
-  await field(page).fill("No");
-  await field(page).press("Escape");
-  await page.locator(".p-chip-go").click();
-  await expect(field(page)).toHaveValue("Save me");
-  await field(page).fill("Nor this");
-  await page.getByText("Cancel", { exact: true }).click();
-  await page.reload();
-  await expect(page.locator(".p-chip")).toContainText("Save me");
 });
 
 test("untrusted page cannot create a comment; invalid, huge and silent replies fall back to a point", async ({ page }) => {

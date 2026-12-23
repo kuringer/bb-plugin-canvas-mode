@@ -20,6 +20,16 @@ export function useAnnotations({ root, threadId, snapshot, apply, setOpen, fail 
   const field = useRef<HTMLTextAreaElement>(null);
   const locations = useRef(new Map<number, Pick<Annotation, "id" | "seq" | "anchor">>());
   const pending = useRef<Promise<boolean> | null>(null);
+  /** What the user typed. Not in the popup: the popup may go away with its card. */
+  const typed = useRef("");
+  const card = snapshot?.artifacts.find((a) => a.id === editor?.artifactId);
+  const unsaved = () => !!editor && !!typed.current.trim() && typed.current.trim() !== editor.comment?.text;
+  /** Someone deleted the card under unsaved words: they stay on the screen until the card is back or the user discards them. */
+  const orphan = !card && unsaved();
+  const show = (next: Editor) => {
+    typed.current = next.comment?.text ?? "";
+    setEditor(next);
+  };
   const close = () => {
     setEditor(null);
     window.getSelection()?.removeAllRanges();
@@ -54,15 +64,15 @@ export function useAnnotations({ root, threadId, snapshot, apply, setOpen, fail 
   });
 
   function edit(comment: Annotation, trigger: Element) {
-    if (pending.current) return;
+    if (pending.current || orphan) return;
     const pin = root.current?.querySelector(`[data-pin="${comment.id}"]`);
     const marks = root.current?.querySelectorAll(`[data-mark="${comment.id}"]`);
     const first = marks?.[0]?.getBoundingClientRect(), last = marks?.[marks.length - 1]?.getBoundingClientRect();
     const at = first && last ? new DOMRect(last.left, first.top, last.width, last.bottom - first.top) : (pin ?? trigger).getBoundingClientRect();
-    setEditor({ comment, artifactId: comment.artifactId, anchor: locations.current.get(comment.id)?.anchor ?? comment.anchor, at });
+    show({ comment, artifactId: comment.artifactId, anchor: locations.current.get(comment.id)?.anchor ?? comment.anchor, at });
   }
   function add({ card, artifact }: Location, hit: Hit) {
-    if (pending.current) return;
+    if (pending.current || orphan) return;
     const { anchor, boxes } = hit;
     const a = boxes[0], b = boxes.at(-1);
     if (!a || !b) return;
@@ -76,7 +86,7 @@ export function useAnnotations({ root, threadId, snapshot, apply, setOpen, fail 
     const r = card.getBoundingClientRect();
     const at = new DOMRect(r.left + b.x * zoom, r.top + a.y * zoom, b.w * zoom, (b.y + b.h - a.y) * zoom);
     window.getSelection()?.removeAllRanges();
-    setEditor({ artifactId: artifact.id, anchor, comment, preview: hit, at });
+    show({ artifactId: artifact.id, anchor, comment, preview: hit, at });
   }
   function write(request: Promise<Snapshot>) {
     setSaving(true);
@@ -97,18 +107,18 @@ export function useAnnotations({ root, threadId, snapshot, apply, setOpen, fail 
   // Pointer-down outside the field and the composer's submit can race. Both await the same write.
   function flush() {
     if (pending.current) return pending.current;
-    const text = field.current?.value.trim();
-    if (!editor || !text || text === editor.comment?.text) {
+    if (orphan) return true;
+    if (!editor || !unsaved()) {
       if (editor) close();
       return true;
     }
+    const text = typed.current.trim();
     const { artifactId, anchor, comment } = editor;
     return write(client.call("putComment", {
       threadId, draft: { artifactId, anchor, text }, ...(comment ? { edit: { id: comment.id, seq: comment.seq } } : {}),
     }));
   }
-  const card = snapshot?.artifacts.find((a) => a.id === editor?.artifactId);
-  return { mode, toggle, locations, editor: card ? editor : null, title: card?.title, close, comments, add, edit, drop, flush, saving, field };
+  return { mode, toggle, locations, editor: card || orphan ? editor : null, orphan, typed, title: card?.title, close, comments, add, edit, drop, flush, saving, field };
 }
 
 export const CommentContext = createContext<ReturnType<typeof useAnnotations> | null>(null);
@@ -124,9 +134,9 @@ export function CommentMode() {
 }
 
 function Popup({ editor }: { editor: Editor }) {
-  const { flush, close, drop, saving, title, field } = useComments();
+  const { flush, close, drop, saving, title, field, typed, orphan } = useComments();
   const { at, comment, anchor } = editor;
-  const [text, setText] = useState(comment?.text ?? "");
+  const [text, setText] = useState(typed.current);
   const pop = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = pop.current;
@@ -139,21 +149,21 @@ function Popup({ editor }: { editor: Editor }) {
     el.style.top = `${Math.max(12, Math.min(y, bottom - el.offsetHeight) - r.top)}px`;
     field.current?.focus({ preventScroll: true });
   }, [at, field]);
-  const submit = () => { if (!saving && text.trim()) void flush(); };
+  const submit = () => { if (!saving && !orphan && text.trim()) void flush(); };
   return (
     <div ref={pop} className="p-comment-pop" role="dialog" aria-label="Comment">
-      <p><b>{title}</b> · {labelOf(anchor)}</p>
+      {orphan ? <p role="status">The card was deleted. Your words stay here until it is back.</p> : <p><b>{title}</b> · {labelOf(anchor)}</p>}
       <textarea ref={field} readOnly={saving} aria-label="Comment" placeholder="What should change here?" value={text} maxLength={COMMENT_MAX}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => { typed.current = e.target.value; setText(e.target.value); }}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return;
           if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
           if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); }
         }} />
       <div>
-        {comment && <button type="button" className="ds-btn" disabled={saving} onClick={() => void drop(comment)}>Delete</button>}
+        {comment && !orphan && <button type="button" className="ds-btn" disabled={saving} onClick={() => void drop(comment)}>Delete</button>}
         <button type="button" className="ds-btn" style={{ marginLeft: "auto" }} onClick={close}>Cancel</button>
-        <button type="button" className="ds-btn ds-btn-primary" disabled={saving || !text.trim()} onClick={submit}>{comment ? "Save" : "Add"}</button>
+        <button type="button" className="ds-btn ds-btn-primary" disabled={saving || orphan || !text.trim()} onClick={submit}>{comment ? "Save" : "Add"}</button>
       </div>
     </div>
   );

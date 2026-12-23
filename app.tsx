@@ -121,17 +121,13 @@ function HeadTitle({ subPath }: { subPath: string }) {
 function HeadSwitch({ subPath }: { subPath: string }) {
   const threadId = threadOf(subPath);
   const navigate = useBbNavigate();
-  const client = useRpc<Contract>();
   return (
     <fieldset className="ds canvas-mode-switch" aria-label="Thread view">
       <button
         type="button"
         className="ds-tab"
         aria-pressed={false}
-        onClick={() => {
-          void client.call("leave", { threadId }).catch(() => {});
-          navigate.toThread(threadId);
-        }}
+        onClick={() => navigate.toThread(threadId)}
       >
         Chat
       </button>

@@ -17,10 +17,8 @@ const version = z.object({ version: z.number() });
 const at = z.number().finite();
 
 export const contract = defineRpcContract({
-  /** The user opened the canvas: the thread switches to canvas mode. */
+  /** The user opened the canvas: like `canvas`, but first compares the waiting messages with bb. */
   open: { input: z.object({ threadId }), output: snapshot },
-  /** The user went back to Chat: an unused canvas switches off again. */
-  leave: { input: z.object({ threadId }), output: z.null() },
   canvas: { input: z.object({ threadId }), output: snapshot },
   layout: { input: z.object({ threadId, items: z.array(z.object({ id: z.string(), x: at.optional(), y: at.optional(), w: at.optional(), h: at.optional() })).max(200) }), output: version },
   addNote: { input: z.object({ threadId, text: z.string().max(NOTE_MAX), x: at, y: at }), output: artifact },
@@ -31,7 +29,7 @@ export const contract = defineRpcContract({
   dropComment: { input: z.object({ threadId, ...receipt.shape }), output: snapshot },
   /** The agent-only part of a message: marked artifacts + what the user changed since the last one. */
   compose: { input: z.object({ threadId, selected: ids, locations: z.array(receipt.extend({ anchor: draftSchema.shape.anchor })).max(COMMENT_COUNT).optional() }), output: z.object({ text: z.string(), version: z.number(), comments }) },
-  /** bb accepted the message: its changes are delivered. `selected` = what the agent works on now. */
-  sent: { input: z.object({ threadId, version: z.int().nonnegative(), selected: ids, comments: comments.optional(), queueId: z.string().min(1).max(128).optional() }), output: snapshot },
+  /** bb accepted the message: its changes are delivered. `selected` = what the agent works on now, `sequence` = the message in bb's events. */
+  sent: { input: z.object({ threadId, version: z.int().nonnegative(), selected: ids, comments: comments.optional(), queueId: z.string().min(1).max(128).optional(), sequence: z.int().nonnegative().optional() }), output: snapshot },
 });
 export type Contract = typeof contract;

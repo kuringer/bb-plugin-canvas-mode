@@ -137,7 +137,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
     },
     get: (threadId: string, id: string) => toArtifact(alive(threadId, id)),
 
-    /** Canvas mode of the thread: decides whether its agent gets the canvas_mode_* tools. */
+    /** Canvas mode of the thread: decides whether its agent gets the canvas_mode_* tools. On since the first note or message from the canvas, a look at an empty one costs the thread nothing. */
     enabled: (threadId: string) => canvas(threadId)?.enabled === 1,
     enable(threadId: string) {
       if (canvas(threadId)?.enabled === 1) return;
@@ -145,13 +145,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
     },
     /** The agent session of a new canvas still has to restart to get the tools. Kept here, so a plugin reload does not forget it. */
     needsReload: (threadId: string) => canvas(threadId)?.reload === 1,
-    allToReload: () => (db.prepare("SELECT thread_id FROM canvases WHERE reload = 1").all() as { thread_id: string }[]).map((r) => r.thread_id),
     reloaded: (threadId: string) => void db.prepare("UPDATE canvases SET reload = 0 WHERE thread_id = ?").run(threadId),
-    /** Back to Chat: a canvas nobody used switches off, so the thread does not carry the tools for nothing. */
-    disableIfEmpty(threadId: string) {
-      if (canvas(threadId)?.enabled !== 1 || db.prepare("SELECT 1 FROM artifacts WHERE thread_id = ?").get(threadId)) return;
-      change(threadId, () => db.prepare("UPDATE canvases SET enabled = 0, reload = 0 WHERE thread_id = ?").run(threadId));
-    },
 
     create: (threadId: string, a: NewArtifact, by: Actor) =>
       change(threadId, (v) => {
@@ -242,13 +236,13 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
       if (comments.queued(threadId).includes(id)) change(threadId, () => comments.unlock(threadId, id));
     },
     retry(threadId: string, id: string, request: string) {
-      const seq = canvas(threadId)?.ended_version;
-      if (!seq) return;
-      const pins = comments.retryPins(threadId, seq, request);
-      if (pins.length) change(threadId, () => comments.queue(threadId, id, seq, [], pins));
+      const ended = canvas(threadId)?.ended_version;
+      if (!ended) return;
+      const pins = comments.retryPins(threadId, ended, request);
+      if (pins.length) change(threadId, (v) => comments.queue(threadId, id, v, [], pins));
     },
     queue(threadId: string, id: string, version: number, selected: string[], ids: number[]) {
-      if (!canvas(threadId) || !ids.length) return;
+      if (!canvas(threadId)) return;
       change(threadId, () => comments.queue(threadId, id, version, selected, ids));
     },
     release(threadId: string, id: string, dispatched: boolean, retryOf?: string) {

@@ -9,6 +9,7 @@ import { NOTE, useCanvasMenu } from "./canvasMenu";
 import { Dock, type Notice } from "./Dock";
 import { type Host, HostContext, type SendRequest, useHost } from "./host";
 import { type ArtifactNode, mergeNodes } from "./nodes";
+import { useKeyMoves } from "./useKeyMoves";
 import "./canvas.css";
 
 const nodeTypes: NodeTypes = { artifact: ArtifactCard };
@@ -16,6 +17,8 @@ const nodeTypes: NodeTypes = { artifact: ArtifactCard };
 const HANDS_ON_MS = 4000;
 const NOTICE_MS = 8000;
 const NONE: ReadonlySet<string> = new Set();
+/** `done` = the server has it (false = it refused). */
+type Deletion = { ids: string[]; done: Promise<boolean> };
 
 function ViewControls({ onFit, onNote }: { onFit(): void; onNote(): void }) {
   const { Icon } = useHost();
@@ -52,7 +55,7 @@ function Canvas({ threadId }: { threadId: string }) {
   const resizeFrom = useRef<Box | null>(null);
   const known = useRef<Set<string> | null>(null);
   const handsOn = useRef(0);
-  const deleted = useRef<string[][]>([]);
+  const deleted = useRef<Deletion[]>([]);
   const noticeId = useRef(0);
   const openRef = useRef(open);
   openRef.current = open;
@@ -173,14 +176,16 @@ function Canvas({ threadId }: { threadId: string }) {
     [frame, visible, say, settle],
   );
 
-  // First load switches the thread to canvas mode; every later signal only reads.
+  // The first load also compares the queue with bb, so it repeats until it succeeds; every later signal only reads.
   const opened = useRef(false);
+  const load = useCallback(() => {
+    client.call(opened.current ? "canvas" : "open", { threadId }).then((s) => {
+      opened.current = true;
+      apply(s);
+    }, fail("The canvas did not load"));
+  }, [client, threadId, apply, fail]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `changed` is the signal to read again
-  useEffect(() => {
-    const method = opened.current ? "canvas" : "open";
-    opened.current = true;
-    client.call(method, { threadId }).then(apply, fail("The canvas did not load"));
-  }, [threadId, changed]);
+  useEffect(load, [threadId, changed]);
 
   const save = useCallback(
     (moved: readonly ({ id: string } & Partial<Box>)[]) => {
@@ -199,31 +204,39 @@ function Canvas({ threadId }: { threadId: string }) {
   // Only what the gesture changed: a size the agent sets during a drag stays.
   const placeOf = (n: ArtifactNode) => ({ id: n.id, x: n.position.x, y: n.position.y });
 
-  const restore = useCallback((ids: string[]) => {
-    deleted.current = deleted.current.filter((d) => d !== ids);
-    client.call("restore", { threadId, ids }).catch((e) => {
-      deleted.current.push(ids);
+  const keys = useKeyMoves({ onNodesChange, hold, save });
+
+  const restore = useCallback(async (gone: Deletion) => {
+    deleted.current = deleted.current.filter((d) => d !== gone);
+    // The server must delete the card first, otherwise a slow delete arrives after the undo and wins.
+    if (!(await gone.done)) return;
+    client.call("restore", { threadId, ids: gone.ids }).catch((e) => {
+      deleted.current.push(gone);
       fail("Restore failed")(e);
-      say("The artifact stayed deleted", "Try again", () => restore(ids));
+      say("The artifact stayed deleted", "Try again", () => void restore(gone));
     });
   }, [client, threadId, fail, say]);
   const remove = useCallback(
     (gone: readonly ArtifactNode[]) => {
       const ids = gone.map((n) => n.id);
       if (ids.length === 0) return;
-      deleted.current.push(ids);
       for (const id of ids) held.current.delete(id);
       setNodes((prev) => prev.filter((n) => !ids.includes(n.id)));
       setOpenId((id) => (id && ids.includes(id) ? null : id));
       // The focus goes away with the card or the button, Cmd+Z needs it on the canvas.
       root.current?.focus({ preventScroll: true });
-      client.call("remove", { threadId, ids }).catch((e) => {
-        deleted.current = deleted.current.filter((d) => d !== ids);
-        fail("Delete failed")(e);
-        client.call("canvas", { threadId }).then(apply, () => {});
-      });
+      const deletion: Deletion = {
+        ids,
+        done: client.call("remove", { threadId, ids }).then(() => true, (e) => {
+          deleted.current = deleted.current.filter((d) => d !== deletion);
+          fail("Delete failed")(e);
+          client.call("canvas", { threadId }).then(apply, () => {});
+          return false;
+        }),
+      };
+      deleted.current.push(deletion);
       const one = gone[0]?.data.artifact;
-      say(gone.length === 1 && one ? `Deleted: ${one.kind === "note" ? "note" : one.title}` : `Deleted: ${gone.length} cards`, "Undo", () => restore(ids));
+      say(gone.length === 1 && one ? `Deleted: ${one.kind === "note" ? "note" : one.title}` : `Deleted: ${gone.length} cards`, "Undo", () => void restore(deletion));
     },
     [client, threadId, fail, say, restore, setNodes, apply],
   );
@@ -288,11 +301,10 @@ function Canvas({ threadId }: { threadId: string }) {
     }
     const context = await client.call("compose", { threadId, selected: ids, locations: [...comments.locations.current.values()] });
     const delivered = await send(threadId, { ...request, input: [...request.input, { type: "text", text: context.text, mentions: [], visibility: "agent-only" }] });
-    if (delivered.delivery === "queued" && !context.comments.length) return;
-    const queueId = delivered.delivery === "queued" ? delivered.queuedMessage.id : undefined;
+    const at = delivered.delivery === "queued" ? { queueId: delivered.queuedMessage.id } : delivered.messageSequence === null ? {} : { sequence: delivered.messageSequence };
     if (context.comments.length && ids.length) setNodes((prev) => prev.map((n) => ids.includes(n.id) ? { ...n, selected: false } : n));
     // The message is out: a failure here must not put it back into the composer. The changes only repeat next time.
-    await client.call("sent", { threadId, version: context.version, selected: ids, comments: context.comments, ...(queueId ? { queueId } : {}) }).then(apply, fail("The message was sent, but its confirmation was not saved"));
+    await client.call("sent", { threadId, version: context.version, selected: ids, comments: context.comments, ...at }).then(apply, fail("The message was sent, but its confirmation was not saved"));
   };
 
   return (
@@ -306,6 +318,7 @@ function Canvas({ threadId }: { threadId: string }) {
       onDoubleClick={(e) => {
         if (!comments.mode && (e.target as HTMLElement).classList.contains("react-flow__pane")) void addNote(flow.screenToFlowPosition({ x: e.clientX, y: e.clientY }));
       }}
+      onKeyDownCapture={keys.onKeyDownCapture}
       onKeyDown={(e) => {
         if ((e.target as HTMLElement).closest("textarea, input, [contenteditable=true]")) return;
         if (e.key === "Escape") setOpen(null);
@@ -314,7 +327,7 @@ function Canvas({ threadId }: { threadId: string }) {
           if (last) {
             e.preventDefault();
             setNotice(null);
-            restore(last);
+            void restore(last);
           }
         }
       }}
@@ -324,7 +337,7 @@ function Canvas({ threadId }: { threadId: string }) {
         <ReactFlow<ArtifactNode>
           nodes={nodes}
           nodeTypes={nodeTypes}
-          onNodesChange={onNodesChange}
+          onNodesChange={keys.moveNodes}
           onNodeDragStart={(_, __, moved) => gesture(moved.map((n) => n.id))}
           onNodeDragStop={(_, __, moved) => save(moved.map(placeOf))}
           onSelectionDragStart={(_, moved) => gesture(moved.map((n) => n.id))}
@@ -352,7 +365,7 @@ function Canvas({ threadId }: { threadId: string }) {
           <Background variant={BackgroundVariant.Dots} gap={22} size={1.5} />
         </ReactFlow>
       </CardContext.Provider>
-      {error ? <div className="ds-banner p-error" role="alert"><span>{error}</span><button type="button" className="ds-btn" onClick={() => client.call("canvas", { threadId }).then(apply, fail("The canvas did not load"))}>Try again</button></div> : null}
+      {error ? <div className="ds-banner p-error" role="alert"><span>{error}</span><button type="button" className="ds-btn" onClick={load}>Try again</button></div> : null}
       {snapshot && nodes.length === 0 ? (
         <div className="p-empty">
           <h2>The canvas is empty</h2>

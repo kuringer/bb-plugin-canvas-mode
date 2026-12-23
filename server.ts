@@ -7,6 +7,9 @@ import { openStore } from "./server/store";
 import { registerTools } from "./server/tools";
 import { contract } from "./shared/contract";
 
+/** bb refuses the message when a hook takes 10 seconds. */
+const RELEASE_MS = 8000;
+
 export default function plugin(bb: BbPluginApi) {
   const store = openStore(bb, (threadId) => bb.realtime.publish("changed", { threadId }));
   const images = registerImages(bb);
@@ -16,18 +19,15 @@ export default function plugin(bb: BbPluginApi) {
 
   bb.rpc.register(contract, {
     async open({ threadId }) {
-      store.enable(threadId);
       await messages.reconcile(threadId);
-      await reloadAgent(threadId);
       return store.snapshot(threadId);
-    },
-    leave({ threadId }) {
-      store.disableIfEmpty(threadId);
-      return null;
     },
     canvas: ({ threadId }) => store.snapshot(threadId),
     layout: ({ threadId, items }) => ({ version: store.layout(threadId, items, "user") }),
-    addNote: ({ threadId, text, x, y }) => store.create(threadId, { kind: "note", title: "Note", content: text, x, y }, "user"),
+    addNote({ threadId, text, x, y }) {
+      store.enable(threadId);
+      return store.create(threadId, { kind: "note", title: "Note", content: text, x, y }, "user");
+    },
     saveNote: ({ threadId, id, baseRev, text }) => store.saveNote(threadId, id, baseRev, text),
     remove: ({ threadId, ids }) => ({ version: store.remove(threadId, ids, "user") }),
     restore: ({ threadId, ids }) => ({ version: store.restore(threadId, ids) }),
@@ -40,6 +40,8 @@ export default function plugin(bb: BbPluginApi) {
       return store.snapshot(threadId);
     },
     compose({ threadId, selected, locations }) {
+      // Before the message goes out: the turn it starts needs the tools it talks about.
+      store.enable(threadId);
       const all = store.live(threadId);
       const changes = store.userChanges(threadId);
       // Only refresh the address. Text, target card and original quote always come from the stored draft.
@@ -59,29 +61,42 @@ export default function plugin(bb: BbPluginApi) {
 
   /**
    * bb gives an agent its tools when the session starts, not in a running one. A thread that just switched to canvas
-   * mode therefore releases its idle session; the next message starts it again with the same history and the tools.
-   * A thread that is just working keeps its session until the turn ends.
+   * mode therefore releases its idle session before the next turn; that turn starts it again with the same history and
+   * the tools. Only here: bb runs this hook under one lock, so no turn can start while the stop is on its way, and a
+   * stop at any other time could interrupt one.
    */
-  async function reloadAgent(threadId: string) {
-    if (!store.needsReload(threadId)) return;
+  bb.experimental_hooks.on("message.dispatch", async ({ thread, attempt }) => {
+    if (attempt !== "start-turn" || !store.needsReload(thread.id)) return { action: "proceed" };
+    const release = { late: false, stopping: false };
+    const done = releaseSession(thread.id, release);
+    await Promise.race([done, new Promise((next) => setTimeout(next, RELEASE_MS).unref())]);
+    release.late = true;
+    // A stop still on its way would hit the new turn: the message waits in the queue and bb asks again.
+    return release.stopping ? { action: "wait", reason: "The agent is restarting with the canvas tools.", recheckAt: Date.now() + 3000 } : { action: "proceed" };
+  });
+  async function releaseSession(threadId: string, release: { late: boolean; stopping: boolean }) {
     try {
       const { status } = await bb.sdk.threads.get({ threadId });
       if (status !== "idle" && status !== "error") return;
+      // A stop would also kill what the agent left running in the background, for example a dev server.
+      const { backgroundTasks } = await bb.sdk.threads.experimental_backgroundTasks.list({ threadId });
+      if (backgroundTasks.some((t) => t.taskStatus === "running" || t.taskStatus === "pending" || t.taskStatus === "paused")) return;
+      if (release.late) return;
+      release.stopping = true;
       await bb.sdk.threads.stop({ threadId });
       store.reloaded(threadId);
     } catch (e) {
       bb.log.warn(`canvas-mode: agent session of ${threadId} was not released: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      release.stopping = false;
     }
   }
   const turnEnded = (failed: boolean) => async ({ thread }: { thread: { id: string; failedTurn: { turnRequestId: string } | null } }) => {
     await messages.end(thread.id, failed, thread.failedTurn?.turnRequestId);
     await messages.reconcile(thread.id);
-    await reloadAgent(thread.id);
   };
   bb.events.on("thread.idle", turnEnded(false));
   bb.events.on("thread.failed", turnEnded(true));
-  // A turn may have ended while the plugin was reloading.
-  for (const threadId of store.allToReload()) void reloadAgent(threadId);
   bb.events.on("thread.deleted", async ({ thread }) => {
     const files = store.forget(thread.id);
     await images.drop(files);

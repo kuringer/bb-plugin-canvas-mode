@@ -15,7 +15,7 @@ export type Host = {
   thread: ThreadInfo | null;
   /** Grows with every change of this canvas and after a lost connection comes back. */
   changed: number;
-  send(threadId: string, request: SendRequest): Promise<{ delivery: "sent" } | { delivery: "queued"; queuedMessage: { id: string } }>;
+  send(threadId: string, request: SendRequest): Promise<{ delivery: "sent"; messageSequence: number | null } | { delivery: "queued"; queuedMessage: { id: string } }>;
   toChat(): void;
   imageUrl(file: string): string;
   Composer: ComponentType<ComposerProps>;

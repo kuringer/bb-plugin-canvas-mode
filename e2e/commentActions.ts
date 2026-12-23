@@ -58,3 +58,4 @@ export async function shot(page: Page, name: string) {
   const dir = process.env.SHOTS;
   if (dir) await page.screenshot({ path: `${dir}/${name}.png` });
 }
+export const away = (page: Page) => page.locator(".react-flow__pane").click({ position: { x: 5, y: 300 } });

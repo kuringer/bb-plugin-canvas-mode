@@ -20,6 +20,7 @@ async function start(page: Page, request: APIRequestContext) {
       return r.text;
     },
     idle: () => post("idle"),
+    cancel: (queueId: string) => post(`cancel/${queueId}`),
     say: async (text: string) => {
       await page.getByLabel("Message", { exact: true }).fill(text);
       await page.getByRole("button", { name: "Send" }).click();
@@ -191,7 +192,7 @@ test("a slow server loses no text: closed and opened again, message sent right a
 
   await page.locator(".react-flow__node").dblclick();
   await field.fill("I take direction B");
-  await page.route("**/api/send", (route) => route.fulfill({ json: { delivery: "queued" } }));
+  await page.route("**/api/send", (route) => route.fulfill({ json: { delivery: "queued", queuedMessage: { id: "q_test" } } }));
   const queued = page.waitForRequest("**/api/send");
   await page.getByLabel("Message", { exact: true }).fill("look");
   await page.getByRole("button", { name: "Send" }).click();
@@ -199,6 +200,7 @@ test("a slow server loses no text: closed and opened again, message sent right a
   await expect(page.getByLabel("Message", { exact: true })).toHaveValue("");
   // He cancels the queued message in bb: the next one has to carry the note again.
   await page.unroute("**/api/send");
+  await agent.cancel("q_test");
   expect((await agent.say("once more")).context).toContain("I take direction B");
 });
 
@@ -276,4 +278,63 @@ test("numbers follow the language of the browser", async ({ page, request }) => 
   await agent.tool("canvas_mode_create", { name: "Orders", chart: { type: "bar", labels: ["Mon"], series: [{ name: "Orders", values: [1234.5] }] }, x: 500, y: 0 });
   await expect(card(page, "Prices").getByText("1,234.5", { exact: true })).toBeVisible();
   await expect(card(page, "Orders").getByText("1,234.5", { exact: true })).toBeVisible();
+});
+
+test("undo of a delete that is still on its way brings the card back", async ({ page, request }) => {
+  const agent = await start(page, request);
+  await agent.tool("canvas_mode_create", { name: "Card", text: "A" });
+  await settled(page);
+  let arrive = () => {};
+  const slow = new Promise<void>((done) => { arrive = done; });
+  await page.route("**/api/rpc/remove", async (r) => { await slow; await r.continue(); });
+  await card(page, "Card").locator(".p-head").click();
+  await page.getByRole("button", { name: "Delete" }).click();
+  await expect(card(page, "Card")).toHaveCount(0);
+  const restored = page.waitForResponse("**/api/rpc/restore");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await page.waitForTimeout(200);
+  arrive();
+  await restored;
+  await expect(card(page, "Card")).toBeVisible();
+  await page.reload();
+  await expect(card(page, "Card")).toBeVisible();
+});
+
+test("the first load repeats as a first load until it succeeds", async ({ page, request }) => {
+  const calls: string[] = [];
+  page.on("request", (r) => { const m = r.url().match(/rpc\/(open|canvas)$/)?.[1]; if (m) calls.push(m); });
+  await page.route("**/api/rpc/open", (r) => r.abort());
+  const threadId = `thr_${test.info().testId.slice(-12)}`;
+  await page.goto(`/?t=${threadId}`);
+  await expect(page.getByRole("alert")).toContainText("The canvas did not load");
+  await page.unroute("**/api/rpc/open");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("The canvas is empty")).toBeVisible();
+  expect(calls).not.toContain("canvas");
+  await request.post("/api/tool/canvas_mode_create", { data: { threadId, input: { name: "Card", text: "A" } } });
+  await expect(card(page, "Card")).toBeVisible();
+  expect(calls.at(-1)).toBe("canvas");
+});
+
+test("a move by the arrow keys stays after reload, for every marked card", async ({ page, request }) => {
+  const agent = await start(page, request);
+  await agent.tool("canvas_mode_create", { name: "One", text: "1" });
+  await agent.tool("canvas_mode_create", { name: "Two", text: "2" });
+  await settled(page);
+  const before = [await placeOf(page, "One"), await placeOf(page, "Two")];
+  await card(page, "One").locator(".p-head").click();
+  await card(page, "Two").locator(".p-head").click({ modifiers: ["ControlOrMeta"] });
+  await card(page, "Two").focus();
+  const saved = page.waitForResponse("**/api/rpc/layout");
+  await page.keyboard.down("ArrowRight");
+  await page.keyboard.down("ArrowRight");
+  await agent.tool("canvas_mode_update", { id: await idOf(page, "One"), rev: 1, text: "changed" });
+  await expect(card(page, "One")).toContainText("changed");
+  await page.keyboard.up("ArrowRight");
+  await saved;
+  const after = [await placeOf(page, "One"), await placeOf(page, "Two")];
+  expect(after.map((p) => p[0])).toEqual(before.map((p) => (p[0] ?? 0) + 10));
+  await page.reload();
+  await expect(card(page, "One")).toBeVisible();
+  expect([await placeOf(page, "One"), await placeOf(page, "Two")]).toEqual(after);
 });

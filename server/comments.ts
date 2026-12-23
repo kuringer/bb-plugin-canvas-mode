@@ -63,10 +63,11 @@ export function commentsOf(db: Db) {
       const mark = db.prepare("UPDATE comments SET state = 'queued', queue_id = ? WHERE thread_id = ? AND id = ? AND state = 'draft' AND seq <= ?");
       for (const pin of ids) mark.run(id, threadId, pin, version);
     },
-    // Only the failed turn's pins received its end sequence. Later edits and other drafts are not part of a retry.
-    retryPins: (threadId: string, seq: number, request: string) => (db.prepare(`SELECT id FROM comments
-      WHERE thread_id = ? AND state = 'draft' AND seq = ? AND (retry_of = ? OR retry_of = '')`)
-      .all(threadId, seq, request) as { id: number }[]).map((r) => r.id),
+    // Pins of the failed request; an edit or another message takes them out. bb does not always name the request when
+    // the turn fails ('' then): its pins are known by the end sequence, and keep the name for a retry after a cancelled one.
+    retryPins: (threadId: string, ended: number, request: string) => (db.prepare(`UPDATE comments SET retry_of = ?
+      WHERE thread_id = ? AND state = 'draft' AND (retry_of = ? OR (retry_of = '' AND seq = ?)) RETURNING id`)
+      .all(request, threadId, request, ended) as { id: number }[]).map((r) => r.id),
     queued: (threadId: string) => (db.prepare("SELECT DISTINCT queue_id AS id FROM comments WHERE thread_id = ? AND state = 'queued'")
       .all(threadId) as { id: string }[]).map((r) => r.id),
     tracked: (threadId: string) => (db.prepare("SELECT id FROM comment_queue WHERE thread_id = ?").all(threadId) as { id: string }[]).map((r) => r.id),

@@ -116,7 +116,8 @@ it("accepts delivery into a running turn when the previous idle raced compose", 
   const id = await setupDraft();
   const request = await compose();
   await idle();
-  await h.rpc("sent", { ...request, selected: [id] });
+  h.turns.seq = 7;
+  await h.rpc("sent", { ...request, selected: [id], sequence: 8 });
   expect(await states()).toEqual(["working"]);
   expect((await h.canvas()).working).toEqual([id]);
 });
@@ -183,7 +184,9 @@ it("late dispatch of a claimed row recovers only comments with the same seq", as
 
 it("reconciles at idle when dispatch was missed during plugin reload without a page reload", async () => {
   await setupDraft();
+  h.turns.queue = [{ id: "gone" }];
   await h.rpc("sent", { ...await compose(), selected: [], queueId: "gone" });
+  h.turns.queue = [];
   await h.reload();
   expect(await states()).toEqual(["queued"]);
   await idle();
@@ -192,8 +195,10 @@ it("reconciles at idle when dispatch was missed during plugin reload without a p
 
 it("recovers if the queue was cancelled while the plugin was down", async () => {
   await setupDraft();
+  h.turns.queue = [{ id: "q_gone" }];
   await h.rpc("sent", { ...await compose(), selected: [], queueId: "q_gone" });
   expect(await states()).toEqual(["queued"]);
+  h.turns.queue = [];
   await h.reload();
   await h.rpc("open");
   expect(await states()).toEqual(["draft"]);
@@ -222,4 +227,61 @@ it("does not credit a later unrelated turn for a receipt that arrived after idle
   await h.tool("canvas_mode_update", { id, rev: 1, note: "other" });
   await idle();
   expect(await states()).toEqual(["draft"]);
+});
+
+it("a receipt after its own turn does not credit the next turn, but counts the notes as delivered", async () => {
+  const id = await setupDraft();
+  const request = await compose();
+  await idle();
+  h.turns.seq = 9; // the end of the turn that got message 8; the thread is active again with another one
+  await h.rpc("sent", { ...request, selected: [id], sequence: 8 });
+  expect(await states()).toEqual(["draft"]);
+  await h.tool("canvas_mode_update", { id, rev: 1, note: "Unrelated" });
+  await idle();
+  expect(await states()).toEqual(["draft"]);
+  expect((await compose()).text).not.toContain("The user's notes");
+});
+
+it.each(["archive", "reload"])("a queue receipt that comes after %s does not lock the draft", async (what) => {
+  await setupDraft();
+  const request = await compose();
+  if (what === "archive") await h.harness.behavior.emitThreadEvent("thread.archived", { thread: makeThreadResponse({ id: T }) });
+  else {
+    await h.harness.behavior.emitThreadEvent("message.dispatched", { entry: makeQueueEntry({ id: "q", threadId: T }) });
+    await h.reload();
+    await idle();
+  }
+  await h.rpc("sent", { ...request, selected: [], queueId: "q" });
+  expect(await states()).toEqual(["draft"]);
+});
+
+it("a queued message without comments delivers its notes on dispatch, not when it is cancelled", async () => {
+  h = await canvasHost({ status: "active" });
+  const { id } = await h.rpc<Artifact>("addNote", { text: "Only once", x: 0, y: 0 });
+  for (const [queueId, event] of [["q1", "message.cancelled"], ["q2", "message.dispatched"]] as const) {
+    h.turns.queue = [{ id: queueId }];
+    await h.rpc("sent", { ...await compose(), selected: [id], queueId });
+    expect((await compose()).text).toContain("Only once");
+    await h.harness.behavior.emitThreadEvent(event, { entry: makeQueueEntry({ id: queueId, threadId: T }) });
+  }
+  expect((await compose()).text).not.toContain("Only once");
+  expect((await h.canvas()).working).toEqual([id]);
+});
+
+it.each([null, "x"])("a cancelled retry does not lose the comments for the next one (failed turn %s)", async (turnRequestId) => {
+  const id = await setupDraft();
+  await h.rpc("putComment", { draft: draft(id, "Second") });
+  await sent();
+  await h.harness.behavior.emitThreadEvent("thread.failed", { thread: makeThreadResponse({ id: T, ...(turnRequestId ? { failedTurn: { turnRequestId } } : {}) } as never), error: "overloaded" });
+  const retry = (name: string) => ({ entry: makeQueueEntry({ id: name, threadId: T, payload: { kind: "retry", attempt: 2, retryOfTurnRequestId: "x", reason: "Overloaded" } }) });
+  await h.harness.behavior.emitThreadEvent("message.queued", retry("r1"));
+  await h.harness.behavior.emitThreadEvent("message.cancelled", retry("r1"));
+  expect(await states()).toEqual(["draft", "draft"]);
+  await h.rpc("putComment", { draft: draft(id, "Changed"), edit: (await h.canvas()).comments[1] });
+  await h.harness.behavior.emitThreadEvent("message.queued", retry("r2"));
+  expect(await states()).toEqual(["queued", "draft"]);
+  await h.harness.behavior.emitThreadEvent("message.dispatched", retry("r2"));
+  await h.tool("canvas_mode_update", { id, rev: 1, note: "Done" });
+  await idle();
+  expect(await states()).toEqual(["done", "draft"]);
 });

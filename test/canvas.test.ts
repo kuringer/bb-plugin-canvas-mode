@@ -1,5 +1,5 @@
 import { makePluginAgentConfigurationContext, makeThreadResponse } from "@get-bb/plugin-sdk/testing";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Artifact, NOTE_MAX, TEXT_MAX } from "../shared/model";
 import { type CanvasHost, canvasHost, T } from "./host";
 
@@ -17,50 +17,64 @@ const PNG = Buffer.from("89504e470d0a1a0a", "hex");
 describe("canvas mode", () => {
   const toolsOf = async (h: CanvasHost, threadId = T) => (await h.harness.behavior.resolveAgentConfiguration(makePluginAgentConfigurationContext({ thread: { id: threadId } }))).tools.map((t) => t.name);
 
-  it("only a thread opened as a canvas gets the tools, and its idle agent session restarts once", async () => {
+  it("a look at an empty canvas changes nothing; the first message or note gives the thread the tools", async () => {
     const h = await host();
+    await h.rpc("open");
     expect(await toolsOf(h)).toEqual([]);
-    await h.rpc("open");
-    await h.rpc("open");
+    await h.rpc("compose", { selected: [] });
     expect(await toolsOf(h)).toHaveLength(5);
     expect(await toolsOf(h, "thr_other")).toEqual([]);
-    expect(h.state.stopped).toBe(1);
+    await h.rpc("addNote", { threadId: "thr_other", text: "a", x: 0, y: 0 });
+    expect(await toolsOf(h, "thr_other")).toHaveLength(5);
   });
 
-  it("a working agent is not interrupted, its session restarts after the turn", async () => {
-    const h = await host({ status: "active" });
-    await h.rpc("open");
-    expect(h.state.stopped).toBe(0);
-    h.state.status = "idle";
-    await h.harness.behavior.emitThreadEvent("thread.idle", { thread: makeThreadResponse({ id: T }), lastAssistantText: null });
-    expect(h.state.stopped).toBe(1);
-  });
-
-  it("a session that could not restart yet is not forgotten: plugin reload, failed turn", async () => {
-    const h = await host({ status: "active" });
-    await h.rpc("open");
-    h.state.status = "error";
-    await h.harness.behavior.emitThreadEvent("thread.failed", { thread: makeThreadResponse({ id: T }), error: "x" } as never);
-    expect(h.state.stopped).toBe(1);
-
-    const other = await host({ status: "active" });
-    await other.rpc("open");
-    other.state.status = "idle"; // the turn ended while the plugin was down
-    await other.reload();
-    await expect.poll(() => other.state.stopped).toBe(1);
-    await other.reload();
-    expect(other.state.stopped).toBe(1);
-  });
-
-  it("back to Chat switches off only an unused canvas", async () => {
+  it("the agent session restarts once, right before the first turn of the canvas and at no other time", async () => {
     const h = await host();
+    await h.dispatch();
     await h.rpc("open");
-    await h.rpc("leave");
-    expect(await toolsOf(h)).toEqual([]);
+    await h.rpc("compose", { selected: [] });
+    await h.reload();
     await h.rpc("open");
-    await h.rpc("addNote", { text: "a", x: 0, y: 0 });
-    await h.rpc("leave");
-    expect(await toolsOf(h)).toHaveLength(5);
+    await h.harness.behavior.emitThreadEvent("thread.idle", { thread: makeThreadResponse({ id: T }), lastAssistantText: null });
+    expect(h.state.stopped).toBe(0);
+    expect(await h.dispatch("start-turn", "thr_other")).toEqual({ action: "proceed" });
+    expect(await h.dispatch()).toEqual({ action: "proceed" });
+    expect(h.state.stopped).toBe(1);
+    await h.dispatch();
+    expect(h.state.stopped).toBe(1);
+  });
+
+  it("neither a running turn nor a background task is stopped, the session restarts at the next chance", async () => {
+    const h = await host({ status: "active" });
+    await h.rpc("compose", { selected: [] });
+    await h.dispatch("join-turn");
+    await h.dispatch();
+    h.state.status = "error";
+    h.turns.background = [{ taskStatus: "running" }];
+    expect(await h.dispatch()).toEqual({ action: "proceed" });
+    expect(h.state.stopped).toBe(0);
+    h.turns.background = [{ taskStatus: "completed" }];
+    await h.dispatch();
+    expect(h.state.stopped).toBe(1);
+  });
+
+  it("a slow stop holds the message in the queue instead of hitting its turn", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    try {
+      let finish = () => {};
+      const h = await host({ stop: () => new Promise((done) => { finish = done; }) });
+      await h.rpc("compose", { selected: [] });
+      const first = h.dispatch();
+      await vi.waitFor(() => expect(h.state.stopped).toBe(1));
+      await vi.advanceTimersByTimeAsync(9000);
+      expect(await first).toMatchObject({ action: "wait" });
+      finish();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(await h.dispatch()).toEqual({ action: "proceed" });
+      expect(h.state.stopped).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

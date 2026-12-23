@@ -1,21 +1,23 @@
 // The whole server.ts on bb's fake plugin host.
-import { createFakePluginHost, makeThreadResponse } from "@get-bb/plugin-sdk/testing";
+import { createFakePluginHost, makeMessageDispatchHookContext, makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import plugin from "../server";
 import type { Artifact, Snapshot } from "../shared/model";
 
 export const T = "thr_test";
-export async function canvasHost(opts: { status?: "idle" | "active"; files?: Record<string, Buffer> } = {}) {
+export async function canvasHost(opts: { status?: "idle" | "active"; files?: Record<string, Buffer>; stop?(): Promise<void> } = {}) {
   const state: { status: "idle" | "active" | "error"; stopped: number } = { status: opts.status ?? "idle", stopped: 0 };
-  const turns = { status: "completed", queue: [] as { id: string }[] };
+  const turns = { status: "completed", /** Place of the last ended turn in bb's events. */ seq: 0, queue: [] as { id: string }[], background: [] as { taskStatus: string }[] };
   const { bb, harness } = createFakePluginHost({
     pluginId: "canvas-mode",
     sdk: {
       threads: {
         get: async ({ threadId }: { threadId: string }) => makeThreadResponse({ id: threadId, status: state.status, environmentId: null }),
-        events: { list: async () => [{ type: "turn/completed", data: { status: turns.status } }] },
+        events: { list: async ({ afterSeq }: { afterSeq?: number }) => (afterSeq !== undefined && turns.seq <= afterSeq ? [] : [{ type: "turn/completed", seq: turns.seq, data: { status: turns.status } }]) },
+        experimental_backgroundTasks: { list: async () => ({ backgroundTasks: turns.background }) },
         queuedMessages: { list: async () => turns.queue },
         stop: async () => {
           state.stopped++;
+          await opts.stop?.();
         },
       },
       files: {
@@ -42,10 +44,13 @@ export async function canvasHost(opts: { status?: "idle" | "active"; files?: Rec
     if (!a) throw new Error("empty canvas");
     return a;
   };
+  /** bb asks before every message it hands to the agent. */
+  const dispatch = async (attempt: "start-turn" | "join-turn" = "start-turn", threadId = T) =>
+    current.inspection.registrations.hooks["message.dispatch"]?.(makeMessageDispatchHookContext({ thread: { id: threadId }, attempt }));
   /** The plugin again over the same data, as after `bb plugin reload`. */
   const reload = async () => {
     current = (await current.lifecycle.reload(plugin)).harness;
   };
-  return { turns, get harness() { return current; }, state, rpc, tool, canvas, only, reload };
+  return { dispatch, turns, get harness() { return current; }, state, rpc, tool, canvas, only, reload };
 }
 export type CanvasHost = Awaited<ReturnType<typeof canvasHost>>;

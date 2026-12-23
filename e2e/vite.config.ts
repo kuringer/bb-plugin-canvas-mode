@@ -24,7 +24,7 @@ function api(): Plugin {
     send: async (_, __, { threadId, request }) => {
       sent.set(threadId, [...(sent.get(threadId) ?? []), request]);
       busy.add(threadId);
-      return { delivery: "sent" };
+      return { delivery: "sent", messageSequence: 1 };
     },
     // Stands for bb's API: only the server knows whether a request came, the page sees a CORS error either way.
     probe: async () => ({ probes: ++probes }),
