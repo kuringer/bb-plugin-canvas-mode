@@ -94,7 +94,7 @@ function Canvas({ threadId }: { threadId: string }) {
   const goRef = useRef<(to: string | null, focus?: string[]) => void>(() => {});
   const undo = useUndo({ say, fail, show: useCallback((surface: string | null) => { if (surface !== folderRef.current || now.current.full) goRef.current(surface); }, []) });
   const places = usePlaces({ root, client, threadId, folder: folderRef, last, setNodes, apply: applyRef, fail, undo });
-  const { settle, carried, gesture, save, hold, remember } = places;
+  const { settle, carried, gesture, save, hold, remember, inOrder } = places;
 
   const setOpen = useCallback((id: string | null) => {
     handsOn.current = Date.now();
@@ -199,13 +199,13 @@ function Canvas({ threadId }: { threadId: string }) {
     try {
       const note = await client.call("addNote", { threadId, text: "", x: at.x - NOTE.w / 2, y: at.y - NOTE.h / 2, parent: surface });
       known.current?.add(note.id);
-      undo.push({ ids: [note.id], done: Promise.resolve(true), surface, back: async () => apply(await client.call("remove", { threadId, ids: [note.id] })) });
+      undo.push({ ids: [note.id], done: Promise.resolve(true), surface, back: async () => apply(await inOrder(() => client.call("remove", { threadId, ids: [note.id] }))) });
       apply(await client.call("canvas", { threadId }));
       setOpenId(note.id);
     } catch (e) {
       fail("The note was not added")(e);
     }
-  }, [client, threadId, apply, fail, undo]);
+  }, [client, threadId, apply, inOrder, fail, undo]);
   const middle = () => {
     const r = root.current?.getBoundingClientRect();
     return flow.screenToFlowPosition({ x: (r?.left ?? 0) + (r?.width ?? 0) / 2, y: (r?.top ?? 0) + ((r?.height ?? 0) - (dock.current?.offsetHeight ?? 0)) / 2 });

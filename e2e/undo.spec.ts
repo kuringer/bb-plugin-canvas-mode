@@ -157,3 +157,27 @@ test("a page the agent just changed does not take the keyboard from the message"
   await page.keyboard.type("in the page");
   await expect(inside.locator("#i")).toHaveValue("in the page");
 });
+
+test("undo of a new note waits for the saves before it", async ({ page }) => {
+  const a = await start(page, [text("Alpha", 0)]);
+  let arrive = () => {};
+  const slow = new Promise<void>((done) => { arrive = done; });
+  const calls: string[] = [];
+  await page.route(/rpc\/(layout|remove)$/, async (r) => {
+    calls.push(r.request().url().split("/").at(-1) ?? "");
+    if (calls.length === 1) await slow;
+    await r.continue();
+  });
+  await drag(page, "Alpha", 0, 60);
+  await expect.poll(() => calls).toEqual(["layout"]);
+  await page.getByRole("button", { name: "Note", exact: true }).click();
+  await page.getByLabel("Note text").press("Escape");
+  await undo(page);
+  // There is nothing to wait for: the request must not go out.
+  await page.waitForTimeout(300);
+  expect(calls).toEqual(["layout"]);
+  arrive();
+  await expect.poll(() => calls).toEqual(["layout", "remove"]);
+  await expect(page.locator(".p-note")).toHaveCount(0);
+  expect((await saved(a, "Alpha")).y).toBeGreaterThan(0);
+});
