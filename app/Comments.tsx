@@ -1,4 +1,4 @@
-import { createContext, type RefObject, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createContext, type RefObject, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Annotation, COMMENT_MAX, type Draft } from "../shared/comments";
 import type { Snapshot } from "../shared/model";
 import { geometry, type Hit, type Location, labelOf } from "./anchors";
@@ -11,34 +11,98 @@ type Options = {
   apply(s: Snapshot): void; setOpen(id: string | null): void; fail(what: string): (e: unknown) => void;
 };
 
+const NO_COMMENTS: Snapshot["comments"] = [];
+const isUnsaved = (editor: Editor | null, typed: string) => !!editor && !!typed.trim() && typed.trim() !== editor.comment?.text;
+
 export function useAnnotations({ root, threadId, snapshot, apply, setOpen, fail }: Options) {
   const { client } = useHost();
   const [mode, setMode] = useState(false);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [saving, setSaving] = useState(false);
-  const comments = snapshot?.comments ?? [];
+  const comments = snapshot?.comments.length ? snapshot.comments : NO_COMMENTS;
   const field = useRef<HTMLTextAreaElement>(null);
   const locations = useRef(new Map<number, Pick<Annotation, "id" | "seq" | "anchor">>());
   const pending = useRef<Promise<boolean> | null>(null);
   /** What the user typed. Not in the popup: the popup may go away with its card. */
   const typed = useRef("");
   const card = snapshot?.artifacts.find((a) => a.id === editor?.artifactId);
-  const unsaved = () => !!editor && !!typed.current.trim() && typed.current.trim() !== editor.comment?.text;
   /** Someone deleted the card under unsaved words: they stay on the screen until the card is back or the user discards them. */
-  const orphan = !card && unsaved();
-  const show = (next: Editor) => {
-    typed.current = next.comment?.text ?? "";
-    setEditor(next);
-  };
-  const close = () => {
-    setEditor(null);
-    window.getSelection()?.removeAllRanges();
-  };
-  const toggle = () => {
-    void flush();
-    setOpen(null);
-    setMode(!mode);
-  };
+  const orphan = !card && isUnsaved(editor, typed.current);
+  const shown = card || orphan ? editor : null;
+  const title = card?.title;
+  // The same object until something in it changes: every card reads it, a new one draws them all again.
+  const api = useMemo(() => {
+    const show = (next: Editor) => {
+      typed.current = next.comment?.text ?? "";
+      setEditor(next);
+    };
+    const close = () => {
+      setEditor(null);
+      window.getSelection()?.removeAllRanges();
+    };
+    const toggle = () => {
+      void flush();
+      setOpen(null);
+      setMode(!mode);
+    };
+    function edit(comment: Annotation, trigger: Element) {
+      if (pending.current || orphan) return;
+      const pin = root.current?.querySelector(`[data-pin="${comment.id}"]`);
+      const marks = root.current?.querySelectorAll(`[data-mark="${comment.id}"]`);
+      const first = marks?.[0]?.getBoundingClientRect(), last = marks?.[marks.length - 1]?.getBoundingClientRect();
+      const at = first && last ? new DOMRect(last.left, first.top, last.width, last.bottom - first.top) : (pin ?? trigger).getBoundingClientRect();
+      show({ comment, artifactId: comment.artifactId, anchor: locations.current.get(comment.id)?.anchor ?? comment.anchor, at });
+    }
+    function add({ card, artifact }: Location, hit: Hit) {
+      if (pending.current || orphan) return;
+      const { anchor, boxes } = hit;
+      const a = boxes[0], b = boxes.at(-1);
+      if (!a || !b) return;
+      const comment = comments.find((c) => {
+        const current = locations.current.get(c.id)?.anchor ?? c.anchor;
+        return c.state === "draft" && c.artifactId === artifact.id && current.kind === anchor.kind &&
+          current.key === anchor.key && current.start === anchor.start && current.quote === anchor.quote &&
+          (anchor.kind !== "point" || (current.x === anchor.x && current.y === anchor.y && current.rev === artifact.rev));
+      });
+      const { zoom } = geometry(card);
+      const r = card.getBoundingClientRect();
+      const at = new DOMRect(r.left + b.x * zoom, r.top + a.y * zoom, b.w * zoom, (b.y + b.h - a.y) * zoom);
+      window.getSelection()?.removeAllRanges();
+      show({ artifactId: artifact.id, anchor, comment, preview: hit, at });
+    }
+    function write(request: Promise<Snapshot>) {
+      setSaving(true);
+      pending.current = request.then((result) => {
+        apply(result);
+        close();
+        return true;
+      }, (e) => {
+        fail("The comment was not saved")(e);
+        return false;
+      }).finally(() => {
+        pending.current = null;
+        setSaving(false);
+      });
+      return pending.current;
+    }
+    const drop = ({ id, seq }: Annotation) => pending.current ?? write(client.call("dropComment", { threadId, id, seq }));
+    // Pointer-down outside the field and the composer's submit can race. Both await the same write.
+    function flush() {
+      if (pending.current) return pending.current;
+      if (orphan) return true;
+      if (!editor || !isUnsaved(editor, typed.current)) {
+        if (editor) close();
+        return true;
+      }
+      const text = typed.current.trim();
+      const { artifactId, anchor, comment } = editor;
+      return write(client.call("putComment", {
+        threadId, draft: { artifactId, anchor, text }, ...(comment ? { edit: { id: comment.id, seq: comment.seq } } : {}),
+      }));
+    }
+    return { mode, toggle, locations, editor: shown, orphan, typed, title, close, comments, add, edit, drop, flush, saving, field };
+  }, [client, threadId, root, apply, setOpen, fail, mode, editor, shown, title, orphan, comments, saving]);
+  const { toggle, close, flush } = api;
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const t = e.target;
@@ -62,63 +126,7 @@ export function useAnnotations({ root, threadId, snapshot, apply, setOpen, fail 
       window.removeEventListener("pointerdown", away, true);
     };
   });
-
-  function edit(comment: Annotation, trigger: Element) {
-    if (pending.current || orphan) return;
-    const pin = root.current?.querySelector(`[data-pin="${comment.id}"]`);
-    const marks = root.current?.querySelectorAll(`[data-mark="${comment.id}"]`);
-    const first = marks?.[0]?.getBoundingClientRect(), last = marks?.[marks.length - 1]?.getBoundingClientRect();
-    const at = first && last ? new DOMRect(last.left, first.top, last.width, last.bottom - first.top) : (pin ?? trigger).getBoundingClientRect();
-    show({ comment, artifactId: comment.artifactId, anchor: locations.current.get(comment.id)?.anchor ?? comment.anchor, at });
-  }
-  function add({ card, artifact }: Location, hit: Hit) {
-    if (pending.current || orphan) return;
-    const { anchor, boxes } = hit;
-    const a = boxes[0], b = boxes.at(-1);
-    if (!a || !b) return;
-    const comment = comments.find((c) => {
-      const current = locations.current.get(c.id)?.anchor ?? c.anchor;
-      return c.state === "draft" && c.artifactId === artifact.id && current.kind === anchor.kind &&
-        current.key === anchor.key && current.start === anchor.start && current.quote === anchor.quote &&
-        (anchor.kind !== "point" || (current.x === anchor.x && current.y === anchor.y && current.rev === artifact.rev));
-    });
-    const { zoom } = geometry(card);
-    const r = card.getBoundingClientRect();
-    const at = new DOMRect(r.left + b.x * zoom, r.top + a.y * zoom, b.w * zoom, (b.y + b.h - a.y) * zoom);
-    window.getSelection()?.removeAllRanges();
-    show({ artifactId: artifact.id, anchor, comment, preview: hit, at });
-  }
-  function write(request: Promise<Snapshot>) {
-    setSaving(true);
-    pending.current = request.then((result) => {
-      apply(result);
-      close();
-      return true;
-    }, (e) => {
-      fail("The comment was not saved")(e);
-      return false;
-    }).finally(() => {
-      pending.current = null;
-      setSaving(false);
-    });
-    return pending.current;
-  }
-  const drop = ({ id, seq }: Annotation) => pending.current ?? write(client.call("dropComment", { threadId, id, seq }));
-  // Pointer-down outside the field and the composer's submit can race. Both await the same write.
-  function flush() {
-    if (pending.current) return pending.current;
-    if (orphan) return true;
-    if (!editor || !unsaved()) {
-      if (editor) close();
-      return true;
-    }
-    const text = typed.current.trim();
-    const { artifactId, anchor, comment } = editor;
-    return write(client.call("putComment", {
-      threadId, draft: { artifactId, anchor, text }, ...(comment ? { edit: { id: comment.id, seq: comment.seq } } : {}),
-    }));
-  }
-  return { mode, toggle, locations, editor: card || orphan ? editor : null, orphan, typed, title: card?.title, close, comments, add, edit, drop, flush, saving, field };
+  return api;
 }
 
 export const CommentContext = createContext<ReturnType<typeof useAnnotations> | null>(null);

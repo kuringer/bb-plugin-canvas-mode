@@ -9,7 +9,7 @@ import { innerWindow } from "./pageBridge";
 /** Column names may repeat. */
 const keyOf = (name: string, i: number) => `${i}-${name}`;
 
-function Table({ table }: { table: TableContent }) {
+const Table = memo(function Table({ table }: { table: TableContent }) {
   const numeric = table.columns.map((_, i) => table.rows.length > 0 && table.rows.every((r) => typeof r[i] === "number"));
   return (
     <table className="p-table">
@@ -24,7 +24,7 @@ function Table({ table }: { table: TableContent }) {
       </tbody>
     </table>
   );
-}
+});
 
 function Page({ html, title, active, onEscape }: { html: string; title: string; active: boolean; onEscape?(): void }) {
   const doc = useMemo(() => sandboxDoc(html), [html]);
@@ -50,7 +50,7 @@ function Page({ html, title, active, onEscape }: { html: string; title: string; 
 
 type BodyProps = { artifact: Artifact; width: number; height: number; /** The page takes the pointer and the keyboard. */ active?: boolean; onEscape?(): void };
 /** Everything but a note, which is only its text. `height` without the head. */
-export function Body({ artifact, width, height, active = false, onEscape }: BodyProps) {
+export const Body = memo(function Body({ artifact, width, height, active = false, onEscape }: BodyProps) {
   const { Markdown, imageUrl } = useHost();
   const json = useMemo(() => (["table", "chart", "image"].includes(artifact.kind) ? JSON.parse(artifact.content) : null), [artifact]);
   // A probe for a new revision must never use the previous srcdoc while the next document loads.
@@ -58,7 +58,7 @@ export function Body({ artifact, width, height, active = false, onEscape }: Body
   if (artifact.kind === "chart") return <Chart chart={json as ChartContent} width={width} height={height} />;
   if (artifact.kind === "image") return <img className="p-image" src={imageUrl((json as ImageContent).file)} alt={artifact.title} draggable={false} />;
   return <div className="p-scroll nowheel">{artifact.kind === "table" ? <Table table={json as TableContent} /> : <div className="p-text"><Markdown content={artifact.content} /></div>}</div>;
-}
+});
 
 /** A still picture `w` x `h` px of a card: its top, scaled to the width. */
 export const Thumb = memo(function Thumb({ artifact, w, h }: { artifact: Artifact; w: number; h: number }) {

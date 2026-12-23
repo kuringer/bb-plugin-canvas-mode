@@ -1,4 +1,5 @@
 // Bar or line chart in plain SVG, drawn for the real card size (no scaling, so text stays readable).
+import { memo } from "react";
 import type { ChartContent } from "../shared/model";
 
 const COLORS = ["var(--p-c1)", "var(--p-c2)", "var(--p-c3)", "var(--p-c4)", "var(--p-c5)"];
@@ -16,7 +17,7 @@ export function ticksFor(values: readonly number[], count = 4): number[] {
   return out;
 }
 
-export function Chart({ chart, width, height }: { chart: ChartContent; width: number; height: number }) {
+export const Chart = memo(function Chart({ chart, width, height }: { chart: ChartContent; width: number; height: number }) {
   const { labels, series, type, unit } = chart;
   const ticks = ticksFor(series.flatMap((s) => s.values));
   const text = (n: number) => `${nf.format(n)}${unit ? ` ${unit}` : ""}`;
@@ -93,4 +94,4 @@ export function Chart({ chart, width, height }: { chart: ChartContent; width: nu
       ) : null}
     </svg>
   );
-}
+});
