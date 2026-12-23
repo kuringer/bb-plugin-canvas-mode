@@ -68,7 +68,7 @@ function Canvas({ threadId }: { threadId: string }) {
     (ids?: string[]) => {
       // Reserve two chip rows before the first pick. Once visible, they are part of the measured dock.
       const bottom = (dock.current?.offsetHeight ?? 160) + (dock.current?.querySelector(".p-chips") ? 28 : 100);
-      void flow.fitView({ ...(ids ? { nodes: ids.map((id) => ({ id })) } : {}), padding: { top: "48px", left: "32px", right: "32px", bottom: `${bottom}px` }, maxZoom: 1, minZoom: 0.15, duration: 300 });
+      void flow.fitView({ ...(ids ? { nodes: ids.map((id) => ({ id })) } : {}), padding: { top: "64px", left: "32px", right: "32px", bottom: `${bottom}px` }, maxZoom: 1, minZoom: 0.15, duration: 300 });
     },
     [flow],
   );

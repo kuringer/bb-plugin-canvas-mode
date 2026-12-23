@@ -110,3 +110,13 @@ test("empty canvas offers a note at that place; keyboard, edge and closing", asy
   expect(Math.abs((note?.x ?? 0) - pane.x - 40)).toBeLessThan(3);
   expect(Math.abs((note?.y ?? 0) - pane.y - 90)).toBeLessThan(3);
 });
+
+test("the controls do not cover a wide canvas shown whole", async ({ page }) => {
+  // Wide and low: the width decides the zoom, so without room at the top the cards would sit under the controls.
+  await start(page, [0, 1, 2, 3].map((i) => ({ name: `Card ${i}`, text: "a", x: i * 640, y: 0, w: 600, h: 1100 })));
+  await page.getByRole("button", { name: "Show whole canvas" }).click();
+  await page.waitForTimeout(450);
+  const bar = await page.getByRole("toolbar", { name: "Canvas" }).boundingBox();
+  const last = await nodes(page).last().boundingBox();
+  expect(last?.y).toBeGreaterThan((bar?.y ?? 0) + (bar?.height ?? 0));
+});
