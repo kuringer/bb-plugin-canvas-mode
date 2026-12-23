@@ -17,6 +17,12 @@ export default function plugin(bb: BbPluginApi) {
   const messages = delivery(bb, store);
   registerTools(bb, store, images);
 
+  /** A change that answers with the canvas after it. */
+  const shown = <I extends { threadId: string }>(change: (input: I) => unknown) => (input: I) => {
+    change(input);
+    return store.snapshot(input.threadId);
+  };
+
   bb.rpc.register(contract, {
     async open({ threadId }) {
       await messages.reconcile(threadId);
@@ -29,44 +35,23 @@ export default function plugin(bb: BbPluginApi) {
       return store.create(threadId, { kind: "note", title: "Note", content: text, x, y, parent }, "user");
     },
     saveNote: ({ threadId, id, baseRev, text }) => store.saveNote(threadId, id, baseRev, text),
-    remove({ threadId, ids }) {
-      store.remove(threadId, ids, "user");
-      return store.snapshot(threadId);
-    },
-    restore({ threadId, ids }) {
-      store.restore(threadId, ids);
-      return store.snapshot(threadId);
-    },
-    arrange({ threadId, items }) {
-      store.folders.arrange(threadId, items, "user");
-      return store.snapshot(threadId);
-    },
+    remove: shown(({ threadId, ids }) => store.remove(threadId, ids, "user")),
+    restore: shown(({ threadId, ids }) => store.restore(threadId, ids)),
+    arrange: shown(({ threadId, items }) => store.folders.arrange(threadId, items, "user")),
     group({ threadId, ids, x, y }) {
       const id = store.folders.group(threadId, ids, "user", x === undefined || y === undefined ? undefined : { x, y });
       return { id, snapshot: store.snapshot(threadId) };
     },
-    ungroup({ threadId, id }) {
-      store.folders.ungroup(threadId, id);
-      return store.snapshot(threadId);
-    },
-    rename({ threadId, id, title }) {
-      store.folders.rename(threadId, id, title);
-      return store.snapshot(threadId);
-    },
+    ungroup: shown(({ threadId, id }) => store.folders.ungroup(threadId, id)),
+    rename: shown(({ threadId, id, title }) => store.folders.rename(threadId, id, title)),
     trash: ({ threadId }) => store.folders.trash(threadId),
     async purge({ threadId, ids }) {
       const gone = store.folders.purge(threadId, ids);
       await images.drop(gone);
       return { ids: gone.map((a) => a.id), snapshot: store.snapshot(threadId) };
     },
-    putComment({ threadId, draft, edit }) {
-      store.putComment(threadId, draft, edit);
-      return store.snapshot(threadId);
-    },
-    dropComment({ threadId, id, seq }) {
-      store.dropComment(threadId, id, seq);
-      return store.snapshot(threadId);
-    },
+    putComment: shown(({ threadId, draft, edit }) => store.putComment(threadId, draft, edit)),
+    dropComment: shown(({ threadId, id, seq }) => store.dropComment(threadId, id, seq)),
     compose({ threadId, selected, folder, locations }) {
       // Before the message goes out: the turn it starts needs the tools it talks about.
       store.enable(threadId);
