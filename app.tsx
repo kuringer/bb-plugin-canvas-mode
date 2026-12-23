@@ -2,12 +2,12 @@
 // timeline and data through Host (e2e/harness gives it stand-ins). The canvas itself loads only when it is opened.
 import {
   definePluginApp,
-  experimental_FollowUpComposer as FollowUpComposer,
-  experimental_Icon as Icon,
   experimental_lazy,
-  experimental_THREAD_ACTION_GROUPS as GROUPS,
   experimental_useSidebarThreads,
   experimental_useThread,
+  experimental_FollowUpComposer as FollowUpComposer,
+  experimental_THREAD_ACTION_GROUPS as GROUPS,
+  experimental_Icon as Icon,
   Markdown,
   ThreadChat,
   ThreadTitle,

@@ -1,7 +1,7 @@
 import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { COMMENT_COUNT, commentSchema, draftSchema } from "./comments";
-import { KINDS, NOTE_MAX, type Snapshot, type Trashed } from "./model";
+import { KINDS, NOTE_MAX, type Snapshot, TITLE_MAX, type Trashed } from "./model";
 
 const threadId = z.string().min(1).max(64);
 /** Cards in 1 call: "Select all" and "Empty trash" send everything at once. */
@@ -37,7 +37,7 @@ export const contract = defineRpcContract({
   group: { input: z.object({ threadId, ids: ids.max(PLACED), x: at.optional(), y: at.optional() }), output: z.object({ id: z.string(), snapshot }) },
   /** Puts the cards of a folder back on the canvas and deletes the folder. */
   ungroup: { input: z.object({ threadId, id: cardId }), output: snapshot },
-  rename: { input: z.object({ threadId, id: cardId, title: z.string().trim().min(1).max(120) }), output: snapshot },
+  rename: { input: z.object({ threadId, id: cardId, title: z.string().trim().min(1).max(TITLE_MAX) }), output: snapshot },
   trash: { input: z.object({ threadId }), output: z.array(trashed) },
   /** Deletes for good everything the user saw in the trash. `ids` back = with the cards of the folders. */
   purge: { input: z.object({ threadId, ids }), output: z.object({ ids, snapshot }) },

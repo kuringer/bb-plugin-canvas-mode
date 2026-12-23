@@ -19,7 +19,7 @@ Double-click a card and it fills the canvas. Pages are live there. Your message 
 
 - Drag a card to the corner to throw it away. The trash keeps it until you empty it.
 - Drag marked cards to the other corner to make a folder. Drop more cards on it, open it as its own canvas, take it apart again.
-- Every change you make by hand can be undone with `Cmd/Ctrl+Z`.
+- Moves, folders and deletes can be undone with `Cmd/Ctrl+Z`.
 
 The agent knows your folders and puts new cards into the one you have open. The agent sees your layout and leaves the cards you placed where they are, unless you ask it to move them. You can drag a card while the agent rewrites it: both changes stay.
 
@@ -32,5 +32,5 @@ Pages run in a sandbox without network access, so their images and fonts must be
 ## Limits
 
 - Desktop only. On a phone the thread stays in the regular chat.
-- Older versions of a card are not kept. Undo covers your own changes, not what the agent writes.
+- Older versions of a card are not kept. Undo covers what you do with cards, not what the agent writes.
 - The sandbox is not a full defence against a page built to leak data. Do not combine an untrusted script with confidential numbers in one page.

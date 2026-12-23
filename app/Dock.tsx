@@ -1,6 +1,6 @@
 // Bottom of the canvas: last messages (collapsible), undo / new-artifact notices, bb's composer with chips of the marked artifacts.
 import { type Ref, useEffect, useRef, useState } from "react";
-import { type Artifact, KIND_LABEL } from "../shared/model";
+import type { Artifact } from "../shared/model";
 import { CommentChips, useComments } from "./Comments";
 import { type SendRequest, useHost } from "./host";
 
@@ -118,7 +118,7 @@ export function Dock({ threadId, selected, full, notice, onUnselect, onSubmit, r
           selected.length > 0 || comments.some((c) => c.state === "draft") ? (
             <ul className="p-chips" aria-label="Message is about">
               {selected.map((a) => (
-                <li key={a.id} className="ds-tag ds-tag-neutral" title={`${a.title} (${KIND_LABEL[a.kind]})`}>
+                <li key={a.id} className="ds-tag ds-tag-neutral" title={`${a.title} (${a.kind})`}>
                   <span>{chipText(a)}</span>
                   {full ? null : <button type="button" aria-label={`Unselect: ${chipText(a)}`} onClick={() => onUnselect(a.id)}><Icon name="X" className="ds-ic" /></button>}
                 </li>

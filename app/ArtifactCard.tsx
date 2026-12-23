@@ -1,7 +1,7 @@
 // One card on the canvas: head (title, kind or "agent is working") and the content by kind. A note is only its text.
 import { type NodeProps, NodeResizer } from "@xyflow/react";
 import { createContext, memo, useContext, useEffect, useRef, useState } from "react";
-import { type Artifact, type Box, HEAD_H, KIND_LABEL, MIN_H, MIN_W, NOTE_MAX } from "../shared/model";
+import { type Artifact, type Box, HEAD_H, MIN_H, MIN_W, NOTE_MAX } from "../shared/model";
 import { CommentMarks, useParts } from "./CommentMarks";
 import { Body } from "./Content";
 import type { ArtifactNode } from "./nodes";
@@ -142,7 +142,7 @@ export const ArtifactCard = memo(function ArtifactCard({ id, data, selected, wid
           <>
             <header className="p-head">
               <h3 title={artifact.title}>{artifact.title}</h3>
-              <span>{working ? "agent is working" : KIND_LABEL[artifact.kind]}</span>
+              <span>{working ? "agent is working" : artifact.kind}</span>
             </header>
             <div className="p-body"><Body artifact={artifact} width={width} height={height - HEAD_H - 1} /></div>
           </>

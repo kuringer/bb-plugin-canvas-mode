@@ -1,23 +1,16 @@
 // Artifact kinds, their content and default sizes. Imported by the server and by the app: no node or DOM API here.
-import type { Annotation } from "./comments";
+
 import { z } from "zod";
+import type { Annotation } from "./comments";
 
 export const KINDS = ["page", "text", "table", "chart", "image", "note", "folder"] as const;
 export type Kind = (typeof KINDS)[number];
 export type Actor = "agent" | "user";
 
-export const KIND_LABEL: Record<Kind, string> = {
-  page: "page",
-  text: "text",
-  table: "table",
-  chart: "chart",
-  image: "image",
-  note: "note",
-  folder: "folder",
-};
-
 export const TEXT_MAX = 600_000;
 export const NOTE_MAX = 10_000;
+/** Name of a card or a folder. */
+export const TITLE_MAX = 120;
 const cell = z.union([z.string(), z.number()]);
 export const tableSchema = z.object({
   columns: z.array(z.string()).min(1).max(20),

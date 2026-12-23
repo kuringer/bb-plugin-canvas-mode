@@ -1,7 +1,7 @@
 // The agent's side of the canvas: 5 tools, given only to threads in canvas mode (configure at the end).
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { type Artifact, chartSchema, HEAD_H, type Kind, KIND_LABEL, NOTE_MAX, overlaps, tableSchema, TEXT_MAX } from "../shared/model";
+import { type Artifact, chartSchema, HEAD_H, type Kind, NOTE_MAX, overlaps, TEXT_MAX, TITLE_MAX, tableSchema } from "../shared/model";
 import type { Images } from "./images";
 import { CanvasError, type Store } from "./store";
 import { contents, oneLine, quote } from "./words";
@@ -19,7 +19,7 @@ const INSTRUCTIONS = [
 ].join("\n");
 
 const id = z.string().min(1).max(12);
-const cardName = z.string().min(1).max(120).describe("Name of the card in the list and in its header, not a heading in the content.");
+const cardName = z.string().min(1).max(TITLE_MAX).describe("Name of the card in the list and in its header, not a heading in the content.");
 const coord = z.number().min(-100_000).max(100_000);
 const side = z.number().min(80).max(4000);
 const contentFields = {
@@ -35,7 +35,7 @@ type Field = keyof typeof FIELD_KIND;
 type Content = z.infer<z.ZodObject<typeof contentFields>>;
 
 const line = (a: Artifact) =>
-  `${a.id} | ${KIND_LABEL[a.kind]} | ${oneLine(a.title)} | rev ${a.rev} | x ${a.x}, y ${a.y}, ${a.w} x ${a.h}${a.parent ? ` | in folder ${a.parent}` : ""}${a.placedBy === "user" ? " | placed by the user" : ""}${a.writtenBy === "user" ? " | written by the user" : a.writtenBy === "both" ? " | written by the agent, edited by the user" : ""}`;
+  `${a.id} | ${a.kind} | ${oneLine(a.title)} | rev ${a.rev} | x ${a.x}, y ${a.y}, ${a.w} x ${a.h}${a.parent ? ` | in folder ${a.parent}` : ""}${a.placedBy === "user" ? " | placed by the user" : ""}${a.writtenBy === "user" ? " | written by the user" : a.writtenBy === "both" ? " | written by the agent, edited by the user" : ""}`;
 
 function onlyField(input: Content): Field | null {
   const set = (Object.keys(FIELD_KIND) as Field[]).filter((f) => input[f] !== undefined);
@@ -141,9 +141,9 @@ export function registerTools(bb: BbPluginApi, store: Store, images: Images) {
       run(async () => {
         const now = store.get(threadId, target);
         const field = onlyField(input);
-        if (field && FIELD_KIND[field] !== now.kind) throw new CanvasError(`${target} is of the kind ${KIND_LABEL[now.kind]}, the field ${field} does not fit it.`);
+        if (field && FIELD_KIND[field] !== now.kind) throw new CanvasError(`${target} is of the kind ${now.kind}, the field ${field} does not fit it.`);
         if (field && edits) throw new CanvasError("Give either the full content or edits, not both.");
-        if (edits && !["page", "text", "note"].includes(now.kind)) throw new CanvasError(`edits work for html, text and note. For the kind ${KIND_LABEL[now.kind]} give the full content.`);
+        if (edits && !["page", "text", "note"].includes(now.kind)) throw new CanvasError(`edits work for html, text and note. For the kind ${now.kind} give the full content.`);
         if (!field && !edits && title === undefined) throw new CanvasError("Nothing to change: give name, content or edits.");
         // Check rev before edits: a text not found because of a newer version must say so.
         if (now.rev !== rev) store.update(threadId, target, rev, {});

@@ -1,7 +1,7 @@
 import { createContext, type RefObject, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Annotation, COMMENT_MAX, type Draft } from "../shared/comments";
 import type { Snapshot } from "../shared/model";
-import { geometry, type Hit, labelOf, type Location } from "./anchors";
+import { geometry, type Hit, type Location, labelOf } from "./anchors";
 import { type SendRequest, useHost } from "./host";
 import "./comments.css";
 

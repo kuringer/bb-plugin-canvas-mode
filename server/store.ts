@@ -1,11 +1,11 @@
 // The canvas of each thread in the plugin's own database. Content (`rev`) and layout are separate writes:
 // the agent changing an artifact never moves it, and the user moving it never touches its content.
 import { randomBytes } from "node:crypto";
-import type { Draft } from "../shared/comments";
-import { commentMigrations, commentsOf } from "./comments";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { foldersOf } from "./folders";
+import type { Draft } from "../shared/comments";
 import { type Actor, type Artifact, type Box, defaultSize, type Kind, MIN_H, MIN_W, placeFree, type Snapshot } from "../shared/model";
+import { commentMigrations, commentsOf } from "./comments";
+import { foldersOf } from "./folders";
 
 export type Db = ReturnType<BbPluginApi["storage"]["database"]>;
 export type Row = {

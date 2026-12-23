@@ -42,6 +42,8 @@ it("chart ticks cover the values, contain 0 and are round", () => {
   expect(ticksFor([12, 47, 92])).toEqual([0, 25, 50, 75, 100]);
   expect(ticksFor([-3, 5])).toContain(0);
   expect(ticksFor([0])).toContain(0);
+  // So small that the power of 10 is 0: the step must not be.
+  expect(ticksFor([5e-324, -5e-324])).toContain(0);
   for (const v of [[0.013, 0.02], [-40, -10], [1_380_435]]) {
     const t = ticksFor(v);
     expect(Math.min(...t)).toBeLessThanOrEqual(Math.min(...v));

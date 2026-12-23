@@ -1,6 +1,7 @@
 // What the canvas needs from bb. app.tsx fills it from the SDK, e2e/harness fills it with stand-ins.
-import { type ComponentType, createContext, type ReactNode, useContext } from "react";
+
 import type { useRpc } from "@get-bb/plugin-sdk/app";
+import { type ComponentType, createContext, type ReactNode, useContext } from "react";
 import type { Contract } from "../shared/contract";
 
 export type Client = ReturnType<typeof useRpc<Contract>>;

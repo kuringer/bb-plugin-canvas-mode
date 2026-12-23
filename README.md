@@ -27,7 +27,8 @@ bb plugin install git:https://github.com/kuringer/bb-plugin-canvas-mode
 | Open a folder, go back | double-click it, `Esc` |
 | Take a folder apart, rename it | `Shift+Cmd/Ctrl+G`, `F2` |
 | One card on the whole canvas | double-click it or `Enter`; arrows go to the next card, `Esc` back |
-| Undo | `Cmd/Ctrl+Z`, for every change made by hand |
+| Select all, move with the keyboard | `Cmd/Ctrl+A`, arrow keys |
+| Undo | `Cmd/Ctrl+Z`: moves, sizes, folders, names, new notes, deletes |
 | Give up a drag | `Esc` |
 | Menu of a card or of the canvas | right click |
 | Use a page | open it in the full view |
@@ -44,7 +45,7 @@ Kinds of cards: page (HTML), text, table, chart, image, note.
 - A page in the full view can take the keyboard while the pointer rests on it and you do not type. While you type, the message box keeps it.
 - Older versions of a card are not kept. Undo covers what you do with cards (moves, folders, deletes), not what the agent writes. It forgets when you leave the canvas; the trash stays.
 - Folders have one level: a folder cannot lie in another folder.
-- Everything stays in bb's data folder on your machine. The plugin sends nothing anywhere.
+- Everything stays in bb's data folder on your machine. The plugin itself sends nothing anywhere. A text card is drawn like a chat message: a web image in it is loaded from its address.
 
 ## Development
 

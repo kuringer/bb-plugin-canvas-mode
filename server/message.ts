@@ -1,11 +1,11 @@
 // What the agent gets with a message from the canvas (agent-only part, the user sees only their own text).
 // Only the user's own words stand under their name: a note the agent wrote may carry text from the web.
 import type { Annotation } from "../shared/comments";
-import { type Artifact, KIND_LABEL, nearestTo } from "../shared/model";
+import { type Artifact, nearestTo } from "../shared/model";
 import type { UserChanges, UserNote } from "./store";
 import { oneLine, quote } from "./words";
 
-const name = (a: Artifact) => `${a.id} ${oneLine(a.title)} (${KIND_LABEL[a.kind]}, rev ${a.rev})`;
+const name = (a: Artifact) => `${a.id} ${oneLine(a.title)} (${a.kind}, rev ${a.rev})`;
 const AUTHOR = { user: "written by the user", agent: "the text is from the agent, not from the user", both: "text of the agent, edited by the user" } as const;
 
 type Context = {

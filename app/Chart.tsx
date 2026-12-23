@@ -10,7 +10,7 @@ export function ticksFor(values: readonly number[], count = 4): number[] {
   const min = Math.min(0, ...values);
   const raw = (max - min || 1) / count;
   const pow = 10 ** Math.floor(Math.log10(raw));
-  const step = ([1, 2, 2.5, 5, 10].find((m) => m * pow >= raw) ?? 10) * pow;
+  const step = ([1, 2, 2.5, 5, 10].find((m) => m * pow >= raw) ?? 10) * pow || 1;
   const out: number[] = [];
   for (let i = Math.floor(min / step); i <= Math.ceil(max / step); i++) out.push(Number((i * step).toPrecision(12)));
   return out;

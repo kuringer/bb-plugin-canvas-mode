@@ -1,5 +1,7 @@
 // Runs in the opaque inner frame, BEFORE the page. No authority: the page can replace any result or stay silent.
 // The host sends only coordinates or an address previously supplied by this page, never a comment or other card data.
+import { QUOTE_MAX } from "./comments";
+
 export const PAGE_PROBE = `<script>(()=>{
   const host = parent.parent;
   addEventListener("keydown", e => {
@@ -61,11 +63,11 @@ export const PAGE_PROBE = `<script>(()=>{
           el = r.commonAncestorContainer;
           if (el.nodeType !== 1) el = el.parentElement;
         }
-      } else if (q.key && (q.changed || !matches || el.textContent.slice(0,400) !== q.quote)) {
+      } else if (q.key && (q.changed || !matches || el.textContent.slice(0,${QUOTE_MAX}) !== q.quote)) {
         el = null;
         if (!q.tag || !q.quote) return missing();
         for (const candidate of document.getElementsByTagName(q.tag)) {
-          if (candidate.textContent.slice(0,400) !== q.quote) continue;
+          if (candidate.textContent.slice(0,${QUOTE_MAX}) !== q.quote) continue;
           if (el) return missing();
           el = candidate;
         }
@@ -86,7 +88,7 @@ export const PAGE_PROBE = `<script>(()=>{
       if (!key) return missing();
       const label = ({h1:"Title",h2:"Heading",h3:"Heading",h4:"Heading",h5:"Heading",h6:"Heading",button:"Button",p:"Paragraph",footer:"Footer",a:"Link",img:"Image",li:"Item"})[el.localName]
         || (el.matches(".cta,[role=button]") ? "Button" : el.matches(".foot") ? "Footer" : el.localName);
-      const quote = (r ? r.toString() : el.textContent || "").slice(0,400);
+      const quote = (r ? r.toString() : el.textContent || "").slice(0,${QUOTE_MAX});
       const rects = Array.from(r ? r.getClientRects() : [el.getBoundingClientRect()]).filter(b=>b.width && b.height).slice(0,32)
         .map(b=>({x:b.left,y:b.top,w:b.width,h:b.height}));
       host.postMessage("canvas-mode:part:" + JSON.stringify({id:q.id,key,tag:el.localName,label,quote,start,rects}),"*");

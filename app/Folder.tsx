@@ -1,6 +1,7 @@
 // A folder on the canvas: its last cards look out of it. Double click opens it as its own surface.
 import type { NodeProps } from "@xyflow/react";
 import { createContext, memo, useContext, useEffect, useRef, useState } from "react";
+import { TITLE_MAX } from "../shared/model";
 import { useCard } from "./ArtifactCard";
 import { Thumb } from "./Content";
 import type { ArtifactNode } from "./nodes";
@@ -8,7 +9,6 @@ import type { ArtifactNode } from "./nodes";
 /** The folder under the dragged cards; `opening` = it opens when the user stays. */
 export const DropContext = createContext<{ id: string; opening: boolean } | null>(null);
 export const cardCount = (n: number) => (n === 0 ? "empty" : n === 1 ? "1 card" : `${n} cards`);
-const TITLE_MAX = 120;
 
 function Name({ title, onDone }: { title: string; onDone(next: string | null): void }) {
   const [text, setText] = useState(title);
