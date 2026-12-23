@@ -31,7 +31,7 @@ export function useUndo({ say, fail, show }: {
     steps.current = [...steps.current, step].sort((a, b) => at(a) - at(b));
   }, []);
   /** Takes the step at once (what the user does meanwhile is not meant), but runs one after another: an older step that overtakes a newer one would lose to it. */
-  const undo = useCallback((step: Step | undefined = steps.current.at(-1)) => {
+  const undo = useCallback(function take(step: Step | undefined = steps.current.at(-1)) {
     if (!step || !steps.current.includes(step)) return;
     steps.current = steps.current.filter((s) => s !== step);
     const since = broken.current;
@@ -47,12 +47,10 @@ export function useUndo({ say, fail, show }: {
         if (refused(e)) return;
         broken.current++;
         giveBack(step);
-        say("Nothing was put back", "Try again", () => again.current(step));
+        say("Nothing was put back", "Try again", () => take(step));
       }
     });
   }, [say, fail, show, giveBack]);
-  const again = useRef(undo);
-  again.current = undo;
   const push = useCallback((step: Step, notice?: string) => {
     order.current.set(step, ++count.current);
     steps.current = [...steps.current, step].slice(-STEPS);

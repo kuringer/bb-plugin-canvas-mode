@@ -95,6 +95,28 @@ test("a dialog, a menu or a field of bb keeps its keys", async ({ page }) => {
   expect((await saved(a, "Alpha")).y).toBeGreaterThan(0);
 });
 
+test("after a click elsewhere in bb the keys do not belong to the canvas", async ({ page }) => {
+  const a = await start(page, cards);
+  await moveAlpha(page, a);
+  await page.evaluate(() => {
+    const header = document.createElement("header");
+    header.textContent = "bb header";
+    header.style.cssText = "position: fixed; inset: 0 auto auto 0; z-index: 9999";
+    document.body.append(header);
+  });
+  await page.getByText("bb header").click();
+  await expect(page.locator("body")).toBeFocused();
+  await undo(page);
+  await page.keyboard.press("ControlOrMeta+a");
+  // There is nothing to wait for: no request may go out.
+  await page.waitForTimeout(300);
+  await expect(page.locator(".react-flow__node.selected")).toHaveCount(1);
+  expect((await saved(a, "Alpha")).y).toBeGreaterThan(0);
+  await page.locator(".react-flow__pane").click({ position: { x: 900, y: 90 } });
+  await undo(page);
+  await alphaIsBack(a);
+});
+
 test("with the focus nowhere the full view knows only undo and Escape", async ({ page }) => {
   const a = await start(page, cards);
   await moveAlpha(page, a);

@@ -3,7 +3,7 @@
 import { Background, BackgroundVariant, type NodeTypes, ReactFlow, ReactFlowProvider, useNodesState, useReactFlow, type Viewport } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Artifact, Box, Snapshot } from "../shared/model";
+import type { Box, Snapshot } from "../shared/model";
 import { ArtifactCard, CardContext } from "./ArtifactCard";
 import { CommentContext, CommentOverlay, useAnnotations } from "./Comments";
 import { NOTE, useCanvasMenu } from "./canvasMenu";
@@ -12,7 +12,7 @@ import { DropContext, FolderCard } from "./Folder";
 import { FullView } from "./FullView";
 import { type Host, HostContext, type SendRequest, useHost } from "./host";
 import { motion } from "./motion";
-import { type ArtifactNode, NONE } from "./nodes";
+import { type ArtifactNode, keepSame, NONE } from "./nodes";
 import { TopBar, ViewControls } from "./TopBar";
 import { TrashPanel } from "./TrashPanel";
 import { readingOrder } from "./tidy";
@@ -92,7 +92,7 @@ function Canvas({ threadId }: { threadId: string }) {
   const goRef = useRef<(to: string | null, focus?: string[]) => void>(() => {});
   const undo = useUndo({ say, fail, show: useCallback((surface: string | null) => { if (surface !== folderRef.current || view.current.full) goRef.current(surface); }, []) });
   const places = usePlaces({ root, client, threadId, folder: folderRef, snapshot: snapshotRef, setNodes, apply: applyRef, fail, undo });
-  const { settle, carried, gesture, save, hold, remember, inOrder } = places;
+  const { settle, carried, gesture, save, hold, remember, run } = places;
 
   const setEditing = useCallback((id: string | null) => {
     handsOn.current = Date.now();
@@ -139,9 +139,10 @@ function Canvas({ threadId }: { threadId: string }) {
   }, [flow, frame, carried, setNodes, settle]);
   goRef.current = go;
 
-  const apply = useCallback((next: Snapshot) => {
+  const apply = useCallback((got: Snapshot) => {
     const before = snapshotRef.current;
-    if (before && next.version < before.version) return;
+    if (before && got.version < before.version) return;
+    const next = before ? keepSame(before, got) : got;
     const surface = folderRef.current;
     snapshotRef.current = next;
     setSnapshot(next);
@@ -158,23 +159,19 @@ function Canvas({ threadId }: { threadId: string }) {
     const seen = new Set(before.artifacts.map((a) => a.id));
     const added = next.artifacts.filter((a) => !seen.has(a.id) && a.createdBy === "agent");
     const wasEmpty = !before.artifacts.some((a) => a.parent === surface);
-    const elsewhere = added.filter((a) => a.parent !== folderRef.current);
-    const [other] = elsewhere;
+    const here = added.filter((a) => a.parent === folderRef.current);
     const inFull = view.current.full !== null;
-    const fresh = added.filter((a) => a.parent === folderRef.current && (inFull || !visible(a)));
-    const [first] = fresh;
-    const show = (a: Artifact, all: Artifact[]) => {
-      const together = all.filter((o) => o.parent === a.parent).map((o) => o.id);
-      say(addedText(a, folderRef.current, next.artifacts), "Show", () => goRef.current(a.parent, together));
-    };
+    const unseen = here.filter((a) => inFull || !visible(a));
     // The first card of an empty canvas would otherwise stay in the corner.
-    const here = added.length > elsewhere.length;
-    if (first ? !inFull : here && wasEmpty) {
+    if (unseen.length ? !inFull : here.length && wasEmpty) {
       // The new card must be measured before fitView can see it.
       if (view.current.editing === null && Date.now() - handsOn.current > HANDS_ON_MS) return afterPaint(() => frame());
     }
-    if (first) show(first, fresh);
-    else if (other) show(other, elsewhere);
+    const news = unseen.length ? unseen : added.filter((a) => !here.includes(a));
+    const [first] = news;
+    if (!first) return;
+    const together = news.filter((a) => a.parent === first.parent).map((a) => a.id);
+    say(addedText(first, folderRef.current, next.artifacts), "Show", () => goRef.current(first.parent, together));
   }, [frame, visible, say, settle]);
   applyRef.current = apply;
 
@@ -189,7 +186,7 @@ function Canvas({ threadId }: { threadId: string }) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: `changed` is the signal to read again
   useEffect(load, [threadId, changed]);
 
-  const organize = useOrganize({ client, threadId, folder: folderRef, snapshot: snapshotRef, apply: applyRef, setNodes, setEditing, go, say, fail, places, undo });
+  const organize = useOrganize({ client, threadId, folder: folderRef, snapshot: snapshotRef, setNodes, setEditing, go, say, fail, places, undo });
   const { remove, rename } = organize;
   const keys = useKeyMoves({ onNodesChange, save, hold: useCallback((ids: string[]) => { remember(ids); hold(ids); }, [remember, hold]) });
   const drop = useDrop({ root, folder: folderRef, open: useCallback((to: string | null, carry: readonly string[]) => go(to, undefined, carry), [go]) });
@@ -200,13 +197,13 @@ function Canvas({ threadId }: { threadId: string }) {
     const surface = folderRef.current;
     try {
       const note = await client.call("addNote", { threadId, text: "", x: at.x - NOTE.w / 2, y: at.y - NOTE.h / 2, parent: surface });
-      undo.push({ ids: [note.id], done: Promise.resolve(true), surface, back: async () => apply(await inOrder(() => client.call("remove", { threadId, ids: [note.id] }))) });
+      undo.push({ ids: [note.id], done: Promise.resolve(true), surface, back: () => run(() => client.call("remove", { threadId, ids: [note.id] })) });
       apply(await client.call("canvas", { threadId }));
       setEditingId(note.id);
     } catch (e) {
       fail("The note was not added")(e);
     }
-  }, [client, threadId, apply, inOrder, fail, undo]);
+  }, [client, threadId, apply, run, fail, undo]);
   const middle = () => {
     const r = root.current?.getBoundingClientRect();
     return flow.screenToFlowPosition({ x: (r?.left ?? 0) + (r?.width ?? 0) / 2, y: (r?.top ?? 0) + ((r?.height ?? 0) - (dock.current?.offsetHeight ?? 0)) / 2 });
@@ -216,14 +213,14 @@ function Canvas({ threadId }: { threadId: string }) {
     noteSaves.current.add(note);
     return () => void noteSaves.current.delete(note);
   }, []);
-  const working = useMemo(() => (thread?.busy && snapshot ? new Set(snapshot.working) : NONE), [thread?.busy, snapshot]);
+  const working = useMemo(() => (thread?.busy ? new Set(snapshot?.working) : NONE), [thread?.busy, snapshot?.working]);
   const cards = useMemo(() => ({
     working,
     editing,
     setEditing,
     full: full?.id ?? null,
     setFull,
-    enter: (id: string) => go(id),
+    enter: go,
     rename,
     offerSave,
     saveNote: (id: string, baseRev: number, text: string) => client.call("saveNote", { threadId, id, baseRev, text }),
@@ -258,7 +255,7 @@ function Canvas({ threadId }: { threadId: string }) {
     await client.call("sent", { threadId, version: context.version, selected: ids, comments: context.comments, ...at }).then(apply, fail("The message was sent, but its confirmation was not saved"));
   };
 
-  const press = useCanvasKeys({
+  const { press, own } = useCanvasKeys({
     selected, folder, full: !!full, editing, commenting: comments.mode, setNodes, setEditing, setFull, go, organize,
     undo: () => {
       if (!undo.any()) return false;
@@ -276,7 +273,8 @@ function Canvas({ threadId }: { threadId: string }) {
       data-over={drop.target ? "" : undefined}
       ref={root}
       tabIndex={-1}
-      onPointerDownCapture={() => { handsOn.current = Date.now(); }}
+      onPointerDownCapture={() => { handsOn.current = Date.now(); own(); }}
+      onFocusCapture={own}
       onDoubleClick={(e) => {
         if (!comments.mode && (e.target as HTMLElement).classList.contains("react-flow__pane")) void addNote(flow.screenToFlowPosition({ x: e.clientX, y: e.clientY }));
       }}

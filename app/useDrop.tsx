@@ -64,7 +64,7 @@ export function useDrop({ root, folder, open }: {
     setDrag(null);
     setTarget(null);
     setOpening(false);
-    return d ? { target: d.cancelled ? null : d.target, cancelled: d.cancelled, from: d.drag.from } : null;
+    return d ? { target: d.target, cancelled: d.cancelled, from: d.drag.from } : null;
   }, []);
 
   const active = drag !== null;

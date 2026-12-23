@@ -104,6 +104,7 @@ export function FullView({ artifact, cards, from }: { artifact: Artifact; cards:
   return (
     <div className="p-full">
       <section className="p-full-area" ref={box} tabIndex={-1} aria-label={`Full view: ${artifact.title}`}>
+        {/* A provider of its own: the pins read the zoom, here it is always 1. */}
         <ReactFlowProvider><Sheet key={artifact.id} artifact={artifact} working={working.has(artifact.id)} onClose={close} /></ReactFlowProvider>
       </section>
       <div className="p-controls" role="toolbar" aria-label="Full view">

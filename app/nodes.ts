@@ -15,6 +15,12 @@ type Surface = {
   away?: ReadonlySet<string>;
 };
 
+/** Every card reads these two: as new objects with the same content they would draw all cards again. */
+export function keepSame(before: Snapshot, now: Snapshot): Snapshot {
+  const kept = <T,>(old: T, next: T) => (JSON.stringify(old) === JSON.stringify(next) ? old : next);
+  return { ...now, working: kept(before.working, now.working), comments: kept(before.comments, now.comments) };
+}
+
 const sameCards = (a: readonly Artifact[] = [], b: readonly Artifact[] = []) => a.length === b.length && a.every((c, i) => c.id === b[i]?.id && c.rev === b[i]?.rev);
 
 export function mergeNodes(prev: readonly ArtifactNode[], snapshot: Snapshot, held: ReadonlySet<string>, { folder = null, carried = NONE, away = NONE }: Surface = {}): ArtifactNode[] {

@@ -15,7 +15,6 @@ type Options = {
   threadId: string;
   folder: RefObject<string | null>;
   snapshot: RefObject<Snapshot | null>;
-  apply: RefObject<(s: Snapshot) => void>;
   setNodes: Dispatch<SetStateAction<ArtifactNode[]>>;
   /** Opens the name of a new folder. */
   setEditing(id: string | null): void;
@@ -27,9 +26,9 @@ type Options = {
   undo: ReturnType<typeof useUndo>;
 };
 
-export function useOrganize({ client, threadId, folder, snapshot, apply, setNodes, setEditing, go, say, fail, places, undo }: Options) {
+export function useOrganize({ client, threadId, folder, snapshot, setNodes, setEditing, go, say, fail, places, undo }: Options) {
   const flow = useReactFlow<ArtifactNode>();
-  const { change, wasAt, arrange, inOrder, remember, save } = places;
+  const { change, wasAt, arrange, run, remember, save } = places;
   const card = useCallback((id: string) => snapshot.current?.artifacts.find((a) => a.id === id), [snapshot]);
   const label = useCallback((ids: readonly string[]) => {
     const one = ids.length === 1 && ids[0] ? card(ids[0]) : undefined;
@@ -40,8 +39,8 @@ export function useOrganize({ client, threadId, folder, snapshot, apply, setNode
     if (ids.length === 0) return;
     const notice = `In the trash: ${label(ids)}`;
     const done = change(ids, () => client.call("remove", { threadId, ids: [...ids] }), "Delete failed");
-    undo.push({ ids, done, surface: folder.current, back: async () => apply.current(await inOrder(() => client.call("restore", { threadId, ids: [...ids] }))) }, notice);
-  }, [client, threadId, folder, apply, change, inOrder, label, undo]);
+    undo.push({ ids, done, surface: folder.current, back: () => run(() => client.call("restore", { threadId, ids: [...ids] })) }, notice);
+  }, [client, threadId, folder, change, run, label, undo]);
 
   const group = useCallback(async (ids: readonly string[], at?: Point) => {
     const before = wasAt(ids);
@@ -53,33 +52,33 @@ export function useOrganize({ client, threadId, folder, snapshot, apply, setNode
       touched.push(made);
       return r.snapshot;
     }, "The folder was not made");
-    undo.push({ ids: touched, done, surface: null, back: async () => apply.current(await inOrder(async () => {
+    undo.push({ ids: touched, done, surface: null, back: () => run(async () => {
       if (before.length) await client.call("arrange", { threadId, items: before });
       return client.call("ungroup", { threadId, id: made });
-    })) }, ids.length ? `New folder with ${cardCount(ids.length)}` : undefined);
+    }) }, ids.length ? `New folder with ${cardCount(ids.length)}` : undefined);
     if (!(await done)) return;
     if (folder.current !== null) go(null, [made]);
     setNodes((prev) => prev.map((n) => ({ ...n, selected: n.id === made })));
     setEditing(made);
-  }, [client, threadId, folder, apply, change, wasAt, inOrder, undo, go, setEditing, setNodes]);
+  }, [client, threadId, folder, change, wasAt, run, undo, go, setEditing, setNodes]);
 
   const ungroup = useCallback((id: string) => {
     const ids = (snapshot.current?.artifacts ?? []).filter((a) => a.parent === id).map((a) => a.id);
     const before = wasAt(ids);
     const done = change([id], () => client.call("ungroup", { threadId, id }), "The folder was not taken apart");
-    undo.push({ ids: [id, ...ids], done, surface: null, back: async () => apply.current(await inOrder(async () => {
+    undo.push({ ids: [id, ...ids], done, surface: null, back: () => run(async () => {
       const s = await client.call("restore", { threadId, ids: [id] });
       return before.length ? client.call("arrange", { threadId, items: before }) : s;
-    })) }, `Taken apart: ${label([id])}`);
-  }, [client, threadId, snapshot, apply, change, wasAt, inOrder, label, undo]);
+    }) }, `Taken apart: ${label([id])}`);
+  }, [client, threadId, snapshot, change, wasAt, run, label, undo]);
 
   const rename = useCallback((id: string, title: string) => {
     const was = card(id)?.title;
     if (was === undefined) return;
-    const set = async (name: string) => apply.current(await inOrder(() => client.call("rename", { threadId, id, title: name })));
+    const set = (name: string) => run(() => client.call("rename", { threadId, id, title: name }));
     const done = set(title).then(() => true, fail("The folder was not renamed"));
     undo.push({ ids: [id], done, surface: null, back: () => set(was) });
-  }, [client, threadId, card, apply, inOrder, fail, undo]);
+  }, [client, threadId, card, run, fail, undo]);
 
   const moveTo = useCallback((ids: readonly string[], parent: string | null) => {
     arrange(ids.map((id) => ({ id, parent })), parent === null ? `Out on the canvas: ${label(ids)}` : `In ${card(parent)?.title ?? "the folder"}: ${label(ids)}`);
@@ -97,28 +96,23 @@ export function useOrganize({ client, threadId, folder, snapshot, apply, setNode
     const { id } = artifact;
     // A folder lies only on the canvas.
     const here = at && (artifact.kind !== "folder" || folder.current === null) ? { id, parent: folder.current, x: at.x - artifact.w / 2, y: at.y - 20 } : null;
-    const done = inOrder(async () => {
+    const done = run(async () => {
       const s = await client.call("restore", { threadId, ids: [id] });
       return here ? client.call("arrange", { threadId, items: [here] }) : s;
-    }).then((s) => {
-      apply.current(s);
-      return true;
-    }, fail("It was not put back"));
-    undo.push({ ids: [id], done, surface: folder.current, back: async () => apply.current(await inOrder(() => client.call("remove", { threadId, ids: [id] }))) });
+    }).then(() => true, fail("It was not put back"));
+    undo.push({ ids: [id], done, surface: folder.current, back: () => run(() => client.call("remove", { threadId, ids: [id] })) });
     if (!(await done) || here) return;
     const now = card(id);
     if (now) say(`Put back: ${label([id])}`, "Show", () => go(now.parent, [id]));
-  }, [client, threadId, folder, apply, inOrder, fail, undo, card, label, say, go]);
+  }, [client, threadId, folder, run, fail, undo, card, label, say, go]);
 
   const empty = useCallback(async (ids: string[]) => {
-    try {
-      const gone = await inOrder(() => client.call("purge", { threadId, ids }));
+    await run(async () => {
+      const gone = await client.call("purge", { threadId, ids });
       undo.forget(gone.ids);
-      apply.current(gone.snapshot);
-    } catch (e) {
-      fail("The trash was not emptied")(e);
-    }
-  }, [client, threadId, apply, inOrder, undo, fail]);
+      return gone.snapshot;
+    }).catch(fail("The trash was not emptied"));
+  }, [client, threadId, run, undo, fail]);
 
   return { remove, group, ungroup, rename, moveTo, tidyUp, putBack, empty };
 }

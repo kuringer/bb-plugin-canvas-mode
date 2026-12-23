@@ -98,6 +98,8 @@ export function usePlaces({ root, client, threadId, folder, snapshot, setNodes, 
     queue.current = next.catch(() => {});
     return next;
   }, []);
+  /** In the queue, then draws the snapshot it answers with. */
+  const run = useCallback(async (work: () => Promise<Snapshot>) => apply.current(await inOrder(work)), [apply, inOrder]);
   const send = useCallback((moved: readonly Moved[]) => {
     const release = hold(moved.map((m) => m.id));
     return inOrder(() => client.call("layout", { threadId, items: [...moved] })).then((r) => release(r.version), (e) => {
@@ -157,13 +159,13 @@ export function usePlaces({ root, client, threadId, folder, snapshot, setNodes, 
     const done = change(ids, () => client.call("arrange", { threadId, items: [...items] }), "The cards were not moved", here);
     // Without one of the folders there is no way back.
     const folders = [...items, ...before].flatMap((i) => i.parent ?? []);
-    undo.push({ ids: [...ids, ...folders], done, surface, back: async () => apply.current(await inOrder(() => client.call("arrange", { threadId, items: before }))) }, notice);
-  }, [wasAt, change, client, threadId, undo, apply, inOrder, folder]);
+    undo.push({ ids: [...ids, ...folders], done, surface, back: () => run(() => client.call("arrange", { threadId, items: before })) }, notice);
+  }, [wasAt, change, client, threadId, undo, run, folder]);
 
   /** The user gave up the drag: everything returns to the last snapshot. */
   const drop = useCallback(() => {
     carried.current = new Set();
     ending.current?.();
   }, []);
-  return { carried, settle, hold, gesture, remember, save, arrange, change, wasAt, inOrder, drop };
+  return { carried, settle, hold, gesture, remember, save, arrange, change, wasAt, run, drop };
 }

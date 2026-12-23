@@ -59,7 +59,14 @@ test("a move and a snapshot of 1 card of 30 draw only that card", async ({ page 
   await saved;
   const { artifacts } = await a.post<{ artifacts: { id: string; x: number }[] }>("rpc/canvas");
   const last = artifacts.at(-1);
-  if (!last) throw new Error("no card");
+  const [first] = artifacts;
+  if (!first || !last) throw new Error("no card");
+  // The agent works on 1 card and another has a comment: both are in every snapshot.
+  await a.post("send");
+  await a.tool("canvas_mode_read", { ids: [last.id] });
+  await a.post("rpc/putComment", { draft: { artifactId: first.id, text: "Change this", anchor: { kind: "point", label: "Card", quote: "", key: "", x: 50, y: 50, rev: 1 } } });
+  await expect(page.locator("[data-pin]")).toHaveCount(1);
+  await expect(page.locator("article[data-working]")).toHaveCount(1);
   await read(page);
   await reset(page);
   await a.post("rpc/layout", { items: [{ id: last.id, x: last.x + 10 }] });

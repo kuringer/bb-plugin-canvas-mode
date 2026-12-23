@@ -6,10 +6,10 @@ const COLORS = ["var(--p-c1)", "var(--p-c2)", "var(--p-c3)", "var(--p-c4)", "var
 const nf = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 
 /** Round ticks that cover the values and always contain 0. */
-export function ticksFor(values: readonly number[], count = 4): number[] {
+export function ticksFor(values: readonly number[]): number[] {
   const max = Math.max(0, ...values);
   const min = Math.min(0, ...values);
-  const raw = (max - min || 1) / count;
+  const raw = (max - min || 1) / 4;
   const pow = 10 ** Math.floor(Math.log10(raw));
   const step = ([1, 2, 2.5, 5, 10].find((m) => m * pow >= raw) ?? 10) * pow || 1;
   const out: number[] = [];

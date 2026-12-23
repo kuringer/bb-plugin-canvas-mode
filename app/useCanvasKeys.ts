@@ -1,5 +1,5 @@
 // Keys on the canvas. The full view has its own, only undo and Escape are common.
-import { type Dispatch, type SetStateAction, useEffect, useRef } from "react";
+import { type Dispatch, type SetStateAction, useCallback, useEffect, useRef } from "react";
 import type { ArtifactNode } from "./nodes";
 import type { useOrganize } from "./useOrganize";
 
@@ -21,7 +21,7 @@ type Options = {
   undo(): boolean;
 };
 
-/** The returned function says false for a key it does not know. */
+/** `press` says false for a key it does not know. `own` = the user clicked or focused something on the canvas. */
 export function useCanvasKeys({ selected, folder, full, editing, commenting, setNodes, setEditing, setFull, go, organize, undo }: Options) {
   const press = (e: Key): boolean => {
     const target = e.target as HTMLElement;
@@ -54,13 +54,24 @@ export function useCanvasKeys({ selected, folder, full, editing, commenting, set
     } else return false;
     return true;
   };
-  // The button or the field that had the focus is gone: the key comes to the body, but it belongs to the canvas.
+  // The button or the field that had the focus is gone: the key comes to the body, but it belongs to the canvas,
+  // unless the last click or focus was elsewhere in bb. React also sends the events of the canvas's menus and dialogs to `own`.
+  const owned = useRef(false);
+  const own = useCallback(() => { owned.current = true; }, []);
   const latest = useRef(press);
   latest.current = press;
   useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (e.target === document.body && !e.defaultPrevented && latest.current(e)) e.preventDefault(); };
+    // Runs before React's handlers.
+    const elsewhere = () => { owned.current = false; };
+    const key = (e: KeyboardEvent) => { if (owned.current && e.target === document.body && !e.defaultPrevented && latest.current(e)) e.preventDefault(); };
+    window.addEventListener("pointerdown", elsewhere, true);
+    window.addEventListener("focusin", elsewhere, true);
     window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("pointerdown", elsewhere, true);
+      window.removeEventListener("focusin", elsewhere, true);
+      window.removeEventListener("keydown", key);
+    };
   }, []);
-  return press;
+  return { press, own };
 }

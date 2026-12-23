@@ -57,6 +57,7 @@ test("two quick undos on a slow connection run newest first", async ({ page }) =
   const first = page.waitForResponse("**/api/rpc/layout");
   await drag(page, "Alpha", 0, 60);
   await first;
+  expect((await saved(a, "Alpha")).y).toBeGreaterThan(0);
   let answers = 0;
   page.on("response", (r) => { if (r.url().endsWith("rpc/layout")) answers++; });
   await drag(page, "Alpha", 0, 60);
