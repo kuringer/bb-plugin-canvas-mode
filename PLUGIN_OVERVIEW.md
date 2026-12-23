@@ -11,18 +11,26 @@ It stays the same thread. Switch back to **Chat** at any time and the whole conv
 - Each comment is a pin on the canvas. It shows whether the agent works on it and whether the card changed.
 - Double-click the canvas to leave a note. The agent reads new notes with your next message.
 
-## Move things around
+## Focus on one card
 
-Drag and resize cards, right-click for a menu, delete and undo. The agent sees your layout and leaves the cards you placed where they are, unless you ask it to move them. You can drag a card while the agent rewrites it: both changes stay.
+Double-click a card and it fills the canvas. Pages are live there. Your message is about that card only, and you watch the agent change it.
+
+## Keep it tidy
+
+- Drag a card to the corner to throw it away. The trash keeps it until you empty it.
+- Drag marked cards to the other corner to make a folder. Drop more cards on it, open it as its own canvas, take it apart again.
+- Every change you make by hand can be undone with `Cmd/Ctrl+Z`.
+
+The agent knows your folders and puts new cards into the one you have open. The agent sees your layout and leaves the cards you placed where they are, unless you ask it to move them. You can drag a card while the agent rewrites it: both changes stay.
 
 ## How it works
 
-A thread gets the canvas tools when you open its canvas. Other threads are not affected. Cards are stored in bb's data folder on your machine, and the plugin calls no external service.
+A thread gets the canvas tools with your first message or note from its canvas. Other threads are not affected. Cards are stored in bb's data folder on your machine, and the plugin calls no external service.
 
 Pages run in a sandbox without network access, so their images and fonts must be embedded.
 
 ## Limits
 
 - Desktop only. On a phone the thread stays in the regular chat.
-- Older versions of a card are not kept. Undo brings back deleted cards.
+- Older versions of a card are not kept. Undo covers your own changes, not what the agent writes.
 - The sandbox is not a full defence against a page built to leak data. Do not combine an untrusted script with confidential numbers in one page.

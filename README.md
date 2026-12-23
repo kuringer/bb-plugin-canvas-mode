@@ -21,9 +21,16 @@ bb plugin install git:https://github.com/kuringer/bb-plugin-canvas-mode
 | Comment on a part | `C`, then click an element or select words; send all comments at once |
 | Add a note | double-click the canvas, or the Note button |
 | Move, resize | drag a card, drag the corner of a selected card |
-| Delete, undo | `Backspace`, then Undo or `Cmd/Ctrl+Z` |
+| Delete | drag to the trash in the corner, or `Backspace` |
+| Make a folder | mark cards with `Shift` + drag, then drag them to the other corner, or `Cmd/Ctrl+G` |
+| Put a card into a folder | drop it on the folder; stay over the folder and it opens |
+| Open a folder, go back | double-click it, `Esc` |
+| Take a folder apart, rename it | `Shift+Cmd/Ctrl+G`, `F2` |
+| One card on the whole canvas | double-click it or `Enter`; arrows go to the next card, `Esc` back |
+| Undo | `Cmd/Ctrl+Z`, for every change made by hand |
+| Give up a drag | `Esc` |
 | Menu of a card or of the canvas | right click |
-| Use a page | double-click it, `Esc` to leave |
+| Use a page | open it in the full view |
 | Pan, zoom | two fingers, `Cmd/Ctrl` + wheel, or the buttons |
 
 Kinds of cards: page (HTML), text, table, chart, image, note.
@@ -35,7 +42,8 @@ Kinds of cards: page (HTML), text, table, chart, image, note.
 - Pages have no network: images and fonts must be inside the page. A page cannot reach bb, your cookies or other threads. This is not a full defence against a page built to leak data (Chromium cannot block WebRTC completely, Safari may still open a connection for `preconnect`), so do not put somebody else's script and confidential numbers into one page.
 - A page runs in the same browser tab as bb. A page with an endless loop freezes the tab, also when you open that canvas again: reload, stay in **Chat** and ask the agent to delete the card.
 - A page that focuses its own field while you type can take a letter before the message box gets the keyboard back.
-- Older versions of a card are not kept. Undo brings back deleted cards only.
+- Older versions of a card are not kept. Undo covers what you do with cards (moves, folders, deletes), not what the agent writes. It forgets when you leave the canvas; the trash stays.
+- Folders have one level: a folder cannot lie in another folder.
 - Everything stays in bb's data folder on your machine. The plugin sends nothing anywhere.
 
 ## Development
