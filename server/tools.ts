@@ -35,8 +35,10 @@ const FIELD_KIND = { html: "page", text: "text", table: "table", chart: "chart",
 type Field = keyof typeof FIELD_KIND;
 type Content = z.infer<z.ZodObject<typeof contentFields>>;
 
+const WRITTEN = { agent: "", user: " | written by the user", both: " | written by the agent, edited by the user" };
 const line = (a: Artifact) =>
-  `${a.id} | ${a.kind} | ${oneLine(a.title)} | rev ${a.rev} | x ${a.x}, y ${a.y}, ${a.w} x ${a.h}${a.parent ? ` | in folder ${a.parent}` : ""}${a.placedBy === "user" ? " | placed by the user" : ""}${a.writtenBy === "user" ? " | written by the user" : a.writtenBy === "both" ? " | written by the agent, edited by the user" : ""}`;
+  `${a.id} | ${a.kind} | ${oneLine(a.title)} | rev ${a.rev} | x ${a.x}, y ${a.y}, ${a.w} x ${a.h}` +
+  (a.parent ? ` | in folder ${a.parent}` : "") + (a.placedBy === "user" ? " | placed by the user" : "") + WRITTEN[a.writtenBy];
 
 function onlyField(input: Content): Field | null {
   const set = (Object.keys(FIELD_KIND) as Field[]).filter((f) => input[f] !== undefined);
@@ -109,7 +111,12 @@ export function registerTools(bb: BbPluginApi, store: Store, images: Images) {
   bb.agents.registerTool({
     name: "canvas_mode_create",
     description: "A new artifact on the canvas. Its kind follows from the one content field you give: html, text, table, chart, image, note or folder. Place and size are optional. For html, w and h are the page's viewport (e.g. 1200 x 800, phone 390 x 760); the card is taller by its header.",
-    parameters: z.object({ name: cardName, ...contentFields, folder: z.literal(true).optional().describe("An empty folder. Put cards into it with canvas_mode_move or with `in`."), in: id.optional().describe("Id of the folder the artifact goes into; without it, it lies on the canvas."), x: coord.optional(), y: coord.optional(), w: side.optional(), h: side.optional() }),
+    parameters: z.object({
+      name: cardName, ...contentFields,
+      folder: z.literal(true).optional().describe("An empty folder. Put cards into it with canvas_mode_move or with `in`."),
+      in: id.optional().describe("Id of the folder the artifact goes into; without it, it lies on the canvas."),
+      x: coord.optional(), y: coord.optional(), w: side.optional(), h: side.optional(),
+    }),
     presentation: present("Creating an artifact", "Added an artifact to the canvas"),
     execute: ({ name: title, x, y, w, h, folder, in: parent, ...input }, { threadId, signal }) =>
       run(async () => {

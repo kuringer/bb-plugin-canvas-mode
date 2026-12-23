@@ -7,7 +7,7 @@ type Deps = {
   db: Db;
   live(threadId: string): Artifact[];
   row(threadId: string, id: string): Row;
-  alive(threadId: string, id: string): Row;
+  liveRow(threadId: string, id: string): Row;
   /** Refuses anything that is not a folder on the canvas. */
   folder(threadId: string, id: string): string;
   surface(threadId: string, parent: string | null): Artifact[];
@@ -15,11 +15,10 @@ type Deps = {
   setTitle(id: string, title: string): void;
   change<T>(threadId: string, work: (version: number) => T): T;
   forgetComments(id: string): void;
-  now(): number;
 };
 export type Put = { id: string; parent: string | null; x?: number; y?: number };
 
-export function foldersOf({ db, live, row, alive, folder, surface, insert, setTitle, change, forgetComments, now }: Deps) {
+export function foldersOf({ db, live, row, liveRow, folder, surface, insert, setTitle, change, forgetComments }: Deps) {
   /**
    * Without `at`: on the canvas the place the card had there, when it is still free, otherwise the first free one.
    * `mates` move together: a note that lay on a card lies on it again.
@@ -51,7 +50,7 @@ export function foldersOf({ db, live, row, alive, folder, surface, insert, setTi
       change(threadId, () => {
         for (const { id, parent, x, y } of items) {
           if (parent !== null) folder(threadId, parent);
-          const r = alive(threadId, id);
+          const r = liveRow(threadId, id);
           put(threadId, r, parent, x === undefined && y === undefined ? undefined : { x: x ?? r.x, y: y ?? r.y, by }, items.map((i) => i.id));
         }
       });
@@ -59,7 +58,7 @@ export function foldersOf({ db, live, row, alive, folder, surface, insert, setTi
     /** The new folder takes the place of the cards, or the closest free one. */
     group: (threadId: string, ids: readonly string[], by: Actor, at?: { x: number; y: number }): string =>
       change(threadId, () => {
-        const cards = ids.map((id) => alive(threadId, id));
+        const cards = ids.map((id) => liveRow(threadId, id));
         if (cards.some((c) => c.kind === "folder")) throw new CanvasError("A folder cannot lie in another folder.");
         const onCanvas = cards.filter((c) => c.parent === null);
         const size = defaultSize("folder", "");
@@ -76,7 +75,7 @@ export function foldersOf({ db, live, row, alive, folder, surface, insert, setTi
         folder(threadId, id);
         const cards = inside(id);
         // First, so it does not stand in their way. Not told to the agent as a deletion: nothing the user made is gone.
-        db.prepare("UPDATE artifacts SET deleted_at = ? WHERE id = ?").run(now(), id);
+        db.prepare("UPDATE artifacts SET deleted_at = ? WHERE id = ?").run(Date.now(), id);
         for (const c of cards) put(threadId, c, null, undefined, cards.map((m) => m.id));
       });
     },
