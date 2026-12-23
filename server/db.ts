@@ -21,6 +21,7 @@ export const LIVE = "a.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM artifact
 
 /** Expected refusal with a message for the agent or for the user. */
 export class CanvasError extends Error {}
+export class MissingArtifact extends CanvasError {}
 
 export const toArtifact = (r: Row): Artifact => ({
   id: r.id, kind: r.kind, parent: r.parent, title: r.title, content: r.content, rev: r.rev,

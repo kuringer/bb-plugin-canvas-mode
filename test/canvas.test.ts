@@ -68,7 +68,7 @@ describe("canvas mode", () => {
         const answer = h.dispatch();
         await vi.waitFor(() => expect(h.state.stopped).toBe(1));
         await vi.advanceTimersByTimeAsync(9000);
-        expect(await answer).toMatchObject({ action: "reject" });
+        expect(await answer).toMatchObject({ action: "reject", message: expect.not.stringMatching(/tool/i) });
       }
       const last = h.dispatch();
       finish();
@@ -142,6 +142,14 @@ describe("agent tools", () => {
     gone.abort();
     expect((await late).error).toBe(true);
     expect((await h.canvas()).artifacts).toEqual([]);
+  });
+
+  it("only the agent gets a tool hint for a missing card", async () => {
+    const h = await host();
+    await expect(h.rpc("layout", { items: [{ id: "missing", x: 1 }] })).rejects.toThrow(/not on this thread's canvas\.$/);
+    const result = await h.tool("canvas_mode_read", { ids: ["missing"] });
+    expect(result.error).toBe(true);
+    expect(result.text).toContain("call canvas_mode_read without ids");
   });
 
   it("does not reach another thread's canvas", async () => {

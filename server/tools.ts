@@ -2,7 +2,7 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { type Artifact, chartSchema, HEAD_H, type Kind, NOTE_MAX, overlaps, TEXT_MAX, TITLE_MAX, tableSchema } from "../shared/model";
-import { CanvasError } from "./db";
+import { CanvasError, MissingArtifact } from "./db";
 import type { Images } from "./images";
 import type { Store } from "./store";
 import { contents, oneLine, quote } from "./words";
@@ -86,8 +86,9 @@ export function registerTools(bb: BbPluginApi, store: Store, images: Images) {
     try {
       return await work();
     } catch (e) {
-      if (e instanceof CanvasError) return { content: [{ type: "text" as const, text: e.message }], isError: true };
-      throw e;
+      if (!(e instanceof CanvasError)) throw e;
+      const text = e instanceof MissingArtifact ? `${e.message} For a list call canvas_mode_read without ids.` : e.message;
+      return { content: [{ type: "text" as const, text }], isError: true };
     }
   };
   const present = (pending: string, completed: string) => ({ label: { pending, completed } });

@@ -5,7 +5,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { Draft } from "../shared/comments";
 import { type Actor, type Artifact, type Box, defaultSize, MIN_H, MIN_W, placeFree, type Snapshot } from "../shared/model";
 import { commentMigrations, commentsOf } from "./comments";
-import { CanvasError, type Db, LIVE, type NewArtifact, type Row, toArtifact } from "./db";
+import { CanvasError, type Db, LIVE, MissingArtifact, type NewArtifact, type Row, toArtifact } from "./db";
 import { foldersOf } from "./folders";
 
 type CanvasRow = { thread_id: string; enabled: number; version: number; sent_version: number; working: string; ended_version: number; reload: number };
@@ -59,7 +59,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
     (db.prepare(`SELECT * FROM artifacts a WHERE thread_id = ? AND ${LIVE} ORDER BY created_at, rowid`).all(threadId) as Row[]).map(toArtifact);
   const row = (threadId: string, id: string) => {
     const r = db.prepare("SELECT * FROM artifacts WHERE id = ? AND thread_id = ?").get(id, threadId) as Row | undefined;
-    if (!r) throw new CanvasError(`Artifact ${id} is not on this thread's canvas. For a list call canvas_mode_read without ids.`);
+    if (!r) throw new MissingArtifact(`Artifact ${id} is not on this thread's canvas.`);
     return r;
   };
   const gone = (threadId: string, r: Row) => r.deleted_at !== null || (r.parent !== null && row(threadId, r.parent).deleted_at !== null);
