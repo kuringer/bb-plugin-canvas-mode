@@ -6,6 +6,8 @@ import { KINDS, NOTE_MAX, type Snapshot, type Trashed } from "./model";
 const threadId = z.string().min(1).max(64);
 /** Cards in 1 call: "Select all" and "Empty trash" send everything at once. */
 const MANY = 5000;
+/** The server looks for a free place for each of these. */
+const PLACED = 500;
 const ids = z.array(z.string().max(12)).max(MANY);
 const actor = z.enum(["agent", "user"]);
 const artifact = z.object({
@@ -30,9 +32,9 @@ export const contract = defineRpcContract({
   remove: { input: z.object({ threadId, ids }), output: snapshot },
   restore: { input: z.object({ threadId, ids }), output: snapshot },
   /** Puts cards on a surface: a folder or the canvas (`parent` null). Without x and y the server finds a free place. */
-  arrange: { input: z.object({ threadId, items: z.array(z.object({ id: cardId, parent: cardId.nullable(), x: at.optional(), y: at.optional() })).min(1).max(MANY) }), output: snapshot },
+  arrange: { input: z.object({ threadId, items: z.array(z.object({ id: cardId, parent: cardId.nullable(), x: at.optional(), y: at.optional() })).min(1).max(PLACED) }), output: snapshot },
   /** A new folder on the canvas with these cards; without cards an empty one at x, y. */
-  group: { input: z.object({ threadId, ids, x: at.optional(), y: at.optional() }), output: z.object({ id: z.string(), snapshot }) },
+  group: { input: z.object({ threadId, ids: ids.max(PLACED), x: at.optional(), y: at.optional() }), output: z.object({ id: z.string(), snapshot }) },
   /** Puts the cards of a folder back on the canvas and deletes the folder. */
   ungroup: { input: z.object({ threadId, id: cardId }), output: snapshot },
   rename: { input: z.object({ threadId, id: cardId, title: z.string().trim().min(1).max(120) }), output: snapshot },

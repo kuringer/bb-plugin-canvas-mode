@@ -85,6 +85,38 @@ test("two quick undos on a slow connection run newest first", async ({ page }) =
   expect((await saved(a, "Alpha")).y).toBe(0);
 });
 
+test("undos that wait take back what the user meant, not what they do meanwhile", async ({ page }) => {
+  const a = await start(page, [text("Alpha", 0), text("Beta", 300)]);
+  await page.route("**/api/rpc/layout", async (r) => { await new Promise((n) => setTimeout(n, 500)); await r.continue(); });
+  let answers = 0;
+  page.on("response", (r) => { if (r.url().endsWith("rpc/layout")) answers++; });
+  await drag(page, "Alpha", 0, 60);
+  await drag(page, "Alpha", 0, 60);
+  await undo(page);
+  await undo(page);
+  await drag(page, "Beta", 0, 60);
+  await expect.poll(() => answers).toBe(5);
+  expect((await saved(a, "Alpha")).y).toBe(0);
+  expect((await saved(a, "Beta")).y).toBeGreaterThan(0);
+});
+
+test("a broken connection keeps the order of the steps", async ({ page }) => {
+  const a = await start(page, [text("Alpha", 0)]);
+  await drag(page, "Alpha", 0, 60);
+  await expect.poll(async () => (await saved(a, "Alpha")).y).toBeGreaterThan(0);
+  const first = (await saved(a, "Alpha")).y;
+  await drag(page, "Alpha", 0, 60);
+  await expect.poll(async () => (await saved(a, "Alpha")).y).toBeGreaterThan(first);
+  await page.route("**/api/rpc/layout", (r) => r.abort(), { times: 1 });
+  await undo(page);
+  await undo(page);
+  await expect(page.getByRole("button", { name: "Try again" }).last()).toBeVisible();
+  await undo(page);
+  await expect.poll(async () => (await saved(a, "Alpha")).y).toBe(first);
+  await undo(page);
+  await expect.poll(async () => (await saved(a, "Alpha")).y).toBe(0);
+});
+
 test("tidy up counts with the size after a resize", async ({ page }) => {
   const a = await start(page, [text("Alpha", 0), text("Beta", 300)]);
   await a.post("tool/canvas_mode_move", { items: [{ id: (await saved(a, "Alpha")).id, w: 700, h: 500 }, { id: (await saved(a, "Beta")).id, x: 900 }] });

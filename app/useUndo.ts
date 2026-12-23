@@ -21,29 +21,40 @@ export function useUndo({ say, fail, show }: {
 }) {
   const steps = useRef<Step[]>([]);
   const queue = useRef<Promise<void>>(Promise.resolve());
-  const run = useCallback(async (step: Step | undefined = steps.current.at(-1)) => {
+  /** Grows when the connection fails: the undos already waiting would overtake the step that went back. */
+  const broken = useRef(0);
+  /** Steps keep the order in which the user made them, also when one comes back. */
+  const order = useRef(new WeakMap<Step, number>());
+  const count = useRef(0);
+  const giveBack = useCallback((step: Step) => {
+    const at = (s: Step) => order.current.get(s) ?? 0;
+    steps.current = [...steps.current, step].sort((a, b) => at(a) - at(b));
+  }, []);
+  /** Takes the step at once (what the user does meanwhile is not meant), but runs one after another: an older step that overtakes a newer one would lose to it. */
+  const undo = useCallback((step: Step | undefined = steps.current.at(-1)) => {
     if (!step || !steps.current.includes(step)) return;
     steps.current = steps.current.filter((s) => s !== step);
-    if (!(await step.done)) return;
-    try {
-      await step.back();
-      show(step.surface);
-    } catch (e) {
-      fail("Undo failed")(e);
-      // On top of the stack it would block all older steps.
-      if (refused(e)) return;
-      steps.current.push(step);
-      say("Nothing was put back", "Try again", () => again.current(step));
-    }
-  }, [say, fail, show]);
-  /** One after another: an older step that overtakes a newer one would lose to it. */
-  const undo = useCallback((step?: Step) => {
-    queue.current = queue.current.then(() => run(step));
-    return queue.current;
-  }, [run]);
+    const since = broken.current;
+    queue.current = queue.current.then(async () => {
+      if (since !== broken.current) return giveBack(step);
+      if (!(await step.done)) return;
+      try {
+        await step.back();
+        show(step.surface);
+      } catch (e) {
+        fail("Undo failed")(e);
+        // On top of the stack it would block all older steps.
+        if (refused(e)) return;
+        broken.current++;
+        giveBack(step);
+        say("Nothing was put back", "Try again", () => again.current(step));
+      }
+    });
+  }, [say, fail, show, giveBack]);
   const again = useRef(undo);
   again.current = undo;
   const push = useCallback((step: Step, notice?: string) => {
+    order.current.set(step, ++count.current);
     steps.current = [...steps.current, step].slice(-STEPS);
     void step.done.then((ok) => { if (!ok) steps.current = steps.current.filter((s) => s !== step); });
     if (notice) say(notice, "Undo", () => void undo(step));

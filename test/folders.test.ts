@@ -189,4 +189,16 @@ describe("what the review found", () => {
     await h.rpc("arrange", { items: [{ id: a, parent: null, x: 900, y: 900 }] });
     expect(find(await now(h), a)).toMatchObject({ x: 900, placedBy: "user" });
   });
+  it("moves 300 cards into a folder without blocking the server or covering one with another", async () => {
+    const h = await canvasHost();
+    const ids: string[] = [];
+    for (let i = 0; i < 300; i++) ids.push((await h.rpc<Artifact>("addNote", { text: "n".repeat(1 + (i % 7) * 60), x: i * 300, y: 0 })).id);
+    const f = await group(h, []);
+    const from = performance.now();
+    const s = await h.rpc<Snapshot>("arrange", { items: ids.map((id) => ({ id, parent: f })) });
+    expect(performance.now() - from).toBeLessThan(3000);
+    const inside = s.artifacts.filter((a) => a.parent === f);
+    expect(inside).toHaveLength(300);
+    expect(inside.some((a, i) => inside.slice(i + 1).some((b) => overlaps(a, b)))).toBe(false);
+  });
 });

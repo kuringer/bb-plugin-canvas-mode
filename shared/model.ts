@@ -100,13 +100,13 @@ export const overlaps = (a: Box, b: Box, gap = 0) => a.x < b.x + b.w + gap && b.
 export function placeFree(taken: readonly Box[], size: { w: number; h: number }): { x: number; y: number } {
   if (taken.length === 0) return { x: 0, y: 0 };
   const left = Math.min(...taken.map((b) => b.x));
-  const xs = [left, ...taken.map((b) => b.x + b.w + GAP)].sort((a, b) => a - b);
-  const ys = [Math.min(...taken.map((b) => b.y)), ...taken.map((b) => b.y + b.h + GAP)].sort((a, b) => a - b);
+  const byX = [...taken].sort((a, b) => a.x - b.x);
+  const ys = [...new Set([Math.min(...taken.map((b) => b.y)), ...taken.map((b) => b.y + b.h + GAP)])].sort((a, b) => a - b);
   for (const y of ys) {
-    for (const x of xs) {
-      if (x > left && x + size.w > left + ROW_W) continue;
-      if (!taken.some((b) => overlaps({ x, y, w: size.w, h: size.h }, b, GAP - 1))) return { x, y };
-    }
+    // From the left, past every card in the way. Sorted by x, so 1 pass is enough.
+    let x = left;
+    for (const b of byX) if (overlaps({ x, y, w: size.w, h: size.h }, b, GAP - 1)) x = b.x + b.w + GAP;
+    if (x === left || x + size.w <= left + ROW_W) return { x, y };
   }
   return { x: left, y: Math.max(...taken.map((b) => b.y + b.h)) + GAP };
 }
