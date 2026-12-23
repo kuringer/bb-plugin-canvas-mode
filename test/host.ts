@@ -4,6 +4,7 @@ import plugin from "../server";
 import type { Artifact, Snapshot } from "../shared/model";
 
 export const T = "thr_test";
+export const PNG = Buffer.from("89504e470d0a1a0a", "hex");
 export async function canvasHost(opts: { status?: "idle" | "active"; files?: Record<string, Buffer>; stop?(): Promise<void> } = {}) {
   const state: { status: "idle" | "active" | "error"; stopped: number } = { status: opts.status ?? "idle", stopped: 0 };
   const turns = { status: "completed", /** Place of the last ended turn in bb's events. */ seq: 0, queue: [] as { id: string }[], background: [] as { taskStatus: string }[] };
@@ -39,6 +40,9 @@ export async function canvasHost(opts: { status?: "idle" | "active"; files?: Rec
     return { text: content.map((c) => c.text ?? "").join("\n"), error: isError === true };
   };
   const canvas = () => rpc<Snapshot>("canvas");
+  const compose = (selected: string[] = [], folder: string | null = null) =>
+    rpc<{ text: string; version: number; comments: number[] }>("compose", { selected, folder });
+  const idle = (threadId = T) => current.behavior.emitThreadEvent("thread.idle", { thread: makeThreadResponse({ id: threadId }), lastAssistantText: null });
   const only = async (): Promise<Artifact> => {
     const [a] = (await canvas()).artifacts;
     if (!a) throw new Error("empty canvas");
@@ -51,6 +55,6 @@ export async function canvasHost(opts: { status?: "idle" | "active"; files?: Rec
   const reload = async () => {
     current = (await current.lifecycle.reload(plugin)).harness;
   };
-  return { dispatch, turns, get harness() { return current; }, state, rpc, tool, canvas, only, reload };
+  return { dispatch, turns, get harness() { return current; }, state, rpc, tool, canvas, compose, idle, only, reload };
 }
 export type CanvasHost = Awaited<ReturnType<typeof canvasHost>>;
