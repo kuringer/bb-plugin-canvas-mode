@@ -7,7 +7,7 @@ import type { Artifact, Box, Snapshot } from "../shared/model";
 import { ArtifactCard, CardContext } from "./ArtifactCard";
 import { CommentContext, CommentOverlay, useAnnotations } from "./Comments";
 import { NOTE, useCanvasMenu } from "./canvasMenu";
-import { Dock, type Notice } from "./Dock";
+import { Dock } from "./Dock";
 import { DropContext, FolderCard } from "./Folder";
 import { FullView } from "./FullView";
 import { type Host, HostContext, type SendRequest, useHost } from "./host";
@@ -20,6 +20,7 @@ import { useCardDrag } from "./useCardDrag";
 import { DropLayer, useDrop } from "./useDrop";
 import { useFrameGuard } from "./useFrameGuard";
 import { useKeyMoves } from "./useKeyMoves";
+import { addedText, useNotice } from "./useNotice";
 import { useOrganize } from "./useOrganize";
 import { usePlaces } from "./usePlaces";
 import { useUndo } from "./useUndo";
@@ -29,7 +30,6 @@ import "./organize.css";
 const nodeTypes: NodeTypes = { artifact: ArtifactCard, folder: FolderCard };
 /** The user touched the view this recently: a new artifact must not move it away from them. */
 const HANDS_ON_MS = 4000;
-const NOTICE_MS = 8000;
 const afterPaint = (run: () => void) => requestAnimationFrame(() => requestAnimationFrame(run));
 
 function Canvas({ threadId }: { threadId: string }) {
@@ -39,7 +39,6 @@ function Canvas({ threadId }: { threadId: string }) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpenId] = useState<string | null>(null);
-  const [notice, setNotice] = useState<Notice | null>(null);
   /** The open folder, null = the canvas. */
   const [folder, setFolder] = useState<string | null>(null);
   /** The card in the full view and where it was on the screen. */
@@ -50,7 +49,6 @@ function Canvas({ threadId }: { threadId: string }) {
   const noteSaves = useRef(new Set<() => Promise<boolean>>());
   const resizeFrom = useRef<Box | null>(null);
   const handsOn = useRef(0);
-  const noticeId = useRef(0);
   const folderRef = useRef(folder);
   /** Where the user left the canvas when they opened a folder. */
   const canvasView = useRef<Viewport | null>(null);
@@ -58,11 +56,7 @@ function Canvas({ threadId }: { threadId: string }) {
   now.current = { open, full };
   useFrameGuard();
 
-  const say = useCallback((text: string, action: string, run: () => void) => {
-    const id = ++noticeId.current;
-    setNotice({ id, text, action, run: () => { setNotice(null); run(); } });
-    window.setTimeout(() => setNotice((n) => (n?.id === id ? null : n)), NOTICE_MS);
-  }, []);
+  const { notice, say, dismiss } = useNotice();
   /** Answers false, so that a save can end with it: `.then(() => true, fail("..."))`. */
   const fail = useCallback((what: string) => (e: unknown) => {
     setError(`${what}: ${e instanceof Error ? e.message : String(e)}`);
@@ -168,7 +162,10 @@ function Canvas({ threadId }: { threadId: string }) {
     const away = now.current.full !== null;
     const fresh = added.filter((a) => a.parent === folderRef.current && (away || !visible(a)));
     const [first] = fresh;
-    const show = (a: Artifact, all: Artifact[]) => say(`Added${a.parent === folderRef.current ? "" : ` ${a.parent === null ? "on the canvas" : `to ${next.artifacts.find((f) => f.id === a.parent)?.title}`}`}: ${a.title}`, "Show", () => goRef.current(a.parent, all.filter((o) => o.parent === a.parent).map((o) => o.id)));
+    const show = (a: Artifact, all: Artifact[]) => {
+      const together = all.filter((o) => o.parent === a.parent).map((o) => o.id);
+      say(addedText(a, folderRef.current, next.artifacts), "Show", () => goRef.current(a.parent, together));
+    };
     // The first card of an empty canvas would otherwise stay in the corner.
     const here = added.length > elsewhere.length;
     if (first ? !away : here && wasEmpty) {
@@ -264,7 +261,7 @@ function Canvas({ threadId }: { threadId: string }) {
     selected, folder, full: !!full, open, commenting: comments.mode, setNodes, setOpen, setFull, go, organize,
     undo: () => {
       if (!undo.any()) return false;
-      setNotice(null);
+      dismiss();
       void undo.undo();
       return true;
     },
