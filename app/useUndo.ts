@@ -11,6 +11,8 @@ type Step = {
   surface: string | null;
 };
 const STEPS = 100;
+/** The server understood and said no (the card is deleted, its folder is gone): it would say no again. */
+const refused = (e: unknown) => e instanceof Error && "code" in e && ["handler_error", "invalid_input", "not_found", "conflict"].includes(String(e.code));
 
 export function useUndo({ say, fail, show }: {
   say(text: string, action: string, run: () => void): void;
@@ -18,7 +20,8 @@ export function useUndo({ say, fail, show }: {
   show(surface: string | null): void;
 }) {
   const steps = useRef<Step[]>([]);
-  const undo = useCallback(async (step: Step | undefined = steps.current.at(-1)) => {
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const run = useCallback(async (step: Step | undefined = steps.current.at(-1)) => {
     if (!step || !steps.current.includes(step)) return;
     steps.current = steps.current.filter((s) => s !== step);
     if (!(await step.done)) return;
@@ -26,11 +29,20 @@ export function useUndo({ say, fail, show }: {
       await step.back();
       show(step.surface);
     } catch (e) {
-      steps.current.push(step);
       fail("Undo failed")(e);
-      say("Nothing was put back", "Try again", () => void undo(step));
+      // On top of the stack it would block all older steps.
+      if (refused(e)) return;
+      steps.current.push(step);
+      say("Nothing was put back", "Try again", () => again.current(step));
     }
   }, [say, fail, show]);
+  /** One after another: an older step that overtakes a newer one would lose to it. */
+  const undo = useCallback((step?: Step) => {
+    queue.current = queue.current.then(() => run(step));
+    return queue.current;
+  }, [run]);
+  const again = useRef(undo);
+  again.current = undo;
   const push = useCallback((step: Step, notice?: string) => {
     steps.current = [...steps.current, step].slice(-STEPS);
     void step.done.then((ok) => { if (!ok) steps.current = steps.current.filter((s) => s !== step); });

@@ -89,7 +89,7 @@ export function useOrganize({ client, threadId, folder, last, apply, setNodes, s
   }, [arrange, label, card]);
 
   const tidyUp = useCallback((ids: readonly string[]) => {
-    const cards = flow.getNodes().filter((n) => ids.includes(n.id)).map((n) => ({ ...n.data.artifact, ...n.position }));
+    const cards = flow.getNodes().filter((n) => ids.includes(n.id)).map((n) => ({ ...n.data.artifact, ...n.position, w: n.width ?? n.data.artifact.w, h: n.height ?? n.data.artifact.h }));
     const to = new Map(tidy(cards).map((p) => [p.id, { x: p.x, y: p.y }]));
     remember(ids);
     setNodes((prev) => prev.map((n) => ({ ...n, position: to.get(n.id) ?? n.position })));
@@ -118,8 +118,9 @@ export function useOrganize({ client, threadId, folder, last, apply, setNodes, s
 
   const empty = useCallback(async (ids: string[]) => {
     try {
-      apply.current(await inOrder(() => client.call("purge", { threadId, ids })));
-      undo.forget(ids);
+      const gone = await inOrder(() => client.call("purge", { threadId, ids }));
+      undo.forget(gone.ids);
+      apply.current(gone.snapshot);
     } catch (e) {
       fail("The trash was not emptied")(e);
     }

@@ -113,7 +113,7 @@ describe("trash", () => {
     const [a, b, c] = [await card(h, "a"), await card(h, "b"), await card(h, "c")];
     const f = await group(h, [a]);
     await h.rpc("remove", { ids: [f, b] });
-    const s = await h.rpc<Snapshot>("purge", { ids: [f, b, c] });
+    const { snapshot: s } = await h.rpc<{ snapshot: Snapshot }>("purge", { ids: [f, b, c] });
     expect(s).toMatchObject({ artifacts: [{ id: c }], trashed: 0 });
     await expect(h.rpc("restore", { ids: [a] })).rejects.toThrow(/not on this thread/);
   });
@@ -146,5 +146,47 @@ describe("the agent and folders", () => {
     expect(text).toContain(`inside the folder ${f}`);
     expect(text).toContain(`inside: ${a} "Plan"`);
     expect((await h.rpc<{ text: string }>("compose", { selected: [], folder: null })).text).not.toContain("inside the folder");
+  });
+});
+
+describe("what the review found", () => {
+  const words = async (h: Host) => (await h.rpc<{ text: string; version: number }>("compose", { selected: [] }));
+  const noteInFolder = async (h: Host) => {
+    const { id } = await h.rpc<{ id: string }>("group", { ids: [] });
+    await h.rpc("addNote", { text: "MY WORDS", x: 0, y: 0, parent: id });
+    return id;
+  };
+  it("a note reaches the agent although the agent deleted its folder", async () => {
+    const h = await canvasHost();
+    await h.tool("canvas_mode_delete", { ids: [await noteInFolder(h)] });
+    expect((await words(h)).text).toContain("MY WORDS");
+  });
+  it("a note that went to the trash with its folder is told after the folder is back", async () => {
+    const h = await canvasHost();
+    const id = await noteInFolder(h);
+    await h.rpc("remove", { ids: [id] });
+    const first = await words(h);
+    expect(first.text).not.toContain("MY WORDS");
+    await h.rpc("sent", { version: first.version, selected: [], sequence: 1 });
+    await h.rpc("restore", { ids: [id] });
+    expect((await words(h)).text).toContain("MY WORDS");
+  });
+  it("empties a trash with more than 200 cards and says what is gone, cards of folders too", async () => {
+    const h = await canvasHost();
+    const inside = await noteInFolder(h);
+    const ids = [inside];
+    for (let i = 0; i < 201; i++) ids.push((await h.rpc<Artifact>("addNote", { text: `n${i}`, x: i * 300, y: 0 })).id);
+    await h.rpc("remove", { ids });
+    const out = await h.rpc<{ ids: string[]; snapshot: Snapshot }>("purge", { ids });
+    expect(out.ids).toHaveLength(203);
+    expect(out.snapshot.trashed).toBe(0);
+  });
+  it("a card the user drops on another surface counts as placed by the user", async () => {
+    const h = await canvasHost();
+    const a = await card(h, "a", { x: 0, y: 0 });
+    await group(h, [a]);
+    expect(find(await now(h), a).placedBy).toBe("agent");
+    await h.rpc("arrange", { items: [{ id: a, parent: null, x: 900, y: 900 }] });
+    expect(find(await now(h), a)).toMatchObject({ x: 900, placedBy: "user" });
   });
 });

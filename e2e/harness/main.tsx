@@ -11,7 +11,8 @@ const threadId = new URLSearchParams(location.search).get("t") ?? "thr_e2e";
 async function post<R>(path: string, body: object): Promise<R> {
   const res = await fetch(`/api/${path}`, { method: "POST", body: JSON.stringify(body) });
   const json = (await res.json()) as R & { message?: string };
-  if (!res.ok) throw new Error(json.message);
+  // Like bb: a handler that throws has its own code, a broken connection does not.
+  if (!res.ok) throw Object.assign(new Error(json.message), { code: "handler_error" });
   return json;
 }
 

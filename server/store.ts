@@ -240,6 +240,8 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
           if (r.deleted_at === null) continue;
           // Always told: the deletion may wait in a queued message, and a needless "restored" does no harm.
           db.prepare("UPDATE artifacts SET deleted_at = NULL, deleted_by = NULL, user_seq = ? WHERE id = ?").run(v, id);
+          // Notes that went with the folder may have missed a message meanwhile.
+          if (r.kind === "folder") db.prepare("UPDATE artifacts SET user_seq = ? WHERE parent = ? AND deleted_at IS NULL AND user_text IS NOT NULL").run(v, id);
           // Its folder is still in the trash or gone for good: the card comes back on the canvas.
           if (r.parent !== null && !live(threadId).some((a) => a.id === r.parent)) folders.put(threadId, { ...r, deleted_at: null }, null);
         }
@@ -253,8 +255,8 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
       const rows = db.prepare("SELECT * FROM artifacts WHERE thread_id = ? AND user_seq > ? ORDER BY user_seq").all(threadId, c?.sent_version ?? 0) as Row[];
       return {
         version: c?.version ?? 0,
-        // A note in a folder the user deleted went with it.
-        notes: rows.filter((r) => r.user_text && r.deleted_by !== "user" && !(r.parent !== null && gone(threadId, { ...r, deleted_at: null }))).map((r) => ({ now: toArtifact(r), text: r.user_text ?? "", mixed: r.user_mixed === 1, gone: r.deleted_at !== null })),
+        // A note in a folder the user deleted went with it. A folder the agent deleted takes no words of the user along.
+        notes: rows.filter((r) => r.user_text && r.deleted_by !== "user" && !(r.parent !== null && row(threadId, r.parent).deleted_by === "user")).map((r) => ({ now: toArtifact(r), text: r.user_text ?? "", mixed: r.user_mixed === 1, gone: gone(threadId, r) })),
         deleted: rows.filter((r) => r.deleted_by === "user").map(toArtifact),
         restored: rows.filter((r) => r.user_text === null && r.deleted_at === null).map(toArtifact),
       };

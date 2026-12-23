@@ -164,7 +164,7 @@ export function registerTools(bb: BbPluginApi, store: Store, images: Images) {
         // Nothing moves when one id is wrong.
         for (const i of items) store.get(threadId, i.id);
         const moved = items.flatMap(({ id: card, in: to, x, y }) => (to === undefined ? [] : [{ id: card, parent: to === "canvas" ? null : to, x, y }]));
-        if (moved.length) store.folders.arrange(threadId, moved);
+        if (moved.length) store.folders.arrange(threadId, moved, "agent");
         store.layout(threadId, items, "agent");
         return items.map((i) => line(store.get(threadId, i.id))).join("\n");
       }),

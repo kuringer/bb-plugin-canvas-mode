@@ -14,6 +14,8 @@ function Sheet({ artifact, working, onClose }: { artifact: Artifact; working: bo
   const parts = useParts(artifact);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [writing, setWriting] = useState(false);
+  /** The user writes the message: the page is covered until the pointer moves over it, so it cannot take the keyboard. */
+  const [typing, setTyping] = useState(false);
   const body = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = body.current;
@@ -24,7 +26,13 @@ function Sheet({ artifact, working, onClose }: { artifact: Artifact; working: bo
     measure();
     return () => observer.disconnect();
   }, []);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.target instanceof Element && e.target.closest("textarea,input,[contenteditable=true]")) setTyping(true); };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, []);
   const note = artifact.kind === "note";
+  const uncover = () => setTyping(false);
   return (
     <>
       <article
@@ -40,6 +48,8 @@ function Sheet({ artifact, working, onClose }: { artifact: Artifact; working: bo
         <div className="p-body" ref={body}>
           {note ? <Note artifact={artifact} editing={writing} onClose={() => setWriting(false)} />
             : size.width > 0 ? <Body artifact={artifact} {...size} active={!parts.mode} onEscape={onClose} /> : null}
+          {/* The browser also reports a move when only the layout under the pointer changed. */}
+          {typing && artifact.kind === "page" && !parts.mode ? <div className="p-shield" onPointerMove={(e) => { if (e.movementX || e.movementY) uncover(); }} onPointerDown={uncover} onWheel={uncover} /> : null}
         </div>
       </article>
       {/* On a page the user scrolls and clicks through, the marks would only be in the way. */}

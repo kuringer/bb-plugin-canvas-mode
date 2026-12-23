@@ -24,7 +24,7 @@ export function foldersOf({ db, live, row, alive, folder, surface, insert, setTi
    * Without `at`: on the canvas the place the card had there, when it is still free, otherwise the first free one.
    * `mates` move together: a note that lay on a card lies on it again.
    */
-  function put(threadId: string, r: Row, parent: string | null, at?: { x: number; y: number }, mates: readonly string[] = []) {
+  function put(threadId: string, r: Row, parent: string | null, at?: { x: number; y: number; by: Actor }, mates: readonly string[] = []) {
     if (parent !== null && r.kind === "folder") throw new CanvasError("A folder cannot lie in another folder.");
     const same = r.parent === parent;
     const others = surface(threadId, parent).filter((a) => a.id !== r.id);
@@ -32,7 +32,7 @@ export function foldersOf({ db, live, row, alive, folder, surface, insert, setTi
     const free = () => (home && !others.some((o) => !mates.includes(o.id) && overlaps({ ...home, w: r.w, h: r.h }, o)) ? home : placeFree(others, r));
     const to = at ?? (same ? { x: r.x, y: r.y } : free());
     const from = r.parent === null && !same ? { x: r.x, y: r.y } : { x: r.home_x, y: r.home_y };
-    db.prepare("UPDATE artifacts SET parent = ?, x = ?, y = ?, home_x = ?, home_y = ? WHERE id = ?").run(parent, Math.round(to.x), Math.round(to.y), from.x, from.y, r.id);
+    db.prepare("UPDATE artifacts SET parent = ?, x = ?, y = ?, home_x = ?, home_y = ?, placed_by = ? WHERE id = ?").run(parent, Math.round(to.x), Math.round(to.y), from.x, from.y, at?.by ?? r.placed_by, r.id);
   }
   const inside = (id: string) => db.prepare("SELECT * FROM artifacts WHERE parent = ? AND deleted_at IS NULL ORDER BY created_at, rowid").all(id) as Row[];
   /** An empty folder is nothing to look for in the trash; Undo still brings it back. */
@@ -47,12 +47,12 @@ export function foldersOf({ db, live, row, alive, folder, surface, insert, setTi
     put, trash,
     trashed: (threadId: string) => (db.prepare(`SELECT count(*) AS n FROM artifacts a WHERE thread_id = ? AND deleted_at IS NOT NULL
       AND (kind != 'folder' OR EXISTS (SELECT 1 FROM artifacts c WHERE c.parent = a.id AND c.deleted_at IS NULL))`).get(threadId) as { n: number }).n,
-    arrange(threadId: string, items: readonly Put[]) {
+    arrange(threadId: string, items: readonly Put[], by: Actor) {
       change(threadId, () => {
         for (const { id, parent, x, y } of items) {
           if (parent !== null) folder(threadId, parent);
           const r = alive(threadId, id);
-          put(threadId, r, parent, x === undefined && y === undefined ? undefined : { x: x ?? r.x, y: y ?? r.y }, items.map((i) => i.id));
+          put(threadId, r, parent, x === undefined && y === undefined ? undefined : { x: x ?? r.x, y: y ?? r.y, by }, items.map((i) => i.id));
         }
       });
     },

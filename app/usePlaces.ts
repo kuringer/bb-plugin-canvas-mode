@@ -113,6 +113,8 @@ export function usePlaces({ root, client, threadId, folder, last, setNodes, appl
       return was && keys.length ? [{ id: m.id, ...Object.fromEntries(keys.map((k) => [k, was[k]])) }] : [];
     });
     starts.current.clear();
+    // Through a folder and back: the cards belong to this surface again.
+    carried.current = new Set();
     const done = send(moved).then(() => true, (e) => {
       fail("The layout was not saved")(e);
       return false;

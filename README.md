@@ -41,7 +41,7 @@ Kinds of cards: page (HTML), text, table, chart, image, note.
 - A thread opened from the sidebar starts in the chat view.
 - Pages have no network: images and fonts must be inside the page. A page cannot reach bb, your cookies or other threads. This is not a full defence against a page built to leak data (Chromium cannot block WebRTC completely, Safari may still open a connection for `preconnect`), so do not put somebody else's script and confidential numbers into one page.
 - A page runs in the same browser tab as bb. A page with an endless loop freezes the tab, also when you open that canvas again: reload, stay in **Chat** and ask the agent to delete the card.
-- A page that focuses its own field while you type can take a letter before the message box gets the keyboard back.
+- A page in the full view can take the keyboard while the pointer rests on it and you do not type. While you type, the message box keeps it.
 - Older versions of a card are not kept. Undo covers what you do with cards (moves, folders, deletes), not what the agent writes. It forgets when you leave the canvas; the trash stays.
 - Folders have one level: a folder cannot lie in another folder.
 - Everything stays in bb's data folder on your machine. The plugin sends nothing anywhere.

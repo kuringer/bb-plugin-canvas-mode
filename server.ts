@@ -38,7 +38,7 @@ export default function plugin(bb: BbPluginApi) {
       return store.snapshot(threadId);
     },
     arrange({ threadId, items }) {
-      store.folders.arrange(threadId, items);
+      store.folders.arrange(threadId, items, "user");
       return store.snapshot(threadId);
     },
     group({ threadId, ids, x, y }) {
@@ -55,8 +55,9 @@ export default function plugin(bb: BbPluginApi) {
     },
     trash: ({ threadId }) => store.folders.trash(threadId),
     async purge({ threadId, ids }) {
-      await images.drop(store.folders.purge(threadId, ids));
-      return store.snapshot(threadId);
+      const gone = store.folders.purge(threadId, ids);
+      await images.drop(gone);
+      return { ids: gone.map((a) => a.id), snapshot: store.snapshot(threadId) };
     },
     putComment({ threadId, draft, edit }) {
       store.putComment(threadId, draft, edit);
