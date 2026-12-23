@@ -1,6 +1,6 @@
 // What the user types into a comment is never lost by accident.
 import { expect, test } from "@playwright/test";
-import { add, away, field, start } from "./commentActions";
+import { add, away, field, start } from "./actions";
 
 test("review: send waits for the typed second comment even with slow storage", async ({ page }) => {
   const a = await start(page, [{ name: "Text", text: "First\n\nSecond" }]);

@@ -1,12 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
-import { start } from "./commentActions";
+import { flap, nodes, settled, shot, start } from "./actions";
 
 const menu = (page: Page) => page.getByRole("menu");
 const item = (page: Page, name: string | RegExp) => page.getByRole("menuitem", { name });
-const nodes = (page: Page) => page.locator(".react-flow__node");
-const shot = async (page: Page, name: string) => {
-  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
-};
 const cards = [
   { name: "Text", text: "# Head\n\nParagraph", x: 0, y: 0, w: 320, h: 200 },
   { name: "Page", html: "<h1>Title</h1>", x: 360, y: 0, w: 320, h: 200 },
@@ -120,7 +116,7 @@ test("the bar at the top moves the marked cards to a folder", async ({ page }) =
   await item(page, "New folder").click();
   await page.getByLabel("Folder name").fill("Ideas");
   await page.keyboard.press("Enter");
-  await expect(page.locator(".p-folder-flap")).toHaveText("1 card");
+  await expect(flap(page)).toHaveText("1 card");
   await page.locator(".p-head").click();
   const button = page.getByRole("toolbar", { name: "Selection" }).getByRole("button", { name: "Move to…" });
   const from = await button.boundingBox();
@@ -129,7 +125,7 @@ test("the bar at the top moves the marked cards to a folder", async ({ page }) =
   expect(to?.x).toBeCloseTo(from?.x ?? 0, 0);
   expect(to?.y).toBeCloseTo((from?.y ?? 0) + (from?.height ?? 0) + 6, 0);
   await item(page, "Ideas").click();
-  await expect(page.locator(".p-folder-flap")).toHaveText("2 cards");
+  await expect(flap(page)).toHaveText("2 cards");
 });
 
 test("less motion: the view changes at once", async ({ page }) => {
@@ -155,7 +151,7 @@ test("the controls do not cover a wide canvas shown whole", async ({ page }) => 
   // Wide and low: the width decides the zoom, so without room at the top the cards would sit under the controls.
   await start(page, [0, 1, 2, 3].map((i) => ({ name: `Card ${i}`, text: "a", x: i * 640, y: 0, w: 600, h: 1100 })));
   await page.getByRole("button", { name: "Show whole canvas" }).click();
-  await page.waitForTimeout(450);
+  await settled(page);
   const bar = await page.getByRole("toolbar", { name: "Canvas" }).boundingBox();
   const last = await nodes(page).last().boundingBox();
   expect(last?.y).toBeGreaterThan((bar?.y ?? 0) + (bar?.height ?? 0));

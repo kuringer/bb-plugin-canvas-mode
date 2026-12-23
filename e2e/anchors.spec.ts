@@ -1,10 +1,9 @@
 import { expect, type Page, test } from "@playwright/test";
-import { add, select, shot, start } from "./commentActions";
+import { type Agent, add, select, shot, start } from "./actions";
 
-type Scene = Awaited<ReturnType<typeof start>>;
 const inner = (page: Page) => page.frameLocator("iframe").frameLocator("iframe");
 
-async function ambiguous(page: Page, scene: Scene, change: object) {
+async function ambiguous(page: Page, scene: Agent, change: object) {
   // Before the revision, even a repeated/empty quote has a valid exact address.
   await expect(page.locator("[data-mark]").first()).toBeVisible();
   await scene.update(0, change);

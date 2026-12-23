@@ -1,10 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { card, idOf, placeOf, settled, start } from "./canvasActions";
+import { card, idOf, placeOf, settled, start } from "./actions";
 
-test("a move by the arrow keys stays after reload, for every marked card", async ({ page, request }) => {
-  const agent = await start(page, request);
+test("a move by the arrow keys stays after reload, for every marked card", async ({ page }) => {
+  const agent = await start(page);
   await agent.tool("canvas_mode_create", { name: "One", text: "1" });
   await agent.tool("canvas_mode_create", { name: "Two", text: "2" });
+  await expect(card(page, "Two")).toBeVisible();
   await settled(page);
   const before = [await placeOf(page, "One"), await placeOf(page, "Two")];
   await card(page, "One").locator(".p-head").click();
@@ -24,8 +25,8 @@ test("a move by the arrow keys stays after reload, for every marked card", async
   expect([await placeOf(page, "One"), await placeOf(page, "Two")]).toEqual(after);
 });
 
-test("the last of two quick moves wins even when the first one arrives late", async ({ page, request }) => {
-  const agent = await start(page, request);
+test("the last of two quick moves wins even when the first one arrives late", async ({ page }) => {
+  const agent = await start(page);
   await agent.tool("canvas_mode_create", { name: "Card", text: "A" });
   await settled(page);
   const [x = 0] = await placeOf(page, "Card");
@@ -40,6 +41,7 @@ test("the last of two quick moves wins even when the first one arrives late", as
   await page.keyboard.press("ArrowRight");
   await expect.poll(() => calls).toBe(1);
   await page.keyboard.press("ArrowRight");
+  // The second save must wait: there is nothing to see.
   await page.waitForTimeout(300);
   arrive();
   await expect.poll(() => done).toBe(2);
@@ -48,8 +50,8 @@ test("the last of two quick moves wins even when the first one arrives late", as
   expect((await placeOf(page, "Card"))[0]).toBe(x + 10);
 });
 
-test("a held arrow key is 1 save and 1 undo step", async ({ page, request }) => {
-  const agent = await start(page, request);
+test("a held arrow key is 1 save and 1 undo step", async ({ page }) => {
+  const agent = await start(page);
   await agent.tool("canvas_mode_create", { name: "Card", text: "A" });
   await settled(page);
   const [x = 0] = await placeOf(page, "Card");

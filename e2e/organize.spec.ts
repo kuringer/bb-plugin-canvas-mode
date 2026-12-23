@@ -1,19 +1,12 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { Snapshot } from "../shared/model";
-import { shot, start } from "./commentActions";
+import { box, flap, node, nodes, settled, shot, start } from "./actions";
 
 const text = (name: string, x: number, y = 0) => ({ name, text: `# ${name}\n\nBody of ${name}`, x, y, w: 260, h: 170 });
 const three = [text("Alpha", 0), text("Beta", 300), text("Gamma", 600)];
-const node = (page: Page, name: string) => page.locator(".react-flow__node", { hasText: name }).last();
 const folder = (page: Page) => page.locator(".react-flow__node-folder");
-const flap = (page: Page) => page.locator(".p-folder-flap");
 const trash = (page: Page) => page.getByRole("button", { name: /^Trash/ });
 const heads = (page: Page) => page.locator(".react-flow__node .p-head");
-const box = async (el: Locator) => {
-  const b = await el.boundingBox();
-  if (!b) throw new Error("not on the screen");
-  return b;
-};
 const corner = async (page: Page, side: "left" | "right") => {
   const b = await box(page.locator(".p-canvas"));
   return { x: side === "left" ? b.x + 90 : b.x + b.width - 90, y: b.y + b.height - 60 };
@@ -39,8 +32,7 @@ async function makeFolder(page: Page, names: string[], title: string) {
   await page.getByLabel("Folder name").fill(title);
   await page.keyboard.press("Enter");
   await expect(folder(page)).toContainText(title);
-  // The view goes to rest before the next drag.
-  await page.waitForTimeout(350);
+  await settled(page);
 }
 
 test("a card dragged to the trash is gone, undo and the panel bring it back, emptying is for good", async ({ page }) => {
@@ -48,13 +40,12 @@ test("a card dragged to the trash is gone, undo and the panel bring it back, emp
   await expect(trash(page)).toHaveAccessibleName("Trash, empty");
   await hold(page, "Alpha", await corner(page, "right"));
   await expect(page.locator(".p-zone-right")).toHaveAttribute("data-over", "true");
-  await page.waitForTimeout(200);
   await shot(page, "org-trash-over");
   await page.mouse.up();
-  await expect(page.locator(".react-flow__node")).toHaveCount(2);
+  await expect(nodes(page)).toHaveCount(2);
   await expect(trash(page)).toHaveAccessibleName("Trash, 1");
   await page.keyboard.press("ControlOrMeta+z");
-  await expect(page.locator(".react-flow__node")).toHaveCount(3);
+  await expect(nodes(page)).toHaveCount(3);
   // It came back to where it was before the drag.
   expect((await a.post<Snapshot>("rpc/canvas")).artifacts.find((c) => c.title === "Alpha")).toMatchObject({ x: 0, y: 0 });
 
@@ -91,7 +82,6 @@ test("marked cards dragged to the corner make a folder; it opens, closes and eve
   await mark(page, ["Alpha", "Beta"]);
   await hold(page, "Beta", await corner(page, "left"));
   await expect(page.locator(".p-ghost b")).toHaveText("2");
-  await page.waitForTimeout(200);
   await shot(page, "org-new-folder-over");
   await page.mouse.up();
   await expect(page.getByLabel("Folder name")).toBeFocused();
@@ -104,7 +94,7 @@ test("marked cards dragged to the corner make a folder; it opens, closes and eve
   await folder(page).locator(".p-folder-flap").dblclick();
   await expect(page.getByRole("navigation", { name: "Path" })).toContainText("Canvas/Drafts");
   await expect(heads(page)).toHaveCount(2);
-  await page.waitForTimeout(300);
+  await settled(page);
   await shot(page, "org-inside");
   for (const name of ["Alpha", "Beta"]) await expect(node(page, name)).toBeInViewport({ ratio: 1 });
   const [one, two] = await Promise.all([box(node(page, "Alpha")), box(node(page, "Beta"))]);
@@ -134,7 +124,7 @@ test("a drop on a folder puts the card in; staying over it opens it under the ha
   await expect(page.getByRole("navigation", { name: "Path" })).toContainText("Box");
   await expect(heads(page)).toHaveCount(3);
   await page.mouse.move(640, 480, { steps: 5 });
-  await page.waitForTimeout(100);
+  await settled(page);
   const held = await box(node(page, "Gamma"));
   // The card stays in the hand.
   expect(640).toBeGreaterThan(held.x);
@@ -157,7 +147,7 @@ test("out of a folder through the corner and through the path; Escape gives the 
   await makeFolder(page, ["Alpha", "Beta", "Gamma"], "Box");
   await page.keyboard.press("Enter");
   await expect(heads(page)).toHaveCount(3);
-  await page.waitForTimeout(300);
+  await settled(page);
   const before = await box(node(page, "Alpha"));
   await hold(page, "Alpha", await corner(page, "right"));
   await page.keyboard.press("Escape");
@@ -214,7 +204,6 @@ test("full view: one card, arrows, the message is about it, Escape goes back", a
   const full = page.locator(".p-full");
   await expect(full).toContainText("Body of Beta");
   await expect(full).toContainText("2 / 3");
-  await page.waitForTimeout(300);
   await shot(page, "org-full");
   await page.keyboard.press("ArrowRight");
   await expect(full).toContainText("Body of Gamma");
@@ -252,9 +241,9 @@ test("a message from an open folder tells the agent where to put new cards; one 
   const sent = (await a.state()).sent.at(-1)?.input.find((i) => i.visibility === "agent-only")?.text ?? "";
   const id = sent.match(/in: "(\w+)"/)?.[1];
   expect(sent).toMatch(/inside the folder \w+ "Box"/);
-  await a.post("tool/canvas_mode_create", { name: "Delta", text: "Body of Delta", in: id });
+  await a.tool("canvas_mode_create", { name: "Delta", text: "Body of Delta", in: id });
   await expect(node(page, "Delta")).toBeVisible();
-  await a.post("tool/canvas_mode_create", { name: "Epsilon", text: "Body of Epsilon" });
+  await a.tool("canvas_mode_create", { name: "Epsilon", text: "Body of Epsilon" });
   await expect(page.getByText("Added on the canvas: Epsilon")).toBeVisible();
   await page.getByRole("button", { name: "Show", exact: true }).click();
   await expect(node(page, "Epsilon")).toBeVisible();
@@ -266,7 +255,7 @@ test("a narrow window keeps the path, the trash and the controls apart", async (
   await start(page, three);
   await makeFolder(page, ["Alpha", "Beta"], "Box");
   await page.getByRole("button", { name: "Show whole canvas" }).click();
-  await page.waitForTimeout(350);
+  await settled(page);
   await folder(page).click();
   await shot(page, "org-narrow");
   const parts = [page.locator(".p-top"), page.locator(".p-pill"), page.locator(".p-controls"), page.locator(".p-dock")];

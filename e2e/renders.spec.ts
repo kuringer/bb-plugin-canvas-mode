@@ -1,7 +1,7 @@
 // A gesture or a snapshot about 1 card must not draw the other cards again. The counts come from the hook that React
 // offers to its developer tools, so the product has no code for it.
 import { expect, type Page, test } from "@playwright/test";
-import { start } from "./commentActions";
+import { box, nodes, start } from "./actions";
 
 type Fiber = { type: unknown; flags: number; memoizedProps: { id?: string } | null; child: Fiber | null; sibling: Fiber | null };
 type Counts = Record<string, number>;
@@ -45,9 +45,7 @@ const cards = Array.from({ length: 30 }, (_, i) => ({
 test("a move and a snapshot of 1 card of 30 draw only that card", async ({ page }) => {
   await countRenders(page);
   const a = await start(page, cards);
-  const card = page.locator(".react-flow__node").first();
-  const b = await card.locator(".p-head").boundingBox();
-  if (!b) throw new Error("no card");
+  const b = await box(nodes(page).first().locator(".p-head"));
   await page.mouse.move(b.x + 10, b.y + 5);
   await page.mouse.down();
   await page.mouse.move(b.x + 30, b.y + 15, { steps: 3 });
@@ -55,13 +53,14 @@ test("a move and a snapshot of 1 card of 30 draw only that card", async ({ page 
   await reset(page);
   await page.mouse.move(b.x + 32, b.y + 16);
   const move = await read(page);
-  const saved = page.waitForResponse("**/api/rpc/layout");
+  // The save, then the snapshot that it signals.
+  const saved = Promise.all(["layout", "canvas"].map((name) => page.waitForResponse(`**/api/rpc/${name}`)));
   await page.mouse.up();
   await saved;
   const { artifacts } = await a.post<{ artifacts: { id: string; x: number }[] }>("rpc/canvas");
   const last = artifacts.at(-1);
   if (!last) throw new Error("no card");
-  await page.waitForTimeout(600);
+  await read(page);
   await reset(page);
   await a.post("rpc/layout", { items: [{ id: last.id, x: last.x + 10 }] });
   const place = page.locator(`.react-flow__node[data-id="${last.id}"]`);

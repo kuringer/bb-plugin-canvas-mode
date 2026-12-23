@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { networkInterfaces } from "node:os";
 import { expect, type Page, test } from "@playwright/test";
-import { card, idOf, placeOf, settled, srcdoc, start } from "./canvasActions";
+import { card, idOf, placeOf, settled, srcdoc, start } from "./actions";
 
 async function drag(page: Page, from: { x: number; y: number }, by: { x: number; y: number }) {
   await page.mouse.move(from.x, from.y);
@@ -12,8 +12,8 @@ async function drag(page: Page, from: { x: number; y: number }, by: { x: number;
   await page.mouse.move(from.x + by.x, from.y + by.y, { steps: 4 });
 }
 
-test("two directions appear live, a message about a marked one changes the same artifact", async ({ page, request }) => {
-  const agent = await start(page, request);
+test("two directions appear live, a message about a marked one changes the same artifact", async ({ page }) => {
+  const agent = await start(page);
   expect((await agent.say("make 2 directions and compare them")).text).toBe("make 2 directions and compare them");
   await agent.tool("canvas_mode_create", { name: "Direction A", html: "<h1>Long title</h1>", w: 640, h: 420 });
   await agent.tool("canvas_mode_create", { name: "Direction B", html: "<h1>B</h1>", w: 640, h: 420 });
@@ -35,8 +35,8 @@ test("two directions appear live, a message about a marked one changes the same 
   await expect(card(page, "Direction A").locator(".p-head")).not.toContainText("agent is working");
 });
 
-test("the user drags a card while the agent changes it: both stay, also after reload", async ({ page, request }) => {
-  const agent = await start(page, request);
+test("the user drags a card while the agent changes it: both stay, also after reload", async ({ page }) => {
+  const agent = await start(page);
   await agent.tool("canvas_mode_create", { name: "Direction A", html: "<h1>one</h1>" });
   const head = await card(page, "Direction A").locator(".p-head").boundingBox();
   if (!head) throw new Error("no card");
@@ -57,8 +57,8 @@ test("the user drags a card while the agent changes it: both stay, also after re
   expect(await srcdoc(page, "Direction A")).toContain("two");
 });
 
-test("a note reaches the agent once; resize, delete and undo", async ({ page, request }) => {
-  const agent = await start(page, request);
+test("a note reaches the agent once; resize, delete and undo", async ({ page }) => {
+  const agent = await start(page);
   await page.mouse.dblclick(300, 250);
   await expect(page.getByLabel("Note text")).toBeFocused();
   await page.keyboard.type("I take direction A");
@@ -97,7 +97,7 @@ test("a page artifact runs its script without network, bb's page, cookies and na
   await new Promise<void>((done) => udp.bind(0, "0.0.0.0", done));
   const lan = Object.values(networkInterfaces()).flat().find((i) => i?.family === "IPv4" && !i.internal && !i.address.startsWith("100."))?.address ?? "127.0.0.1";
   const rtc = `const c = new RTCPeerConnection({ iceServers: [{ urls: "stun:${lan}:${udp.address().port}" }] }); c.createDataChannel("x"); c.createOffer().then((o) => c.setLocalDescription(o));`;
-  const agent = await start(page, request);
+  const agent = await start(page);
   await page.evaluate(rtc);
   await expect.poll(() => datagrams).toBeGreaterThan(0);
   await page.reload();
@@ -133,8 +133,8 @@ test("a page artifact runs its script without network, bb's page, cookies and na
   await expect(page.getByRole("toolbar", { name: "Canvas" })).toBeVisible();
 });
 
-test("a slow server loses no text: closed and opened again, message sent right after typing, message only queued", async ({ page, request }) => {
-  const agent = await start(page, request);
+test("a slow server loses no text: closed and opened again, message sent right after typing, message only queued", async ({ page }) => {
+  const agent = await start(page);
   await page.mouse.dblclick(300, 250);
   const field = page.getByLabel("Note text");
   await expect(field).toBeFocused();
@@ -163,8 +163,8 @@ test("a slow server loses no text: closed and opened again, message sent right a
   expect((await agent.say("once more")).context).toContain("I take direction B");
 });
 
-test("a move confirmed late does not hide the agent's move, a failed undo can be repeated", async ({ page, request }) => {
-  const agent = await start(page, request);
+test("a move confirmed late does not hide the agent's move, a failed undo can be repeated", async ({ page }) => {
+  const agent = await start(page);
   await agent.tool("canvas_mode_create", { name: "Direction A", text: "a" });
   await expect(card(page, "Direction A")).toBeVisible();
   await settled(page);
@@ -187,8 +187,8 @@ test("a move confirmed late does not hide the agent's move, a failed undo can be
   await expect(card(page, "Direction A")).toBeVisible();
 });
 
-test("a page is live only in the full view; Escape inside it goes back", async ({ page, request }) => {
-  const agent = await start(page, request);
+test("a page is live only in the full view; Escape inside it goes back", async ({ page }) => {
+  const agent = await start(page);
   await agent.tool("canvas_mode_create", { name: "Input", html: "<!doctype html><input>" });
   const a = card(page, "Input");
   await expect(a).toBeVisible();
@@ -203,8 +203,8 @@ test("a page is live only in the full view; Escape inside it goes back", async (
   await expect(a.locator(".p-shield")).toBeVisible();
 });
 
-test("a page that focuses its field does not take the keyboard from the user", async ({ page, request }) => {
-  const agent = await start(page, request);
+test("a page that focuses its field does not take the keyboard from the user", async ({ page }) => {
+  const agent = await start(page);
   const message = page.getByLabel("Message", { exact: true });
   await message.click();
   await agent.tool("canvas_mode_create", { name: "Form", html: "<input id='i'><script>setTimeout(() => i.focus(), 500)</script>" });
@@ -213,8 +213,8 @@ test("a page that focuses its field does not take the keyboard from the user", a
   await expect(card(page, "Form").frameLocator("iframe").frameLocator("iframe").locator("#i")).toHaveValue("");
 });
 
-test("the agent deletes the card the user is dragging: the others of the selection do not stay stuck", async ({ page, request }) => {
-  const agent = await start(page, request);
+test("the agent deletes the card the user is dragging: the others of the selection do not stay stuck", async ({ page }) => {
+  const agent = await start(page);
   await agent.tool("canvas_mode_create", { name: "Direction A", text: "a", x: 0, y: 0 });
   await agent.tool("canvas_mode_create", { name: "Direction B", text: "b", x: 500, y: 0 });
   await expect(card(page, "Direction B")).toBeVisible();
@@ -233,16 +233,16 @@ test("the agent deletes the card the user is dragging: the others of the selecti
   await expect.poll(() => placeOf(page, "Direction A")).toEqual([300, 100]);
 });
 
-test("numbers follow the language of the browser", async ({ page, request }) => {
-  const agent = await start(page, request);
+test("numbers follow the language of the browser", async ({ page }) => {
+  const agent = await start(page);
   await agent.tool("canvas_mode_create", { name: "Prices", table: { columns: ["Item", "Price"], rows: [["Bread", 1234.5]] }, x: 0, y: 0 });
   await agent.tool("canvas_mode_create", { name: "Orders", chart: { type: "bar", labels: ["Mon"], series: [{ name: "Orders", values: [1234.5] }] }, x: 500, y: 0 });
   await expect(card(page, "Prices").getByText("1,234.5", { exact: true })).toBeVisible();
   await expect(card(page, "Orders").getByText("1,234.5", { exact: true })).toBeVisible();
 });
 
-test("undo of a delete that is still on its way brings the card back", async ({ page, request }) => {
-  const agent = await start(page, request);
+test("undo of a delete that is still on its way brings the card back", async ({ page }) => {
+  const agent = await start(page);
   await agent.tool("canvas_mode_create", { name: "Card", text: "A" });
   await settled(page);
   let arrive = () => {};

@@ -1,15 +1,13 @@
 // The user and the agent change the canvas at the same time, or the connection is slow.
 import { expect, type Page, test } from "@playwright/test";
-import type { Artifact } from "../shared/model";
-import { drag, node, saved, start, text, undo } from "./commentActions";
+import { overlaps } from "../shared/model";
+import { box, drag, flap, node, placeOf, saved, settled, start, text, undo } from "./actions";
 
-const flap = (page: Page) => page.locator(".p-folder-flap");
-const overlap = (a: Artifact, b: Artifact) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 async function withBox(page: Page, cards: Record<string, unknown>[]) {
   const a = await start(page, cards);
-  await a.post("tool/canvas_mode_create", { name: "Box", folder: true, x: 0, y: 300 });
+  await a.tool("canvas_mode_create", { name: "Box", folder: true, x: 0, y: 300 });
   await expect(flap(page)).toBeVisible();
-  await page.waitForTimeout(400);
+  await settled(page);
   return a;
 }
 
@@ -21,7 +19,7 @@ test("a step the server refuses does not block the older ones", async ({ page })
   await page.getByRole("menuitem", { name: /^Move to/ }).click();
   await page.getByRole("menuitem", { name: "Box" }).click();
   await expect(flap(page)).toHaveText("1 card");
-  await a.post("tool/canvas_mode_delete", { ids: [(await saved(a, "Beta")).id] });
+  await a.tool("canvas_mode_delete", { ids: [(await saved(a, "Beta")).id] });
   await expect(flap(page)).toHaveText("empty");
   await undo(page);
   await expect(page.locator(".p-error")).toContainText("is deleted");
@@ -31,13 +29,13 @@ test("a step the server refuses does not block the older ones", async ({ page })
 
 test("steps on cards of a folder that was deleted for good are forgotten", async ({ page }) => {
   const a = await withBox(page, [text("Alpha", 0), text("Beta", 300)]);
-  await a.post("tool/canvas_mode_move", { items: [{ id: (await saved(a, "Beta")).id, in: (await saved(a, "Box")).id }] });
+  await a.tool("canvas_mode_move", { items: [{ id: (await saved(a, "Beta")).id, in: (await saved(a, "Box")).id }] });
   await expect(flap(page)).toHaveText("1 card");
   await drag(page, "Alpha", 0, -40);
   await flap(page).dblclick();
   const path = page.getByRole("navigation", { name: "Path" }).getByRole("button");
   await expect(path).toBeVisible();
-  await page.waitForTimeout(400);
+  await settled(page);
   await drag(page, "Beta", 30, 40);
   await path.click();
   await flap(page).click();
@@ -56,9 +54,9 @@ test("steps on cards of a folder that was deleted for good are forgotten", async
 test("two quick undos on a slow connection run newest first", async ({ page }) => {
   const a = await start(page, [text("Alpha", 0)]);
   await page.route("**/api/rpc/layout", async (r) => { await new Promise((n) => setTimeout(n, 250)); await r.continue(); });
+  const first = page.waitForResponse("**/api/rpc/layout");
   await drag(page, "Alpha", 0, 60);
-  await expect.poll(async () => (await saved(a, "Alpha")).y).toBeGreaterThan(0);
-  await page.waitForTimeout(300);
+  await first;
   let answers = 0;
   page.on("response", (r) => { if (r.url().endsWith("rpc/layout")) answers++; });
   await drag(page, "Alpha", 0, 60);
@@ -102,35 +100,34 @@ test("a broken connection keeps the order of the steps", async ({ page }) => {
 
 test("tidy up counts with the size after a resize", async ({ page }) => {
   const a = await start(page, [text("Alpha", 0), text("Beta", 300)]);
-  await a.post("tool/canvas_mode_move", { items: [{ id: (await saved(a, "Alpha")).id, w: 700, h: 500 }, { id: (await saved(a, "Beta")).id, x: 900 }] });
-  await page.waitForTimeout(400);
+  await a.tool("canvas_mode_move", { items: [{ id: (await saved(a, "Alpha")).id, w: 700, h: 500 }, { id: (await saved(a, "Beta")).id, x: 900 }] });
+  await expect.poll(async () => (await placeOf(page, "Beta"))[0]).toBe(900);
+  await settled(page);
   const done = page.waitForResponse("**/api/rpc/layout");
   await page.locator(".react-flow__pane").click({ button: "right", position: { x: 1200, y: 90 } });
   await page.getByRole("menuitem", { name: "Tidy up" }).click();
   await done;
-  expect(overlap(await saved(a, "Alpha"), await saved(a, "Beta"))).toBe(false);
+  expect(overlaps(await saved(a, "Alpha"), await saved(a, "Beta"))).toBe(false);
 });
 
 test("a card carried through a folder and back leaves no picture behind", async ({ page }) => {
   const a = await withBox(page, [text("Alpha", 0), text("Beta", 300)]);
-  const b = await node(page, "Beta").locator(".p-head").boundingBox();
-  const f = await page.locator(".react-flow__node-folder").boundingBox();
-  if (!b || !f) throw new Error("not on the screen");
+  const b = await box(node(page, "Beta").locator(".p-head"));
+  const f = await box(page.locator(".react-flow__node-folder"));
   await page.mouse.move(b.x + 40, b.y + 8);
   await page.mouse.down();
   await page.mouse.move(b.x + 60, b.y + 30, { steps: 3 });
   await page.mouse.move(f.x + f.width / 2, f.y + f.height / 2, { steps: 6 });
   const path = page.getByRole("navigation", { name: "Path" }).getByRole("button");
   await expect(path).toBeVisible();
-  const c = await path.boundingBox();
-  if (!c) throw new Error("no path");
+  const c = await box(path);
   await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2, { steps: 5 });
   await expect(path).toHaveCount(0);
   const done = page.waitForResponse("**/api/rpc/layout");
   await page.mouse.move(800, 300, { steps: 5 });
   await page.mouse.up();
   await done;
-  await a.post("tool/canvas_mode_move", { items: [{ id: (await saved(a, "Beta")).id, in: (await saved(a, "Box")).id }] });
+  await a.tool("canvas_mode_move", { items: [{ id: (await saved(a, "Beta")).id, in: (await saved(a, "Box")).id }] });
   await expect(flap(page)).toHaveText("1 card");
   await expect(page.locator(".react-flow__node .p-head", { hasText: "Beta" })).toHaveCount(0);
 });

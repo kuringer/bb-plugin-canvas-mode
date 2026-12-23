@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { add, field, select, shot, start } from "./commentActions";
+import { add, field, select, settled, shot, start } from "./actions";
 
 const html = `<!doctype html><style>
 body{display:flex;flex-direction:column;align-items:flex-start;gap:14px;box-sizing:border-box;margin:0;height:100vh;padding:34px 30px;background:#f4e7d3;color:#3a2115;font:14px/1.45 system-ui}
@@ -40,7 +40,7 @@ test("prototype: page element, selected words, bar, drafts after reload, one mes
   await page.reload();
   await expect(page.locator(".p-chip")).toHaveCount(3);
   await expect(page.locator(".p-word-mark").first()).toBeVisible();
-  await page.waitForTimeout(450);
+  await settled(page);
   await page.keyboard.press("c");
   await page.locator(".p-chip-go").nth(1).click();
   await expect(field(page)).toHaveValue("Check that it is really 12");
@@ -63,7 +63,6 @@ test("prototype: page element, selected words, bar, drafts after reload, one mes
   await expect(page.locator(".p-pin[data-state=done]")).toHaveCount(3);
   await expect(page.locator(".p-part-box,.p-word-mark,article[data-working]")).toHaveCount(0);
   await expect(page.frameLocator("iframe").frameLocator("iframe").locator("h1")).toHaveText("Warm bread");
-  await page.waitForTimeout(250);
   await shot(page, "4-done");
   await page.locator(".p-pin").first().click();
   await expect(page.locator(".p-pin")).toHaveCount(2);
@@ -78,7 +77,7 @@ test("table, image, note, line series and page words at reduced zoom; selection 
     { name: "Page", html, x: 520, y: 190, w: 404, h: 364 },
   ]);
   await page.getByRole("button", { name: "Zoom out" }).click();
-  await page.waitForTimeout(250);
+  await settled(page);
   await expect(page.locator(".p-zoom")).not.toHaveText("100%");
   await page.locator(".p-head").first().click();
   await page.keyboard.press("c");

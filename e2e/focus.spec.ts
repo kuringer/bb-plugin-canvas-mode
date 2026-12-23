@@ -1,10 +1,8 @@
 // A button or a field that goes away takes the focus with it: the next key still belongs to the canvas.
 import { expect, type Page, test } from "@playwright/test";
-import { drag, node, saved, start, text, undo } from "./commentActions";
+import { type Agent, drag, node, nodes, saved, start, text, undo } from "./actions";
 
-type Agent = Awaited<ReturnType<typeof start>>;
 const cards = [text("Alpha", 0), text("Beta", 300)];
-const nodes = (page: Page) => page.locator(".react-flow__node");
 /** The step that the key has to take back. */
 async function moveAlpha(page: Page, a: Agent) {
   await drag(page, "Alpha", 0, 60);
