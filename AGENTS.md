@@ -7,11 +7,12 @@ A thread in Canvas Mode: the agent has the tools `canvas_mode_*`, the user sees 
 - `shared/` - model, RPC contract, HTML sandbox. `app/` - the page; `app/host.ts` = everything the page needs from bb (the e2e harness replaces it).
 - Comments: `shared/comments.ts` (limits and the anchor), `server/comments.ts` (state, inside the store's transaction), `server/delivery.ts` (queue and the result of a turn), `app/Comments.tsx` (mode, editor, chips), `app/CommentMarks.tsx` + `app/anchors.ts` (gestures and pin positions).
 - Folders and trash: a folder is an artifact of the kind `folder`, `parent` of a card says where it lies (1 level). `server/folders.ts` (moves, group, trash, purge), `app/usePlaces.ts` (what the user holds, the queue of saves), `app/useOrganize.ts` (every action with its undo), `app/useDrop.tsx` (targets of a drag), `app/useCardDrag.ts` (what a drop means), `app/TrashPanel.tsx`.
+- Keys: `app/useCanvasKeys.ts` (the canvas, also when the focus is on `body`), `app/useKeyMoves.ts` (arrows), `app/FullView.tsx`, `app/Comments.tsx` (C, Escape), `app/useDrop.tsx` (Escape in a drag), `app/ContextMenu.tsx`, `app/TrashPanel.tsx`.
 - `app/FullView.tsx` - 1 card on the whole canvas; only there a page is live.
 - Right click: `app/canvasMenu.tsx` (what it offers), `app/ContextMenu.tsx` (place, keys, closing). After a delete the focus must stay on the canvas, otherwise Cmd+Z does not work.
 - `shared/pageProbe.ts` runs in the untrusted page, `app/pageBridge.ts` checks its answers.
 - `app/bb-ds.css` - design tokens and base controls. Use the `ds-*` classes and tokens, not raw colors.
-- `e2e/` - the page against the real `server.ts` on a fake host, the test plays the agent.
+- `e2e/` - the page against the real `server.ts` on a fake host, the test plays the agent. What the specs share is in `e2e/actions.ts`.
 
 ## Rules
 - Content (`rev`) and layout are 2 separate writes. A content change never moves a card, a move never changes content.
