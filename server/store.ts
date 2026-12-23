@@ -5,7 +5,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { Draft } from "../shared/comments";
 import { type Actor, type Artifact, type Box, defaultSize, MIN_H, MIN_W, placeFree, type Snapshot } from "../shared/model";
 import { commentMigrations, commentsOf } from "./comments";
-import { CanvasError, type Db, LIVE, MissingArtifact, type NewArtifact, type Row, toArtifact } from "./db";
+import { CanvasError, type Db, type Footprint, LIVE, MissingArtifact, type NewArtifact, type Row, toArtifact } from "./db";
 import { foldersOf } from "./folders";
 
 type CanvasRow = { thread_id: string; enabled: number; version: number; sent_version: number; working: string; ended_version: number; reload: number };
@@ -34,6 +34,7 @@ const MIGRATIONS = [
   "ALTER TABLE artifacts ADD COLUMN parent TEXT",
   "ALTER TABLE artifacts ADD COLUMN home_x REAL",
   "ALTER TABLE artifacts ADD COLUMN home_y REAL",
+  "CREATE INDEX artifacts_parent ON artifacts (parent, deleted_at) WHERE parent IS NOT NULL",
 ];
 
 /** Lowercase without look-alikes, first char is a letter: easy for the agent to repeat. */
@@ -69,7 +70,9 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
     return r;
   };
 
-  const surface = (threadId: string, parent: string | null) => live(threadId).filter((a) => a.parent === parent);
+  const surface = (threadId: string, parent: string | null) =>
+    db.prepare(`SELECT id, x, y, w, h FROM artifacts a WHERE thread_id = ? AND parent IS ? AND ${LIVE}`).all(threadId, parent) as Footprint[];
+  const liveParent = db.prepare(`SELECT 1 FROM artifacts a WHERE thread_id = ? AND id = ? AND ${LIVE}`);
   const folder = (threadId: string, id: string) => {
     if (liveRow(threadId, id).kind !== "folder") throw new CanvasError(`${id} is not a folder.`);
     return id;
@@ -118,7 +121,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
     if (selected.length || cards.length) setWorking(threadId, [...new Set([...selected, ...cards])]);
   };
 
-  const folders = foldersOf({ db, live, row, liveRow, folder, surface, insert, setTitle, change, forgetComments: comments.forgetCard });
+  const folders = foldersOf({ db, row, liveRow, folder, surface, insert, setTitle, change, forgetComments: comments.forgetCard });
 
   return {
     live,
@@ -225,7 +228,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
           // Notes that went with the folder may have missed a message meanwhile.
           if (r.kind === "folder") db.prepare("UPDATE artifacts SET user_seq = ? WHERE parent = ? AND deleted_at IS NULL AND user_text IS NOT NULL").run(v, id);
           // Its folder is still in the trash or gone for good: the card comes back on the canvas.
-          if (r.parent !== null && !live(threadId).some((a) => a.id === r.parent)) folders.put(threadId, { ...r, deleted_at: null }, null);
+          if (r.parent !== null && !liveParent.get(threadId, r.parent)) folders.put(threadId, { ...r, deleted_at: null }, null);
         }
         comments.checkLimit(threadId);
       }),

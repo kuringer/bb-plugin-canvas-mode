@@ -14,6 +14,7 @@ export type Row = {
   /** Where the card lay on the canvas before it went into a folder. */
   home_x: number | null; home_y: number | null;
 };
+export type Footprint = Box & { id: string };
 export type NewArtifact = { kind: Kind; title: string; content: string; parent?: string | null } & Partial<Box>;
 
 /** A card in a deleted folder is gone with it, but keeps no mark of its own: the folder brings it back. */

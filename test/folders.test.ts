@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import * as db from "../server/db";
 import { type Artifact, overlaps, type Snapshot, type Trashed } from "../shared/model";
 import { type CanvasHost, host } from "./fixture";
 
@@ -15,6 +16,31 @@ const find = (s: Snapshot, id: string): Artifact => {
 const group = async (h: CanvasHost, ids: string[], at = {}) => (await h.rpc<{ id: string }>("group", { ids, ...at })).id;
 
 describe("folders", () => {
+  it("moving and restoring cards only read unrelated pages for the returned snapshot", async () => {
+    const h = await host();
+    await h.tool("canvas_mode_create", { name: "Large", html: "x".repeat(600_000) });
+    const page = await h.only();
+    const ids = [await card(h, "A"), await card(h, "B")];
+    const parent = await group(h, []);
+    const reads = vi.spyOn(db, "toArtifact");
+    onTestFinished(() => reads.mockRestore());
+    const pageReads = () => {
+      const n = reads.mock.calls.filter(([row]) => row.id === page.id).length;
+      reads.mockClear();
+      return n;
+    };
+    await h.rpc("arrange", { items: ids.map((id) => ({ id, parent })) });
+    expect.soft(pageReads()).toBe(1);
+    await h.rpc("arrange", { items: [{ id: ids[0], parent, x: 10, y: 20 }] });
+    expect.soft(pageReads()).toBe(1);
+    await h.rpc("remove", { ids });
+    expect.soft(pageReads()).toBe(1);
+    expect(await h.rpc<Trashed[]>("trash")).toHaveLength(ids.length);
+    expect.soft(pageReads()).toBe(0);
+    await h.rpc("restore", { ids });
+    expect(pageReads()).toBe(1);
+  });
+
   it("cards go in side by side and come back out to the place they had", async () => {
     const h = await host();
     const a = await card(h, "a", { x: 0, y: 0 });
