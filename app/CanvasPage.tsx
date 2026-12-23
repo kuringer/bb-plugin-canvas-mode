@@ -50,6 +50,7 @@ function Canvas({ threadId }: { threadId: string }) {
   /** Cards the user drags or resizes, or whose new place no snapshot contains yet: `at` = the version that does. */
   const held = useRef(new Map<string, { hold: number; at: number }>());
   const holds = useRef(0);
+  const layouts = useRef<Promise<void>>(Promise.resolve());
   const last = useRef<Snapshot | null>(null);
   const noteSaves = useRef(new Set<() => Promise<boolean>>());
   const resizeFrom = useRef<Box | null>(null);
@@ -191,7 +192,8 @@ function Canvas({ threadId }: { threadId: string }) {
     (moved: readonly ({ id: string } & Partial<Box>)[]) => {
       handsOn.current = Date.now();
       const release = hold(moved.map((m) => m.id));
-      client.call("layout", { threadId, items: [...moved] }).then(
+      // One after another: an older place that arrives later would win.
+      layouts.current = layouts.current.then(() => client.call("layout", { threadId, items: [...moved] })).then(
         (r) => release(r.version),
         (e) => {
           release(0);

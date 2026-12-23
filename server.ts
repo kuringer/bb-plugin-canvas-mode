@@ -65,14 +65,19 @@ export default function plugin(bb: BbPluginApi) {
    * the tools. Only here: bb runs this hook under one lock, so no turn can start while the stop is on its way, and a
    * stop at any other time could interrupt one.
    */
+  const releases = new Map<string, { late: boolean; stopping: boolean; done: Promise<void> }>();
   bb.experimental_hooks.on("message.dispatch", async ({ thread, attempt }) => {
     if (attempt !== "start-turn" || !store.needsReload(thread.id)) return { action: "proceed" };
-    const release = { late: false, stopping: false };
-    const done = releaseSession(thread.id, release);
-    await Promise.race([done, new Promise((next) => setTimeout(next, RELEASE_MS).unref())]);
+    // A message sent again during a slow stop waits for that stop, it does not send another one.
+    const release = releases.get(thread.id) ?? { late: false, stopping: false, done: Promise.resolve() };
+    if (!releases.has(thread.id)) {
+      releases.set(thread.id, release);
+      release.done = releaseSession(thread.id, release).finally(() => releases.delete(thread.id));
+    }
+    await Promise.race([release.done, new Promise((next) => setTimeout(next, RELEASE_MS).unref())]);
     release.late = true;
-    // A stop still on its way would hit the new turn: the message waits in the queue and bb asks again.
-    return release.stopping ? { action: "wait", reason: "The agent is restarting with the canvas tools.", recheckAt: Date.now() + 3000 } : { action: "proceed" };
+    // A stop still on its way would hit the new turn. Not "wait": Send now on a queued message skips this hook.
+    return release.stopping ? { action: "reject", message: "The agent is still restarting with the canvas tools. Send the message again in a moment." } : { action: "proceed" };
   });
   async function releaseSession(threadId: string, release: { late: boolean; stopping: boolean }) {
     try {

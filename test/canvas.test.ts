@@ -58,19 +58,22 @@ describe("canvas mode", () => {
     expect(h.state.stopped).toBe(1);
   });
 
-  it("a slow stop holds the message in the queue instead of hitting its turn", async () => {
+  it("a slow stop refuses messages until it ends, so none waits in the queue for Send now; it is sent only once", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout"] });
     try {
       let finish = () => {};
       const h = await host({ stop: () => new Promise((done) => { finish = done; }) });
       await h.rpc("compose", { selected: [] });
-      const first = h.dispatch();
-      await vi.waitFor(() => expect(h.state.stopped).toBe(1));
-      await vi.advanceTimersByTimeAsync(9000);
-      expect(await first).toMatchObject({ action: "wait" });
+      for (const _ of [1, 2]) {
+        const answer = h.dispatch();
+        await vi.waitFor(() => expect(h.state.stopped).toBe(1));
+        await vi.advanceTimersByTimeAsync(9000);
+        expect(await answer).toMatchObject({ action: "reject" });
+      }
+      const last = h.dispatch();
       finish();
-      await vi.advanceTimersByTimeAsync(0);
-      expect(await h.dispatch()).toEqual({ action: "proceed" });
+      expect(await last).toEqual({ action: "proceed" });
+      await h.dispatch();
       expect(h.state.stopped).toBe(1);
     } finally {
       vi.useRealTimers();

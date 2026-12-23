@@ -2,50 +2,9 @@ import { createSocket } from "node:dgram";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { networkInterfaces } from "node:os";
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
+import { card, idOf, placeOf, settled, srcdoc, start } from "./canvasActions";
 
-type Input = Record<string, unknown>;
-type State = { sent: { input: { text: string; visibility?: string }[] }[] };
-
-/** One canvas per test, with the test in the role of the agent. */
-async function start(page: Page, request: APIRequestContext) {
-  const threadId = `thr_${test.info().testId.slice(-12)}${test.info().retry}`;
-  const post = async <R>(path: string, body: object = {}) => (await (await request.post(`/api/${path}`, { data: { threadId, ...body } })).json()) as R;
-  await page.goto(`/?t=${threadId}`);
-  await expect(page.getByText("The canvas is empty")).toBeVisible();
-  return {
-    tool: async (name: string, input: Input) => {
-      const r = await post<{ text: string; error: boolean }>(`tool/${name}`, { input });
-      expect(r.error, r.text).toBe(false);
-      return r.text;
-    },
-    idle: () => post("idle"),
-    cancel: (queueId: string) => post(`cancel/${queueId}`),
-    say: async (text: string) => {
-      await page.getByLabel("Message", { exact: true }).fill(text);
-      await page.getByRole("button", { name: "Send" }).click();
-      await expect(page.getByLabel("Message", { exact: true })).toHaveValue("");
-      const last = (await post<State>("state")).sent.at(-1);
-      return { text: last?.input[0]?.text, context: last?.input.find((i) => i.visibility === "agent-only")?.text ?? "" };
-    },
-  };
-}
-const card = (page: Page, name: string) => page.locator(".react-flow__node", { hasText: name });
-const idOf = async (page: Page, name: string) => (await card(page, name).getAttribute("data-id")) ?? "";
-const srcdoc = (page: Page, name: string) => card(page, name).locator("iframe").getAttribute("srcdoc");
-/** Whole pixels, as the server stores them. */
-const placeOf = (page: Page, name: string) => card(page, name).evaluate((e) => ((e as HTMLElement).style.transform.match(/-?[\d.]+/g) ?? []).map((n) => Math.round(Number(n))));
-
-/** The view fits itself to new cards with an animation; a drag that starts during it ends elsewhere. */
-async function settled(page: Page) {
-  const view = () => page.locator(".react-flow__viewport").evaluate(async (e) => {
-    const old = (e as HTMLElement).style.transform;
-    await new Promise((r) => setTimeout(r, 250));
-    return old === (e as HTMLElement).style.transform;
-  });
-  await page.waitForTimeout(150);
-  await expect.poll(view).toBe(true);
-}
 async function drag(page: Page, from: { x: number; y: number }, by: { x: number; y: number }) {
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
@@ -304,6 +263,10 @@ test("the first load repeats as a first load until it succeeds", async ({ page, 
   const calls: string[] = [];
   page.on("request", (r) => { const m = r.url().match(/rpc\/(open|canvas)$/)?.[1]; if (m) calls.push(m); });
   await page.route("**/api/rpc/open", (r) => r.abort());
+  // A change signal also loads the canvas. It must not come before the click.
+  let clicked = () => {};
+  const click = new Promise<void>((done) => { clicked = done; });
+  await page.route("**/api/state", async (r) => { await click; await r.continue(); });
   const threadId = `thr_${test.info().testId.slice(-12)}`;
   await page.goto(`/?t=${threadId}`);
   await expect(page.getByRole("alert")).toContainText("The canvas did not load");
@@ -311,30 +274,8 @@ test("the first load repeats as a first load until it succeeds", async ({ page, 
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByText("The canvas is empty")).toBeVisible();
   expect(calls).not.toContain("canvas");
+  clicked();
   await request.post("/api/tool/canvas_mode_create", { data: { threadId, input: { name: "Card", text: "A" } } });
   await expect(card(page, "Card")).toBeVisible();
   expect(calls.at(-1)).toBe("canvas");
-});
-
-test("a move by the arrow keys stays after reload, for every marked card", async ({ page, request }) => {
-  const agent = await start(page, request);
-  await agent.tool("canvas_mode_create", { name: "One", text: "1" });
-  await agent.tool("canvas_mode_create", { name: "Two", text: "2" });
-  await settled(page);
-  const before = [await placeOf(page, "One"), await placeOf(page, "Two")];
-  await card(page, "One").locator(".p-head").click();
-  await card(page, "Two").locator(".p-head").click({ modifiers: ["ControlOrMeta"] });
-  await card(page, "Two").focus();
-  const saved = page.waitForResponse("**/api/rpc/layout");
-  await page.keyboard.down("ArrowRight");
-  await page.keyboard.down("ArrowRight");
-  await agent.tool("canvas_mode_update", { id: await idOf(page, "One"), rev: 1, text: "changed" });
-  await expect(card(page, "One")).toContainText("changed");
-  await page.keyboard.up("ArrowRight");
-  await saved;
-  const after = [await placeOf(page, "One"), await placeOf(page, "Two")];
-  expect(after.map((p) => p[0])).toEqual(before.map((p) => (p[0] ?? 0) + 10));
-  await page.reload();
-  await expect(card(page, "One")).toBeVisible();
-  expect([await placeOf(page, "One"), await placeOf(page, "Two")]).toEqual(after);
 });

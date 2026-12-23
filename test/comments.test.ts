@@ -229,10 +229,10 @@ it("does not credit a later unrelated turn for a receipt that arrived after idle
   expect(await states()).toEqual(["draft"]);
 });
 
-it("a receipt after its own turn does not credit the next turn, but counts the notes as delivered", async () => {
+it.each(["seen", "missed during a reload"])("a receipt after its own turn (end %s) does not credit the next turn, but counts the notes as delivered", async (end) => {
   const id = await setupDraft();
   const request = await compose();
-  await idle();
+  await (end === "seen" ? idle() : h.reload());
   h.turns.seq = 9; // the end of the turn that got message 8; the thread is active again with another one
   await h.rpc("sent", { ...request, selected: [id], sequence: 8 });
   expect(await states()).toEqual(["draft"]);

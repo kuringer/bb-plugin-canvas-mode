@@ -31,13 +31,16 @@ export function delivery(bb: BbPluginApi, store: Store) {
     // Missing: cancelled while bb was down, or claimed and about to dispatch. Only unlock the draft.
     for (const id of queued) if (!live.some((entry) => entry.id === id)) store.unlock(threadId, id);
   }
-  /** Whether the turn that got the message still runs. Any running turn is not enough: it can be a later one. */
-  async function stillRuns(threadId: string, sequence?: number) {
-    if (sequence === undefined) return false;
-    const { status } = await bb.sdk.threads.get({ threadId });
-    if (!["active", "starting", "pending"].includes(status)) return false;
+  /**
+   * Whether the turn that got the message is over. bb's events decide: the plugin may have missed the end during its
+   * reload, and any running turn can be a later one. Without an answer from bb it counts as over.
+   */
+  async function isOver(threadId: string, endedSince: boolean, sequence?: number) {
+    if (sequence === undefined) return endedSince;
     const ends = await bb.sdk.threads.events.list({ threadId, types: ["turn/completed", "system/thread/interrupted"], afterSeq: sequence, limit: 1 }).catch(() => null);
-    return ends?.length === 0;
+    if (ends?.length !== 0) return true;
+    // A turn that failed before it started leaves no end in the events.
+    return endedSince && !["active", "starting", "pending"].includes((await bb.sdk.threads.get({ threadId })).status);
   }
   return {
     reconcile,
@@ -54,9 +57,9 @@ export function delivery(bb: BbPluginApi, store: Store) {
         if (!dispatched) return;
       }
       const ended = store.ended(threadId);
-      // A turn ended after compose: the one before this message, or already its own. Without proof the comments stay
-      // drafts, only the changes count as delivered.
-      const late = ended > version && !(await stillRuns(threadId, sequence));
+      // A turn that ended after compose may be the one before this message or already its own. Without proof the
+      // comments stay drafts, only the changes count as delivered.
+      const late = await isOver(threadId, ended > version, sequence);
       store.markSent(threadId, version, late ? [] : selected, late ? [] : comments, ended);
     },
     async end(threadId: string, failed: boolean, request?: string) {
