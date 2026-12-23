@@ -5,7 +5,7 @@ import { readFile, unlink, writeFile } from "node:fs/promises";
 import { extname, isAbsolute, join } from "node:path";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { Artifact, ImageContent } from "../shared/model";
-import { CanvasError } from "./store";
+import { CanvasError } from "./db";
 
 /** No SVG: opened as its own document it could run script on bb's origin. An SVG belongs into a page artifact. */
 const MIME: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif" };

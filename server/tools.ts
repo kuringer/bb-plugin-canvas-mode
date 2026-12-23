@@ -2,8 +2,9 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { type Artifact, chartSchema, HEAD_H, type Kind, NOTE_MAX, overlaps, TEXT_MAX, TITLE_MAX, tableSchema } from "../shared/model";
+import { CanvasError } from "./db";
 import type { Images } from "./images";
-import { CanvasError, type Store } from "./store";
+import type { Store } from "./store";
 import { contents, oneLine, quote } from "./words";
 
 const TOOLS = ["canvas_mode_read", "canvas_mode_create", "canvas_mode_update", "canvas_mode_move", "canvas_mode_delete"];

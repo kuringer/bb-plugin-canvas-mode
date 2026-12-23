@@ -3,22 +3,11 @@
 import { randomBytes } from "node:crypto";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { Draft } from "../shared/comments";
-import { type Actor, type Artifact, type Box, defaultSize, type Kind, MIN_H, MIN_W, placeFree, type Snapshot } from "../shared/model";
+import { type Actor, type Artifact, type Box, defaultSize, MIN_H, MIN_W, placeFree, type Snapshot } from "../shared/model";
 import { commentMigrations, commentsOf } from "./comments";
+import { CanvasError, type Db, LIVE, type NewArtifact, type Row, toArtifact } from "./db";
 import { foldersOf } from "./folders";
 
-export type Db = ReturnType<BbPluginApi["storage"]["database"]>;
-export type Row = {
-  id: string; thread_id: string; kind: Kind; title: string; content: string; rev: number;
-  x: number; y: number; w: number; h: number; placed_by: Actor; created_by: Actor; user_seq: number; deleted_at: number | null;
-  /** The last text the user wrote into a note. The agent may rewrite the note, this stays theirs. */
-  user_text: string | null; deleted_by: Actor | null;
-  /** First rev with a text of the agent. A text the user saves over such a rev is not only theirs: user_mixed. */
-  agent_rev: number | null; user_mixed: number;
-  parent: string | null;
-  /** Where the card lay on the canvas before it went into a folder. */
-  home_x: number | null; home_y: number | null;
-};
 type CanvasRow = { thread_id: string; enabled: number; version: number; sent_version: number; working: string; ended_version: number; reload: number };
 
 /** Append-only (bb.storage.migrate). */
@@ -46,16 +35,7 @@ const MIGRATIONS = [
   "ALTER TABLE artifacts ADD COLUMN home_x REAL",
   "ALTER TABLE artifacts ADD COLUMN home_y REAL",
 ];
-/** A card in a deleted folder is gone with it, but keeps no mark of its own: the folder brings it back. */
-const LIVE = "deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM artifacts f WHERE f.id = a.parent AND f.deleted_at IS NOT NULL)";
 
-/** Expected refusal with a message for the agent or for the user. */
-export class CanvasError extends Error {}
-
-export const toArtifact = (r: Row): Artifact => ({
-  id: r.id, kind: r.kind, parent: r.parent, title: r.title, content: r.content, rev: r.rev, x: r.x, y: r.y, w: r.w, h: r.h, placedBy: r.placed_by, createdBy: r.created_by,
-  writtenBy: r.user_text !== r.content ? "agent" : r.user_mixed ? "both" : "user",
-});
 /** Lowercase without look-alikes, first char is a letter: easy for the agent to repeat. */
 const newId = () => {
   const abc = "abcdefghjkmnpqrstuvwxyz23456789";
@@ -65,7 +45,6 @@ const newId = () => {
 const titleOf = (s: string) => s.replace(/\s+/g, " ").trim() || "Untitled";
 const sizeOf = (b: { w: number; h: number }) => ({ w: Math.max(MIN_W, Math.round(b.w)), h: Math.max(MIN_H, Math.round(b.h)) });
 
-export type NewArtifact = { kind: Kind; title: string; content: string; parent?: string | null } & Partial<Box>;
 /** `text` = what the user saved (`mixed` = over a text of the agent); `now` differs when the agent rewrote or deleted the note since. */
 export type UserNote = { now: Artifact; text: string; mixed: boolean; gone: boolean };
 export type UserChanges = { version: number; notes: UserNote[]; deleted: Artifact[]; restored: Artifact[] };

@@ -1,7 +1,7 @@
 // Folders and the trash. A folder is an artifact without content; `parent` of a card says which surface it lies on.
 // All writes run inside the store's versioned transaction.
 import { type Actor, type Artifact, defaultSize, overlaps, placeFree, type Trashed } from "../shared/model";
-import { CanvasError, type Db, type NewArtifact, type Row, toArtifact } from "./store";
+import { CanvasError, type Db, type NewArtifact, type Row, toArtifact } from "./db";
 
 type Deps = {
   db: Db;
