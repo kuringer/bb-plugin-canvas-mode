@@ -4,8 +4,8 @@ import { mergeNodes } from "../app/nodes";
 import { type Artifact, GAP, overlaps, placeFree } from "../shared/model";
 import { CSP, sandboxDoc } from "../shared/sandbox";
 
-const art = (id: string, over: Partial<Artifact> = {}): Artifact => ({ id, kind: "text", title: id, content: "a", rev: 1, x: 0, y: 0, w: 300, h: 200, placedBy: "agent", createdBy: "agent", writtenBy: "agent", ...over });
-const snap = (...artifacts: Artifact[]) => ({ version: 1, artifacts, working: [], comments: [] });
+const art = (id: string, over: Partial<Artifact> = {}): Artifact => ({ id, kind: "text", title: id, parent: null, content: "a", rev: 1, x: 0, y: 0, w: 300, h: 200, placedBy: "agent", createdBy: "agent", writtenBy: "agent", ...over });
+const snap = (...artifacts: Artifact[]) => ({ version: 1, artifacts, working: [], comments: [], trashed: 0 });
 
 describe("mergeNodes", () => {
   const free = new Set<string>();

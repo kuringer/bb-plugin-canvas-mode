@@ -6,6 +6,9 @@ import type { Artifact, ImageContent } from "../shared/model";
 type Db = ReturnType<BbPluginApi["storage"]["database"]>;
 type Row = Pick<Annotation, "id" | "seq" | "n" | "state" | "text"> & { artifact_id: string; anchor: string };
 
+/** The card is on the canvas and so is its folder. */
+const LIVE = "a.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM artifacts f WHERE f.id = a.parent AND f.deleted_at IS NOT NULL)";
+
 export const commentMigrations = [
   `CREATE TABLE comments (
     id INTEGER PRIMARY KEY AUTOINCREMENT, thread_id TEXT NOT NULL, artifact_id TEXT NOT NULL,
@@ -28,14 +31,14 @@ export function commentsOf(db: Db) {
   const list = (threadId: string): Annotation[] => {
     const rows = db.prepare(`SELECT c.id, c.seq, c.n, c.text, c.artifact_id, c.anchor,
       CASE WHEN c.state = 'checking' THEN 'working' ELSE c.state END AS state FROM comments c JOIN artifacts a ON c.artifact_id = a.id
-      WHERE c.thread_id = ? AND a.deleted_at IS NULL ORDER BY c.n`).all(threadId) as Row[];
+      WHERE c.thread_id = ? AND ${LIVE} ORDER BY c.n`).all(threadId) as Row[];
     return rows.map(({ id, seq, n, state, text, artifact_id, anchor }) => ({
       id, seq, n, state, ...draftSchema.parse({ artifactId: artifact_id, text, anchor: JSON.parse(anchor) }),
     }));
   };
   const checkLimit = (threadId: string) => {
     const { count } = db.prepare(`SELECT count(*) AS count FROM comments c JOIN artifacts a ON a.id = c.artifact_id
-      WHERE c.thread_id = ? AND a.deleted_at IS NULL`).get(threadId) as { count: number };
+      WHERE c.thread_id = ? AND ${LIVE}`).get(threadId) as { count: number };
     if (count > COMMENT_COUNT) throw new Error(`A canvas can hold at most ${COMMENT_COUNT} visible comments.`);
   };
   return {
@@ -120,6 +123,7 @@ export function commentsOf(db: Db) {
     },
     hasOpen: (threadId: string) => !!db.prepare("SELECT 1 FROM comments WHERE thread_id = ? AND state != 'done'").get(threadId),
     reset: () => db.prepare("UPDATE comments SET state = 'draft', baseline = NULL WHERE state IN ('working', 'checking')").run(),
+    forgetCard: (id: string) => void db.prepare("DELETE FROM comments WHERE artifact_id = ?").run(id),
     forget(threadId: string) {
       db.prepare("DELETE FROM comment_queue WHERE thread_id = ?").run(threadId);
       db.prepare("DELETE FROM comments WHERE thread_id = ?").run(threadId);

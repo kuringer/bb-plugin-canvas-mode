@@ -24,13 +24,34 @@ export default function plugin(bb: BbPluginApi) {
     },
     canvas: ({ threadId }) => store.snapshot(threadId),
     layout: ({ threadId, items }) => ({ version: store.layout(threadId, items, "user") }),
-    addNote({ threadId, text, x, y }) {
+    addNote({ threadId, text, x, y, parent }) {
       store.enable(threadId);
-      return store.create(threadId, { kind: "note", title: "Note", content: text, x, y }, "user");
+      return store.create(threadId, { kind: "note", title: "Note", content: text, x, y, parent }, "user");
     },
     saveNote: ({ threadId, id, baseRev, text }) => store.saveNote(threadId, id, baseRev, text),
     remove: ({ threadId, ids }) => ({ version: store.remove(threadId, ids, "user") }),
     restore: ({ threadId, ids }) => ({ version: store.restore(threadId, ids) }),
+    arrange({ threadId, items }) {
+      store.folders.arrange(threadId, items);
+      return store.snapshot(threadId);
+    },
+    group({ threadId, ids, x, y }) {
+      const id = store.folders.group(threadId, ids, "user", x === undefined || y === undefined ? undefined : { x, y });
+      return { id, snapshot: store.snapshot(threadId) };
+    },
+    ungroup({ threadId, id }) {
+      store.folders.ungroup(threadId, id);
+      return store.snapshot(threadId);
+    },
+    rename({ threadId, id, title }) {
+      store.folders.rename(threadId, id, title);
+      return store.snapshot(threadId);
+    },
+    trash: ({ threadId }) => store.folders.trash(threadId),
+    async purge({ threadId, ids }) {
+      await images.drop(store.folders.purge(threadId, ids));
+      return store.snapshot(threadId);
+    },
     putComment({ threadId, draft, edit }) {
       store.putComment(threadId, draft, edit);
       return store.snapshot(threadId);
@@ -39,7 +60,7 @@ export default function plugin(bb: BbPluginApi) {
       store.dropComment(threadId, id, seq);
       return store.snapshot(threadId);
     },
-    compose({ threadId, selected, locations }) {
+    compose({ threadId, selected, folder, locations }) {
       // Before the message goes out: the turn it starts needs the tools it talks about.
       store.enable(threadId);
       const all = store.live(threadId);
@@ -51,7 +72,7 @@ export default function plugin(bb: BbPluginApi) {
           at.quote === c.anchor.quote && (at.rev === c.anchor.rev || at.quote.trim())
           ? { ...c, anchor: at } : c;
       });
-      return { text: canvasContext(all.filter((a) => selected.includes(a.id)), changes, all, drafts), version: changes.version, comments: drafts.map((c) => c.id) };
+      return { text: canvasContext({ selected: all.filter((a) => selected.includes(a.id)), open: all.find((a) => a.id === folder), changes, all, drafts }), version: changes.version, comments: drafts.map((c) => c.id) };
     },
     async sent(receipt) {
       await messages.receipt(receipt);

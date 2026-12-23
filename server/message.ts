@@ -8,11 +8,18 @@ import { oneLine, quote } from "./words";
 const name = (a: Artifact) => `${a.id} ${oneLine(a.title)} (${KIND_LABEL[a.kind]}, rev ${a.rev})`;
 const AUTHOR = { user: "written by the user", agent: "the text is from the agent, not from the user", both: "text of the agent, edited by the user" } as const;
 
-export function canvasContext(selected: readonly Artifact[], changes: UserChanges, all: readonly Artifact[], drafts: readonly Annotation[]): string {
+type Context = {
+  selected: readonly Artifact[]; /** The folder the user looks into. */ open: Artifact | undefined;
+  changes: UserChanges; all: readonly Artifact[]; drafts: readonly Annotation[];
+};
+export function canvasContext({ selected, open, changes, all, drafts }: Context): string {
   const out = ["[Canvas Mode] The user writes from this thread's canvas. Put the result on the canvas with the canvas_mode_* tools; 1 sentence in the chat is enough."];
   const section = (title: string, lines: string[]) => lines.length > 0 && out.push("", title, ...lines);
 
-  const marked = (a: Artifact) => `- ${name(a)}${a.kind === "note" ? `, ${AUTHOR[a.writtenBy]}:${quote(a.content)}` : ""}`;
+  if (open) out.push("", `The user is inside the folder ${name(open)}. Put new artifacts there (in: "${open.id}") unless they ask otherwise.`);
+  const within = (a: Artifact) => all.filter((c) => c.parent === a.id);
+  const listed = (a: Artifact) => (a.kind === "folder" ? `- ${name(a)}, inside: ${within(a).map(name).join(", ") || "nothing"}` : null);
+  const marked = (a: Artifact) => listed(a) ?? `- ${name(a)}${a.kind === "note" ? `, ${AUTHOR[a.writtenBy]}:${quote(a.content)}` : ""}`;
   section("Selected, the message is about these (change the same artifact, do not create a new one unless asked):", selected.map(marked));
 
   section("Comments on parts (change the same artifacts):", drafts.map(({ artifactId, n, anchor, text }) => {

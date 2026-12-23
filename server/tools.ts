@@ -14,6 +14,7 @@ const INSTRUCTIONS = [
   "- “Title”, “heading” and “text” in the user's message mean the content inside the artifact. The name field is only the card's name: change it only when the user talks about the card's name.",
   "- Save artifacts one by one, as soon as each is ready, not all at once at the end.",
   "- Do not move what the user placed unless they ask. Leave out coordinates when you create: a free place is found for you.",
+  "- The user can sort cards into folders, 1 level deep; each folder is its own surface with its own coordinates. Keep a card in the folder it is in. Make a folder only when the user asks for order.",
   "- Keep the chat reply short (1 to 2 sentences) and do not repeat the artifact's content. Reply and write artifacts in the user's language. The canvas_mode_* tools never change project files.",
 ].join("\n");
 
@@ -34,7 +35,7 @@ type Field = keyof typeof FIELD_KIND;
 type Content = z.infer<z.ZodObject<typeof contentFields>>;
 
 const line = (a: Artifact) =>
-  `${a.id} | ${KIND_LABEL[a.kind]} | ${oneLine(a.title)} | rev ${a.rev} | x ${a.x}, y ${a.y}, ${a.w} x ${a.h}${a.placedBy === "user" ? " | placed by the user" : ""}${a.writtenBy === "user" ? " | written by the user" : a.writtenBy === "both" ? " | written by the agent, edited by the user" : ""}`;
+  `${a.id} | ${KIND_LABEL[a.kind]} | ${oneLine(a.title)} | rev ${a.rev} | x ${a.x}, y ${a.y}, ${a.w} x ${a.h}${a.parent ? ` | in folder ${a.parent}` : ""}${a.placedBy === "user" ? " | placed by the user" : ""}${a.writtenBy === "user" ? " | written by the user" : a.writtenBy === "both" ? " | written by the agent, edited by the user" : ""}`;
 
 function onlyField(input: Content): Field | null {
   const set = (Object.keys(FIELD_KIND) as Field[]).filter((f) => input[f] !== undefined);
@@ -106,16 +107,22 @@ export function registerTools(bb: BbPluginApi, store: Store, images: Images) {
   });
   bb.agents.registerTool({
     name: "canvas_mode_create",
-    description: "A new artifact on the canvas. Its kind follows from the one content field you give: html, text, table, chart, image or note. Place and size are optional. For html, w and h are the page's viewport (e.g. 1200 x 800, phone 390 x 760); the card is taller by its header.",
-    parameters: z.object({ name: cardName, ...contentFields, x: coord.optional(), y: coord.optional(), w: side.optional(), h: side.optional() }),
+    description: "A new artifact on the canvas. Its kind follows from the one content field you give: html, text, table, chart, image, note or folder. Place and size are optional. For html, w and h are the page's viewport (e.g. 1200 x 800, phone 390 x 760); the card is taller by its header.",
+    parameters: z.object({ name: cardName, ...contentFields, folder: z.literal(true).optional().describe("An empty folder. Put cards into it with canvas_mode_move or with `in`."), in: id.optional().describe("Id of the folder the artifact goes into; without it, it lies on the canvas."), x: coord.optional(), y: coord.optional(), w: side.optional(), h: side.optional() }),
     presentation: present("Creating an artifact", "Added an artifact to the canvas"),
-    execute: ({ name: title, x, y, w, h, ...input }, { threadId, signal }) =>
+    execute: ({ name: title, x, y, w, h, folder, in: parent, ...input }, { threadId, signal }) =>
       run(async () => {
         const field = onlyField(input);
-        if (!field) throw new CanvasError("Content is missing: html, text, table, chart, image or note.");
+        if (folder) {
+          if (field || parent) throw new CanvasError("A folder has no content and cannot lie in another folder.");
+          return `Created: ${line(store.create(threadId, { kind: "folder", title, content: "", x, y }, "agent"))}`;
+        }
+        if (!field) throw new CanvasError("Content is missing: html, text, table, chart, image, note or folder.");
+        // Before a picture is copied.
+        if (parent && store.get(threadId, parent).kind !== "folder") throw new CanvasError(`${parent} is not a folder.`);
         const content = await stored(threadId, field, input);
-        const a = await keep(field, content, signal, () => store.create(threadId, { kind: FIELD_KIND[field], title, content, x, y, w, h: field === "html" && h !== undefined ? h + HEAD_H : h }, "agent"));
-        const under = store.live(threadId).filter((o) => o.id !== a.id && overlaps(a, o));
+        const a = await keep(field, content, signal, () => store.create(threadId, { kind: FIELD_KIND[field], title, content, parent, x, y, w, h: field === "html" && h !== undefined ? h + HEAD_H : h }, "agent"));
+        const under = store.live(threadId).filter((o) => o.id !== a.id && o.parent === a.parent && overlaps(a, o));
         return `Created: ${line(a)}${under.length ? `\nWarning: it overlaps ${under.map((o) => `${o.id} ${oneLine(o.title)}`).join(", ")}. Move it with canvas_mode_move.` : ""}`;
       }),
   });
@@ -149,18 +156,22 @@ export function registerTools(bb: BbPluginApi, store: Store, images: Images) {
   });
   bb.agents.registerTool({
     name: "canvas_mode_move",
-    description: `Moves or resizes artifacts (w and h of the whole card, its header is ${HEAD_H} px). Never touches the content.`,
-    parameters: z.object({ items: z.array(z.object({ id, x: coord.optional(), y: coord.optional(), w: side.optional(), h: side.optional() })).min(1).max(50) }),
+    description: `Moves or resizes artifacts (w and h of the whole card, its header is ${HEAD_H} px). Never touches the content. With \`in\` it puts them into a folder or back on the canvas; leave out x and y then and a free place is found.`,
+    parameters: z.object({ items: z.array(z.object({ id, in: id.optional().describe("Id of a folder, or \"canvas\" to take the card out of its folder."), x: coord.optional(), y: coord.optional(), w: side.optional(), h: side.optional() })).min(1).max(50) }),
     presentation: present("Moving artifacts", "Moved artifacts"),
     execute: ({ items }, { threadId }) =>
       run(() => {
+        // Nothing moves when one id is wrong.
+        for (const i of items) store.get(threadId, i.id);
+        const moved = items.flatMap(({ id: card, in: to, x, y }) => (to === undefined ? [] : [{ id: card, parent: to === "canvas" ? null : to, x, y }]));
+        if (moved.length) store.folders.arrange(threadId, moved);
         store.layout(threadId, items, "agent");
         return items.map((i) => line(store.get(threadId, i.id))).join("\n");
       }),
   });
   bb.agents.registerTool({
     name: "canvas_mode_delete",
-    description: "Deletes artifacts from the canvas. Only when the user asks for it or to undo your own mistake.",
+    description: "Moves artifacts to the trash, a folder with everything in it. Only when the user asks for it or to undo your own mistake.",
     parameters: z.object({ ids: z.array(id).min(1).max(50) }),
     presentation: present("Deleting artifacts", "Deleted artifacts"),
     execute: ({ ids }, { threadId }) =>

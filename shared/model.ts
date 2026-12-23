@@ -2,7 +2,7 @@
 import type { Annotation } from "./comments";
 import { z } from "zod";
 
-export const KINDS = ["page", "text", "table", "chart", "image", "note"] as const;
+export const KINDS = ["page", "text", "table", "chart", "image", "note", "folder"] as const;
 export type Kind = (typeof KINDS)[number];
 export type Actor = "agent" | "user";
 
@@ -13,6 +13,7 @@ export const KIND_LABEL: Record<Kind, string> = {
   chart: "chart",
   image: "image",
   note: "note",
+  folder: "folder",
 };
 
 export const TEXT_MAX = 600_000;
@@ -40,7 +41,9 @@ export type Artifact = Box & {
   id: string;
   kind: Kind;
   title: string;
-  /** page: HTML, text: Markdown, note: plain text, table / chart / image: JSON of the types above. */
+  /** The folder the card lies in, null = the canvas itself. Folders are 1 level deep. x and y belong to that surface. */
+  parent: string | null;
+  /** page: HTML, text: Markdown, note: plain text, table / chart / image: JSON of the types above, folder: empty. */
   content: string;
   /** Grows with every content or title change. Position and size never touch it. */
   rev: number;
@@ -55,18 +58,26 @@ export type Snapshot = {
   artifacts: Artifact[];
   /** Artifacts the agent works on in the running turn. */
   working: string[];
+  /** How many things the trash offers to put back. */
+  trashed: number;
   comments: Annotation[];
 };
+
+/** A deleted card. A folder lies in the trash together with what was in it. */
+export type Trashed = { artifact: Artifact; /** Cards inside a folder. */ count: number; /** Name of the folder it goes back to. */ from: string | null };
 
 /** Title bar of a card; the content gets the rest of the height. */
 export const HEAD_H = 36;
 export const MIN_W = 140;
 export const MIN_H = 80;
+/** Every folder has the same size. */
+export const FOLDER = { w: 190, h: 156 };
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 const lines = (text: string, perLine: number) => text.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / perLine)), 0);
 
 /** Card size when the agent gives none: tall enough to show the content without a scrollbar, up to a cap. */
 export function defaultSize(kind: Kind, content: string): { w: number; h: number } {
+  if (kind === "folder") return FOLDER;
   if (kind === "page") return { w: 720, h: 520 };
   if (kind === "text") return { w: 420, h: clamp(80 + lines(content, 52) * 24, 160, 620) };
   if (kind === "table") {
@@ -101,9 +112,9 @@ export function placeFree(taken: readonly Box[], size: { w: number; h: number })
 }
 
 /** The artifact a note belongs to by position: the one it covers or touches (up to 60 px away), closest center first. */
-export function nearestTo(note: Box, others: readonly Artifact[]): Artifact | null {
+export function nearestTo(note: Artifact, others: readonly Artifact[]): Artifact | null {
   const center = (b: Box) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
   const c = center(note);
   const dist = (b: Box) => Math.hypot(center(b).x - c.x, center(b).y - c.y);
-  return others.filter((o) => o.kind !== "note" && overlaps(note, o, 60)).sort((a, b) => dist(a) - dist(b))[0] ?? null;
+  return others.filter((o) => o.kind !== "note" && o.parent === note.parent && overlaps(note, o, 60)).sort((a, b) => dist(a) - dist(b))[0] ?? null;
 }
