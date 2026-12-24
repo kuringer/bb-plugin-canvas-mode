@@ -60,7 +60,7 @@ export const Body = memo(function Body({ artifact, width, height, active = false
   if (artifact.kind === "page") return <Page key={artifact.rev} html={artifact.content} title={artifact.title} active={active} onEscape={onEscape} />;
   if (artifact.kind === "chart") return <Chart chart={json as ChartContent} width={width} height={height} />;
   if (artifact.kind === "image") return <img className="p-image" src={imageUrl((json as ImageContent).file)} alt={artifact.title} draggable={false} />;
-  return <div className="p-scroll nowheel">{artifact.kind === "table" ? <Table table={json as TableContent} /> : <div className="p-text"><Markdown content={artifact.content} /></div>}</div>;
+  return <div className="p-scroll">{artifact.kind === "table" ? <Table table={json as TableContent} /> : <div className="p-text"><Markdown content={artifact.content} /></div>}</div>;
 });
 
 /** A still picture `w` x `h` px of a card: its top, scaled to the width. */

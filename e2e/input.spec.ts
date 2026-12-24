@@ -1,0 +1,254 @@
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { box, card, flap, placeOf, settled, start, text } from "./actions";
+
+const long = { ...text("Long", 0), text: "Scroll me.\n\n".repeat(60) };
+const view = (page: Page) => page.locator(".react-flow__viewport").evaluate((el) => {
+  const { a: zoom, e: x, f: y } = new DOMMatrix(getComputedStyle(el).transform);
+  return { x, y, zoom };
+});
+const center = async (el: Locator) => {
+  const b = await box(el);
+  return { x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) };
+};
+const pause = (page: Page) => page.waitForTimeout(190); // A new gesture, not a continuation of momentum.
+const painted = (page: Page) => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+async function wheel(page: Page, at: { x: number; y: number }, modifiers: number, deltaY: number) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchMouseEvent", { type: "mouseWheel", ...at, deltaX: 0, deltaY, modifiers });
+  await cdp.detach();
+  await painted(page);
+}
+const synthetic = (target: Locator, init: Pick<WheelEventInit, "deltaY" | "ctrlKey" | "deltaX" | "deltaMode">) => target.evaluate((el, options) => {
+  const r = el.getBoundingClientRect();
+  return !el.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, clientX: r.x + 8, clientY: r.y + 8, ...options }));
+}, init);
+
+test("one pan from empty space crosses a selected scrollable card and does not stick", async ({ page }) => {
+  await start(page, [long]);
+  await page.locator(".p-head").click();
+  const body = page.locator(".p-scroll");
+  const b = await box(body);
+  const before = await view(page);
+  await page.mouse.move(b.x + 60, b.y + b.height + 5);
+  for (let i = 0; i < 5; i++) await page.mouse.wheel(0, -18);
+  await painted(page);
+  expect(await view(page)).toEqual({ ...before, y: before.y + 90 });
+  // Start above the card too: now the card really could scroll in this direction.
+  await pause(page);
+  const hits = await body.evaluate(async (el) => {
+    const r = el.getBoundingClientRect(), x = r.x + 50, y = r.top - 50;
+    const targets = [];
+    for (let i = 0; i < 8; i++) {
+      const target = document.elementFromPoint(x, y);
+      targets.push(!!target?.closest(".p-scroll"));
+      target?.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, clientX: x, clientY: y, deltaY: 15 }));
+      await new Promise(requestAnimationFrame);
+    }
+    return targets;
+  });
+  await painted(page);
+  expect(hits[0]).toBe(false);
+  expect(hits.at(-1)).toBe(true);
+  expect(await view(page)).toEqual({ ...before, y: before.y - 30 });
+  expect(await body.evaluate((e) => e.scrollTop)).toBe(0);
+});
+
+test("only a single selected card with room on the requested axis scrolls, through momentum", async ({ page }) => {
+  await start(page, [long, text("Short", 320)]);
+  const scroller = card(page, "Long").locator(".p-scroll");
+  const before = await view(page);
+  await scroller.hover();
+  await page.mouse.wheel(0, 20);
+  await painted(page);
+  expect.soft((await view(page)).y).toBe(before.y - 20);
+  await scroller.click();
+  await pause(page);
+  const selected = await view(page);
+  await page.mouse.wheel(0, 60);
+  await expect.poll(() => scroller.evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
+  await scroller.evaluate((e) => { e.scrollTop = e.scrollHeight; });
+  await page.mouse.wheel(0, 20);
+  await page.mouse.move(20, 200);
+  await page.mouse.wheel(0, 20);
+  await painted(page);
+  expect.soft(await view(page)).toEqual(selected);
+  await pause(page);
+  await scroller.hover();
+  await page.mouse.wheel(0, 10);
+  await painted(page);
+  expect.soft((await view(page)).y).toBe(selected.y - 10);
+  await pause(page);
+  await page.mouse.wheel(20, 0);
+  await painted(page);
+  expect.soft((await view(page)).x).toBe(selected.x - 20);
+  await page.keyboard.press("ControlOrMeta+a");
+  await pause(page);
+  await page.mouse.wheel(0, -20);
+  await painted(page);
+  expect((await view(page)).y).toBe(selected.y + 10);
+});
+
+test("text, table, note, shield, controls, dock and trash accept pan and prevent browser pinch", async ({ page }) => {
+  await start(page, [text("Short", 0), { name: "Prices", table: { columns: ["Price"], rows: [[123]] }, x: 320, y: 0 }, { name: "Sticky", note: "Check", x: 0, y: 300 }, { name: "Page", html: "<p>Preview</p>", x: 500, y: 300 }]);
+  for (const selector of [".p-text", ".p-table", ".p-note", ".p-shield", ".p-controls", ".p-dock", ".p-pill"]) {
+    const target = page.locator(selector);
+    const before = await view(page);
+    expect.soft(await synthetic(target, { deltaY: 12 }), selector).toBe(true);
+    await painted(page);
+    expect.soft((await view(page)).y, selector).toBeCloseTo(before.y - 12, 1);
+    expect.soft(await synthetic(target, { deltaY: -1, ctrlKey: true }), selector).toBe(true);
+    await painted(page);
+    expect.soft((await view(page)).zoom, selector).toBeGreaterThan(before.zoom);
+  }
+});
+
+for (const [modifier, name] of [[2, "Ctrl"], [4, "Cmd"]] as const) {
+  test(`${name} + wheel is a bounded notch anchored at the cursor even on a selected card`, async ({ page }) => {
+    await start(page, [long]);
+    const scroll = page.locator(".p-scroll");
+    await scroll.click();
+    const at = await center(scroll);
+    const before = await view(page);
+    await wheel(page, at, modifier, -100);
+    const after = await view(page);
+    const ratio = after.zoom / before.zoom;
+    expect(ratio).toBeGreaterThanOrEqual(1.1);
+    expect(ratio).toBeLessThanOrEqual(1.25);
+    for (const k of ["x", "y"] as const) expect(at[k] - after[k]).toBeCloseTo((at[k] - before[k]) * ratio, 1);
+    await page.mouse.move(40, 100);
+    await page.mouse.wheel(20, -35);
+    await painted(page);
+    expect(await view(page)).toEqual({ ...after, x: after.x - 20, y: after.y + 35 });
+  });
+}
+
+test("Mac Ctrl wheel on the pane does not jump; Shift wheel moves horizontally", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "userAgent", { value: "Macintosh" }));
+  await start(page, [long]);
+  const before = await view(page);
+  await wheel(page, { x: 150, y: 150 }, 2, -100);
+  const zoomed = await view(page);
+  expect.soft(zoomed.zoom / before.zoom).toBeLessThanOrEqual(1.25);
+  expect.soft(zoomed.zoom / before.zoom).toBeGreaterThanOrEqual(1.1);
+  await wheel(page, { x: 150, y: 150 }, 8, 60);
+  expect(await view(page)).toEqual({ ...zoomed, x: zoomed.x - 60 });
+});
+
+for (const button of ["left", "middle"] as const) {
+  test(`${button === "left" ? "Space" : "middle"} drag pans from a card without moving it`, async ({ page }) => {
+    await start(page, [long]);
+    const before = await view(page), pos = await placeOf(page, "Long");
+    const at = await center(page.locator(".p-scroll"));
+    await page.mouse.move(at.x, at.y);
+    if (button === "left") await page.keyboard.down("Space");
+    const cursor = () => page.evaluate(({ x, y }) => getComputedStyle(document.elementFromPoint(x, y) as Element).cursor, at);
+    if (button === "left") expect.soft(await cursor()).toBe("grab");
+    await page.mouse.down({ button });
+    await page.mouse.move(at.x + 60, at.y - 20, { steps: 4 });
+    expect.soft(await cursor()).toBe("grabbing");
+    await page.mouse.up({ button });
+    if (button === "left") await page.keyboard.up("Space");
+    await painted(page);
+    expect(await view(page)).toEqual({ ...before, x: before.x + 60, y: before.y - 20 });
+    expect(await placeOf(page, "Long")).toEqual(pos);
+    await expect(page.locator("article[data-selected]")).toHaveCount(0);
+  });
+}
+
+test("Space still presses a focused button and types; editing a note keeps its scroll", async ({ page }) => {
+  await start(page, [long]);
+  await page.getByRole("button", { name: "Note", exact: true }).press("Space");
+  const note = page.getByLabel("Note text");
+  await note.pressSequentially("one two");
+  await expect(note).toHaveValue("one two");
+  await note.fill("Row\n".repeat(60));
+  await note.evaluate((el) => { el.scrollTop = 0; });
+  await note.hover();
+  const before = await view(page);
+  await page.mouse.wheel(0, 45);
+  await expect.poll(() => note.evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
+  expect(await view(page)).toEqual(before);
+  expect(await synthetic(note, { ctrlKey: true, deltaY: -3 })).toBe(true);
+  await painted(page);
+  expect((await view(page)).zoom).toBeGreaterThan(before.zoom);
+});
+
+test("a wheel under a held card moves a folder under the pointer; a pinch preserves the grab", async ({ page }) => {
+  await start(page, [text("Other", 0), { ...long, x: 320 }, text("Box", 640)]);
+  await card(page, "Box").click();
+  await page.keyboard.press("ControlOrMeta+g");
+  await page.getByLabel("Folder name").fill("Folder");
+  await page.keyboard.press("Enter");
+  await settled(page);
+  const head = card(page, "Long").locator(".p-head");
+  const at = await center(head), to = await center(flap(page));
+  const x = at.x + 40, y = at.y + 40;
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.move(x, y, { steps: 4 });
+  const held = await box(head);
+  await page.mouse.wheel(to.x - x, to.y - y);
+  await painted(page);
+  const moved = await box(head);
+  expect.soft(moved.x).toBeCloseTo(held.x, 0);
+  expect.soft(moved.y).toBeCloseTo(held.y, 0);
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -5);
+  await page.keyboard.up("Control");
+  await painted(page);
+  expect((await view(page)).zoom).toBeGreaterThan(1);
+  await expect(page.locator(".p-folder")).toHaveAttribute("data-over", "over", { timeout: 500 });
+  await page.mouse.up();
+  await expect(page.locator(".react-flow__node-artifact")).toHaveCount(1);
+});
+
+test("comments and menus allow navigation; input takes over a fit and a new card cannot steal it", async ({ page }) => {
+  const a = await start(page, [long]);
+  await page.keyboard.press("c");
+  const before = await view(page);
+  await page.locator(".p-scroll").hover();
+  await page.mouse.wheel(0, 100);
+  await painted(page);
+  expect((await view(page)).y).toBe(before.y - 100);
+  await page.keyboard.press("c");
+  await page.mouse.click(100, 100, { button: "right" });
+  await expect(page.getByRole("menu")).toBeVisible();
+  await page.mouse.move(50, 200);
+  await page.mouse.wheel(0, 50);
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await page.getByLabel("Show whole canvas").click();
+  await painted(page);
+  await synthetic(page.locator(".p-controls"), { deltaY: -65 });
+  await painted(page);
+  const held = await view(page);
+  await a.tool("canvas_mode_create", text("Far", 5000));
+  await expect(page.locator(".p-notice")).toBeVisible();
+  await settled(page);
+  expect(await view(page)).toEqual(held);
+});
+
+test("WebKit gesture scales are cumulative, not multipliers, and do not reach the browser", async ({ page }) => {
+  await start(page, [long]);
+  const before = await view(page);
+  const prevented = await page.locator(".p-text").evaluate((el) => [1, 1.1, 1.2, 1.2].map((scale, i) => {
+    const event = new Event(i === 0 ? "gesturestart" : i === 3 ? "gestureend" : "gesturechange", { bubbles: true, cancelable: true });
+    return !el.dispatchEvent(Object.assign(event, { clientX: 600, clientY: 300, scale }));
+  }));
+  await painted(page);
+  expect(prevented).toEqual([true, true, true, true]);
+  expect((await view(page)).zoom).toBeCloseTo(before.zoom * 1.2);
+});
+
+test("full view keeps live page scrolling and cancels pinch locally", async ({ page }) => {
+  await start(page, [{ name: "Live", html: "<div style='height:3000px'>Scroll</div>" }]);
+  await page.locator(".p-head").dblclick();
+  const body = page.locator(".p-full").frameLocator("iframe").frameLocator("iframe").locator("body");
+  await expect(body).toBeVisible();
+  const before = await view(page);
+  await page.mouse.move(640, 320);
+  await page.mouse.wheel(0, 100);
+  await expect.poll(() => body.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  expect(await synthetic(body, { ctrlKey: true, deltaY: 20 })).toBe(true);
+  expect(await synthetic(page.locator(".p-dock"), { ctrlKey: true, deltaY: 20 })).toBe(true);
+  expect(await view(page)).toEqual(before);
+});

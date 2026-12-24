@@ -21,6 +21,43 @@ type Options = {
   undo(): boolean;
 };
 
+/** Let React Flow pan by dragging the pane. While Space is down it also covers the cards. */
+export function useHand(root: React.RefObject<HTMLElement | null>, full: boolean) {
+  useEffect(() => {
+    const el = root.current;
+    if (!el || full) return;
+    const controller = new AbortController();
+    const options = { capture: true, signal: controller.signal };
+    let space = false, down = false;
+    const cursor = () => {
+      if (down || space) el.dataset.hand = down ? "down" : "ready";
+      else delete el.dataset.hand;
+    };
+    window.addEventListener("keydown", (e) => {
+      const t = e.target;
+      if (e.code !== "Space" || e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || !(t instanceof Element)) return;
+      if (t === document.body ? !el.matches(":hover") : !el.contains(t)) return;
+      if (t.closest("input,textarea,select,button,a,[contenteditable],[role=textbox],[role=menu],[role=button]:not(.react-flow__node)")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      space = true;
+      cursor();
+    }, options);
+    window.addEventListener("keyup", (e) => {
+      if (e.code === "Space") { space = false; cursor(); }
+    }, options);
+    el.addEventListener("pointerdown", (e) => {
+      if (!(e.target instanceof Element && e.target.closest(".react-flow"))) return;
+      if (e.button === 1 || (space && e.button === 0)) { down = true; cursor(); }
+    }, options);
+    const release = () => { down = false; cursor(); };
+    window.addEventListener("pointerup", release, options);
+    window.addEventListener("pointercancel", release, options);
+    window.addEventListener("blur", () => { space = false; release(); }, options);
+    return () => { controller.abort(); delete el.dataset.hand; };
+  }, [root, full]);
+}
+
 /** `press` says false for a key it does not know. `own` = the user clicked or focused something on the canvas. */
 export function useCanvasKeys({ selected, folder, full, editing, commenting, setNodes, setEditing, setFull, go, organize, undo }: Options) {
   const press = (e: Key): boolean => {

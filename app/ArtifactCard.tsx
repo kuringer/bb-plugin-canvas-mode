@@ -84,7 +84,7 @@ export function Note({ artifact, editing, onClose }: { artifact: Artifact; editi
   return (
     <textarea
       ref={field}
-      className="p-note-edit nodrag nowheel nopan"
+      className="p-note-edit nodrag nopan"
       aria-label="Note text"
       maxLength={NOTE_MAX}
       value={text}

@@ -4,6 +4,14 @@ import { QUOTE_MAX } from "./comments";
 
 export const PAGE_PROBE = `<script>(()=>{
   const host = parent.parent;
+  // A live page scrolls locally. Do not forward wheel or gesture data across the sandbox.
+  document.documentElement.style.overscrollBehavior = "none";
+  document.documentElement.style.touchAction = "pan-x pan-y";
+  for (const name of ["wheel", "gesturestart", "gesturechange", "gestureend"]) {
+    addEventListener(name, e => {
+      if (name !== "wheel" || e.ctrlKey || e.metaKey) e.preventDefault();
+    }, { capture: true, passive: false });
+  }
   addEventListener("keydown", e => {
     if (e.isTrusted && e.key === "Escape") host.postMessage("canvas-mode:escape", "*");
   }, true);

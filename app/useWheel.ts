@@ -1,0 +1,150 @@
+// Wheel events target whatever has just moved under the pointer. Decide once per gesture,
+// above React Flow and the dock, so neither a new target nor the end of a scroll steals it.
+import { useReactFlow, type Viewport } from "@xyflow/react";
+import { type RefObject, useEffect } from "react";
+
+const PAUSE = 150;
+export const MIN_ZOOM = 0.1;
+export const MAX_ZOOM = 3;
+// Keep React Flow's mouse drag and touchscreen pinch, not its keyboard and wheel bindings.
+export const inputProps = {
+  panActivationKeyCode: null,
+  zoomActivationKeyCode: null,
+  zoomOnScroll: false,
+  zoomOnDoubleClick: false,
+  minZoom: MIN_ZOOM,
+  maxZoom: MAX_ZOOM,
+};
+type Delta = { x: number; y: number };
+type Wheel = Pick<WheelEvent, "deltaMode" | "deltaX" | "deltaY" | "shiftKey" | "ctrlKey" | "metaKey">;
+type Scroll = Pick<Element, "scrollTop" | "scrollLeft" | "scrollHeight" | "scrollWidth" | "clientHeight" | "clientWidth">;
+
+export function wheelDelta(e: Wheel, area: { width: number; height: number }): Delta | { scale: number } {
+  // Read deltaMode first: Firefox can change the units when it is accessed.
+  const mode = e.deltaMode;
+  const x = e.deltaX * (mode === 2 ? area.width : mode === 1 ? 16 : 1);
+  const y = e.deltaY * (mode === 2 ? area.height : mode === 1 ? 16 : 1);
+  if (e.ctrlKey || e.metaKey) {
+    // Keep fine pinch deltas continuous, but bound even a page-sized wheel notch.
+    return { scale: 2 ** Math.max(-0.25, Math.min(0.25, -y * 0.02)) };
+  }
+  return e.shiftKey && !x ? { x: mode === 2 ? e.deltaY * area.width : y, y: 0 } : { x, y };
+}
+
+export function scrollCard(el: Scroll, delta: Delta, onlySelected: boolean) {
+  if (!onlySelected) return false;
+  const horizontal = Math.abs(delta.x) > Math.abs(delta.y);
+  const pos = horizontal ? el.scrollLeft : el.scrollTop;
+  const end = horizontal ? el.scrollWidth - el.clientWidth : el.scrollHeight - el.clientHeight;
+  const by = horizontal ? delta.x : delta.y;
+  return by < 0 ? pos > 0 : by > 0 && pos < end;
+}
+
+export function zoomAt(view: Viewport, at: Delta, factor: number): Viewport {
+  const zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, view.zoom * factor));
+  const ratio = zoom / view.zoom;
+  return { x: at.x + (view.x - at.x) * ratio, y: at.y + (view.y - at.y) * ratio, zoom };
+}
+
+function localScroll(root: HTMLElement, target: Element, delta: Delta) {
+  const edit = target.closest(".p-note-edit");
+  if (edit) return edit;
+  const node = target.closest(".react-flow__node");
+  if (node) {
+    const el = target.closest(".p-scroll");
+    const only = node.classList.contains("selected") && root.querySelectorAll(".react-flow__node.selected").length === 1;
+    return el && scrollCard(el, delta, only) ? el : null;
+  }
+  // bb owns the message list and composer. Keep native scrolling, also at their ends.
+  for (let el: Element | null = target; el && el !== root; el = el.parentElement) {
+    if (el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY)) return el;
+    if (el.scrollWidth > el.clientWidth && /auto|scroll/.test(getComputedStyle(el).overflowX)) return el;
+  }
+  return target.closest(".p-menu,.p-trash,.p-comment-pop");
+}
+
+type Options = {
+  root: RefObject<HTMLElement | null>;
+  handsOn: RefObject<number>;
+  full: boolean;
+  dragging: boolean;
+};
+
+export function useWheel({ root, handsOn, full, dragging }: Options) {
+  const flow = useReactFlow();
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const controller = new AbortController();
+    const capture = { capture: true, passive: false, signal: controller.signal };
+    let last = -Infinity, timer = 0, frame = 0;
+    let owner: Element | null = null;
+    let pending: Viewport | undefined;
+    function move(view: Viewport) {
+      pending = view;
+      if (!frame) frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (pending) void flow.setViewport(pending);
+        pending = undefined;
+      });
+    }
+    function pinch(e: MouseEvent, scale: number, rect: DOMRect) {
+      if (!el || full || !Number.isFinite(scale) || scale <= 0) return;
+      // Cache the raster only while scaling. Redraw at the final resolution once the fingers lift.
+      if (!timer) el.dataset.zooming = "";
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => { timer = 0; delete el.dataset.zooming; }, PAUSE);
+      move(zoomAt(pending ?? flow.getViewport(), { x: e.clientX - rect.left, y: e.clientY - rect.top }, scale));
+    }
+    el.addEventListener("wheel", (e) => {
+      handsOn.current = Date.now();
+      if (full && !e.ctrlKey && !e.metaKey) return;
+      const area = el.getBoundingClientRect();
+      const delta = wheelDelta(e, area);
+      const fresh = e.timeStamp - last >= PAUSE;
+      last = e.timeStamp;
+      if ("scale" in delta) owner = null;
+      else if (fresh && e.target instanceof Element) owner = dragging ? null : localScroll(el, e.target, delta);
+      if (owner) {
+        if (e.target instanceof Element && owner.contains(e.target)) {
+          if (owner.closest(".react-flow")) e.stopPropagation();
+        } else {
+          // Momentum left the original scroller: never scroll its new neighbour.
+          e.preventDefault();
+          e.stopPropagation();
+          if (owner.isConnected && !("scale" in delta)) owner.scrollBy(delta.x, delta.y);
+        }
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      if ("scale" in delta) pinch(e, delta.scale, area);
+      else {
+        const v = pending ?? flow.getViewport();
+        move({ x: v.x - delta.x, y: v.y - delta.y, zoom: v.zoom });
+      }
+    }, capture);
+
+    // Safari trackpads report a cumulative scale. React Flow already handles touchscreen pinches.
+    let touches = 0, scale = 1;
+    for (const name of ["touchstart", "touchend", "touchcancel"] as const) {
+      el.addEventListener(name, (e) => { touches = e.touches.length; }, { ...capture, passive: true });
+    }
+    for (const name of ["gesturestart", "gesturechange", "gestureend"]) {
+      el.addEventListener(name, (event) => {
+        event.preventDefault();
+        if (touches) return;
+        handsOn.current = Date.now();
+        const e = event as MouseEvent & { scale: number };
+        if (name === "gesturechange") pinch(e, e.scale / scale, el.getBoundingClientRect());
+        scale = name === "gestureend" ? 1 : e.scale;
+      }, capture);
+    }
+    return () => {
+      controller.abort();
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+      delete el.dataset.zooming;
+    };
+  }, [root, handsOn, full, dragging, flow]);
+}

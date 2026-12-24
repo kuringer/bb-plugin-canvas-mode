@@ -85,17 +85,28 @@ export function useDrop({ root, folder, open }: {
     };
     // The grabbed card may go away without a stop event (the agent deleted it).
     const up = () => window.setTimeout(end);
+    // React Flow only recomputes a grabbed card on mousemove. A wheel changes the
+    // transform without moving the mouse. Hit-test after the new transform is on screen.
+    const viewport = root.current?.querySelector(".react-flow__viewport");
+    const observer = new MutationObserver(() => {
+      const d = dragging.current;
+      if (!d) return;
+      window.dispatchEvent(new MouseEvent("mousemove", { view: window, clientX: d.at.x, clientY: d.at.y }));
+      look();
+    });
+    if (viewport) observer.observe(viewport, { attributes: true, attributeFilter: ["style"] });
     window.addEventListener("pointermove", move, true);
     window.addEventListener("keydown", key, true);
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
     return () => {
+      observer.disconnect();
       window.removeEventListener("pointermove", move, true);
       window.removeEventListener("keydown", key, true);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
     };
-  }, [active, look, end]);
+  }, [active, look, end, root]);
   useEffect(() => {
     if (!target || (target.kind !== "folder" && target.kind !== "canvas")) return;
     const surface = target.kind === "folder" ? target.id : null;

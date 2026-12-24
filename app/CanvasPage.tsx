@@ -16,7 +16,7 @@ import { type ArtifactNode, keepSame, NONE } from "./nodes";
 import { TopBar, ViewControls } from "./TopBar";
 import { TrashPanel } from "./TrashPanel";
 import { readingOrder } from "./tidy";
-import { useCanvasKeys } from "./useCanvasKeys";
+import { useCanvasKeys, useHand } from "./useCanvasKeys";
 import { useCardDrag } from "./useCardDrag";
 import { DropLayer, useDrop } from "./useDrop";
 import { useFrameGuard } from "./useFrameGuard";
@@ -25,6 +25,7 @@ import { addedText, useNotice } from "./useNotice";
 import { useOrganize } from "./useOrganize";
 import { usePlaces } from "./usePlaces";
 import { useUndo } from "./useUndo";
+import { inputProps, useWheel } from "./useWheel";
 import "./canvas.css";
 import "./organize.css";
 
@@ -153,7 +154,7 @@ function Canvas({ threadId }: { threadId: string }) {
     if (surface !== null && gone(surface)) goRef.current(null);
     else settle();
     if (!before) {
-      if (next.artifacts.length > 0) afterPaint(() => frame());
+      if (next.artifacts.length > 0) afterPaint(() => { if (!handsOn.current) frame(); });
       return;
     }
     const seen = new Set(before.artifacts.map((a) => a.id));
@@ -165,7 +166,9 @@ function Canvas({ threadId }: { threadId: string }) {
     // The first card of an empty canvas would otherwise stay in the corner.
     if (unseen.length ? !inFull : here.length && wasEmpty) {
       // The new card must be measured before fitView can see it.
-      if (view.current.editing === null && Date.now() - handsOn.current > HANDS_ON_MS) return afterPaint(() => frame());
+      if (view.current.editing === null && Date.now() - handsOn.current > HANDS_ON_MS) {
+        return afterPaint(() => { if (Date.now() - handsOn.current > HANDS_ON_MS) frame(); });
+      }
     }
     const news = unseen.length ? unseen : added.filter((a) => !here.includes(a));
     const [first] = news;
@@ -190,6 +193,8 @@ function Canvas({ threadId }: { threadId: string }) {
   const { remove, rename } = organize;
   const keys = useKeyMoves({ onNodesChange, save, hold: useCallback((ids: string[]) => { remember(ids); hold(ids); }, [remember, hold]) });
   const drop = useDrop({ root, folder: folderRef, open: useCallback((to: string | null, carry: readonly string[]) => go(to, undefined, carry), [go]) });
+  useHand(root, !!full);
+  useWheel({ root, handsOn, full: !!full, dragging: !!drop.drag });
   const { startDrag, stopDrag } = useCardDrag({ drop, places, organize, folder: folderRef, go });
 
   const addNote = useCallback(async (at: { x: number; y: number }) => {
@@ -311,11 +316,8 @@ function Canvas({ threadId }: { threadId: string }) {
           onNodeContextMenu={(e, node) => menu.open(e, [node])}
           onSelectionContextMenu={menu.open}
           onPaneContextMenu={(e) => menu.open(e, [])}
-          panOnScroll
-          zoomOnDoubleClick={false}
+          {...inputProps}
           nodesConnectable={false}
-          minZoom={0.1}
-          maxZoom={3}
           nodeDragThreshold={3}
           proOptions={{ hideAttribution: true }}
         >
