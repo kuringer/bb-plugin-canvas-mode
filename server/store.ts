@@ -127,12 +127,18 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
   return {
     live,
     folders,
-    snapshot(threadId: string): Snapshot {
-      const artifacts = live(threadId);
+    snapshot(threadId: string, known: readonly string[] = []): Snapshot {
+      const has = new Set(known);
+      const same: string[] = [];
+      const artifacts = live(threadId).map((a) => {
+        if (!a.content || !has.has(`${a.id}:${a.rev}`)) return a;
+        same.push(a.id);
+        return { ...a, content: "" };
+      });
       const pins = comments.list(threadId);
       const working = new Set(workingOf(threadId));
       for (const c of pins) if (c.state === "working") working.add(c.artifactId);
-      return { version: canvas(threadId)?.version ?? 0, artifacts, comments: pins, trashed: folders.trashed(threadId), working: [...working].filter((id) => artifacts.some((a) => a.id === id)) };
+      return { version: canvas(threadId)?.version ?? 0, artifacts, comments: pins, trashed: folders.trashed(threadId), working: [...working].filter((id) => artifacts.some((a) => a.id === id)), ...(same.length && { same }) };
     },
     drafts: (threadId: string) => comments.list(threadId).filter((c) => c.state === "draft"),
     putComment(threadId: string, draft: Draft, edit?: { id: number; seq: number }) {
@@ -146,11 +152,11 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
     },
     /** Every time the agent made or changed a card that is still there, oldest first. */
     written(threadId: string) {
-      const rows = db.prepare(`SELECT id, title, created_by, created_at, changes FROM artifacts a WHERE thread_id = ? AND (created_by = 'agent' OR changes <> '[]') AND ${LIVE} ORDER BY rowid`)
-        .all(threadId) as (Pick<Row, "id" | "title" | "created_by" | "changes"> & { created_at: number })[];
-      return rows.flatMap(({ id, title, created_by, created_at, changes }) => {
-        const later = (JSON.parse(changes) as number[]).map((at) => ({ at, isNew: false, card: { id, title } }));
-        return created_by === "agent" ? [{ at: created_at, isNew: true, card: { id, title } }, ...later] : later;
+      const rows = db.prepare(`SELECT id, rev, title, created_by, created_at, changes FROM artifacts a WHERE thread_id = ? AND (created_by = 'agent' OR changes <> '[]') AND ${LIVE} ORDER BY rowid`)
+        .all(threadId) as (Pick<Row, "id" | "rev" | "title" | "created_by" | "changes"> & { created_at: number })[];
+      return rows.flatMap(({ id, rev, title, created_by, created_at, changes }) => {
+        const later = (JSON.parse(changes) as number[]).map((at) => ({ at, isNew: false, card: { id, rev, title } }));
+        return created_by === "agent" ? [{ at: created_at, isNew: true, card: { id, rev, title } }, ...later] : later;
       }).sort((a, b) => a.at - b.at);
     },
     get: (threadId: string, id: string) => toArtifact(liveRow(threadId, id)),

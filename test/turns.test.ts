@@ -63,6 +63,6 @@ describe("cards of a turn in the chat", () => {
     const { h } = await start();
     const a = await make(h, "A");
     await make(h, "B");
-    expect((await h.rpc<Artifact[]>("cards", { ids: [a, "gone"] })).map((c) => c.content)).toEqual(["A"]);
+    expect((await h.rpc<Artifact[]>("cards", { cards: [{ id: a, rev: 1 }, { id: "gone", rev: 1 }] })).map((c) => c.content)).toEqual(["A"]);
   });
 });

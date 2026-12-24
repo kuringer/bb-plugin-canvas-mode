@@ -1,6 +1,7 @@
 import { makePluginAgentConfigurationContext, makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import { describe, expect, it, vi } from "vitest";
-import { type Artifact, NOTE_MAX, TEXT_MAX } from "../shared/model";
+import { leanClient } from "../app/leanClient";
+import { type Artifact, NOTE_MAX, type Snapshot, TEXT_MAX } from "../shared/model";
 import { type CanvasHost, host, PNG, T } from "./fixture";
 
 describe("canvas mode", () => {
@@ -318,4 +319,34 @@ it("a deleted thread leaves nothing behind", async () => {
   await h.harness.behavior.emitThreadEvent("thread.deleted", { thread: makeThreadResponse({ id: T }) });
   expect(await h.canvas()).toEqual({ version: 0, trashed: 0, artifacts: [], working: [], comments: [] });
   expect((await h.harness.behavior.fetchHttp("GET", `/image?f=${file}`)).status).toBe(404);
+});
+
+it("a page that already has a card gets it without the content, after a change of the content with it", async () => {
+  const h = await host();
+  await h.tool("canvas_mode_create", { name: "A", text: "a" });
+  await h.tool("canvas_mode_create", { name: "B", text: "b" });
+  const [a, b] = (await h.canvas()).artifacts as [Artifact, Artifact];
+  const known = [`${a.id}:${a.rev}`, `${b.id}:${b.rev}`];
+  await h.tool("canvas_mode_update", { id: b.id, rev: b.rev, text: "b2" });
+  const moved = await h.rpc<Snapshot>("arrange", { items: [{ id: a.id, parent: null, x: 500, y: 0 }], known });
+  expect(moved.same).toEqual([a.id]);
+  expect(moved.artifacts.map(({ content, x }) => ({ content, x }))).toEqual([{ content: "", x: 500 }, { content: "b2", x: b.x }]);
+  expect((await h.canvas()).artifacts.map((c) => c.content)).toEqual(["a", "b2"]);
+});
+
+it("the page puts the content back, from the cards it had when it asked", async () => {
+  const card = (id: string, content: string) => ({ id, content, rev: 1 }) as Artifact;
+  let held = [card("a", "old"), card("b", "b")];
+  const asked: unknown[] = [];
+  const client = leanClient({ call: async (method: string, input: object) => {
+    asked.push(input);
+    held = [];
+    const snapshot = { artifacts: [card("a", ""), card("b", "new")], same: ["a"] };
+    return method === "group" ? { id: "f", snapshot } : snapshot;
+  } } as never, () => held);
+  expect(await client.call("canvas", { threadId: T })).toEqual({ artifacts: [card("a", "old"), card("b", "new")] });
+  held = [card("a", "old")];
+  expect(await client.call("group", { threadId: T, ids: ["a"] })).toEqual({ id: "f", snapshot: { artifacts: [card("a", "old"), card("b", "new")] } });
+  await client.call("trash", { threadId: T });
+  expect(asked).toEqual([{ threadId: T, known: ["a:1", "b:1"] }, { threadId: T, ids: ["a"], known: ["a:1"] }, { threadId: T }]);
 });

@@ -91,6 +91,8 @@
 
 /* Full view */
 .p-full { position: absolute; inset: 0; z-index: 4; background: var(--p-bg); }
+/* Covered whole by the card in the full view: pages below keep their state, but stop drawing and running animations. */
+.p-canvas:has(> .p-full) > .react-flow { content-visibility: hidden; }
 .p-app .p-full-area { position: absolute; inset: 60px 16px calc(var(--p-dock-h, 120px) + 28px); outline: none; }
 .p-app .p-full-area:focus-visible { outline: none; }
 .p-full-card { width: 100%; height: 100%; }

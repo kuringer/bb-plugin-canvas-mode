@@ -24,19 +24,19 @@ export default function plugin(bb: BbPluginApi) {
   registerTools(bb, store, images);
 
   /** A change that answers with the canvas after it. */
-  const shown = <I extends { threadId: string }>(change: (input: I) => unknown) => (input: I) => {
+  const shown = <I extends { threadId: string; known?: string[] }>(change: (input: I) => unknown) => (input: I) => {
     change(input);
-    return store.snapshot(input.threadId);
+    return store.snapshot(input.threadId, input.known);
   };
 
   bb.rpc.register(contract, {
-    async open({ threadId }) {
+    async open({ threadId, known }) {
       await messages.reconcile(threadId);
-      return store.snapshot(threadId);
+      return store.snapshot(threadId, known);
     },
-    canvas: ({ threadId }) => store.snapshot(threadId),
+    canvas: ({ threadId, known }) => store.snapshot(threadId, known),
     turns: ({ threadId }) => turns.list(threadId),
-    cards: ({ threadId, ids }) => store.live(threadId).filter((a) => ids.includes(a.id)),
+    cards: ({ threadId, cards }) => store.live(threadId).filter((a) => cards.some((c) => c.id === a.id)),
     layout: ({ threadId, items }) => ({ version: store.layout(threadId, items, "user") }),
     addNote({ threadId, text, x, y, parent }) {
       store.enable(threadId);
@@ -46,17 +46,17 @@ export default function plugin(bb: BbPluginApi) {
     remove: shown(({ threadId, ids }) => store.remove(threadId, ids, "user")),
     restore: shown(({ threadId, ids }) => store.restore(threadId, ids)),
     arrange: shown(({ threadId, items }) => store.folders.arrange(threadId, items, "user")),
-    group({ threadId, ids, x, y }) {
+    group({ threadId, ids, x, y, known }) {
       const id = store.folders.group(threadId, ids, "user", x === undefined || y === undefined ? undefined : { x, y });
-      return { id, snapshot: store.snapshot(threadId) };
+      return { id, snapshot: store.snapshot(threadId, known) };
     },
     ungroup: shown(({ threadId, id }) => store.folders.ungroup(threadId, id)),
     rename: shown(({ threadId, id, title }) => store.folders.rename(threadId, id, title)),
     trash: ({ threadId }) => store.folders.trash(threadId),
-    async purge({ threadId, ids }) {
+    async purge({ threadId, ids, known }) {
       const gone = store.folders.purge(threadId, ids);
       await images.drop(gone);
-      return { ids: gone.map((a) => a.id), snapshot: store.snapshot(threadId) };
+      return { ids: gone.map((a) => a.id), snapshot: store.snapshot(threadId, known) };
     },
     putComment: shown(({ threadId, draft, edit }) => store.putComment(threadId, draft, edit)),
     dropComment: shown(({ threadId, id, seq }) => store.dropComment(threadId, id, seq)),
@@ -74,9 +74,9 @@ export default function plugin(bb: BbPluginApi) {
       });
       return { text: canvasContext({ selected: all.filter((a) => selected.includes(a.id)), open: all.find((a) => a.id === folder), changes, all, drafts }), version: changes.version, comments: drafts.map((c) => c.id) };
     },
-    async sent(receipt) {
+    async sent({ known, ...receipt }) {
       await messages.receipt(receipt);
-      return store.snapshot(receipt.threadId);
+      return store.snapshot(receipt.threadId, known);
     },
   });
 

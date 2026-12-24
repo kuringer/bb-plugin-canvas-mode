@@ -12,6 +12,7 @@ A thread in Canvas Mode: the agent has the tools `canvas_mode_*`, the user sees 
 - Keys: `app/useCanvasKeys.ts` (the canvas, also when the focus is on `body`), `app/useKeyMoves.ts` (arrows), `app/FullView.tsx`, `app/Comments.tsx` (C, Escape), `app/useDrop.tsx` (Escape in a drag), `app/ContextMenu.tsx`, `app/TrashPanel.tsx`.
 - From the chat to a card: `server/turns.ts` (which turn wrote which card, by the ends of turns in bb's events), `app/ChatCards.tsx` (drawn above the last reply of the turn by `app.tsx`), then the address `<thread>/<card>,<card>` and `show` of `CanvasPage`. Coming for a card never selects it: a selection changes the next message.
 - `app/FullView.tsx` - 1 card on the whole canvas; only there a page is live.
+- `app/leanClient.ts`: the page says which revisions it has, the server leaves their content out (`same`). A change of content without a new `rev` would never reach the page.
 - Right click: `app/canvasMenu.tsx` (what it offers), `app/ContextMenu.tsx` (place, keys, closing). After a delete the focus must stay on the canvas, otherwise Cmd+Z does not work.
 - `shared/pageProbe.ts` runs in the untrusted page, `app/pageBridge.ts` checks its answers.
 - `app/bb-ds.css` - design tokens and base controls. Use the `ds-*` classes and tokens, not raw colors.

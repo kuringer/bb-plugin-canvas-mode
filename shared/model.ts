@@ -54,10 +54,12 @@ export type Snapshot = {
   /** How many things the trash offers to put back. */
   trashed: number;
   comments: Annotation[];
+  /** Cards sent with an empty content, because the page said it has this revision (`app/leanClient.ts` puts it back). */
+  same?: string[];
 };
 
 /** What the agent put on the canvas in 1 turn. Its messages have a sequence over `after`, up to `until` (null = it still runs). */
-export type Turn = { after: number; until: number | null; cards: { id: string; title: string; isNew: boolean }[] };
+export type Turn = { after: number; until: number | null; cards: { id: string; rev: number; title: string; isNew: boolean }[] };
 
 /** A deleted card. A folder lies in the trash together with what was in it. */
 export type Trashed = { artifact: Artifact; /** Cards inside a folder. */ count: number; /** Name of the folder it goes back to. */ from: string | null };

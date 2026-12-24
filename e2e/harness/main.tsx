@@ -90,7 +90,7 @@ function Chat({ look, show }: { look: Host; show(ids: string[]): void }) {
   useEffect(() => void client.call("turns", { threadId }).then(async (turns) => {
     const last = turns.at(-1);
     setTurn(last);
-    if (last) setContents(await client.call("cards", { threadId, ids: inRow(last).map((c) => c.id) }));
+    if (last) setContents(await client.call("cards", { threadId, cards: inRow(last).map(({ id, rev }) => ({ id, rev })) }));
   }), []);
   return <main style={{ width: 760, margin: "40px auto" }}>{turn ? <ChatCards turn={turn} contents={contents} look={look} show={show} /> : null}<p>Reply</p></main>;
 }

@@ -12,6 +12,7 @@ import { EmptySurface } from "./EmptySurface";
 import { DropContext, FolderCard } from "./Folder";
 import { FullView } from "./FullView";
 import { type Host, HostContext, LookContext, type SendRequest, ShowContext, useHost } from "./host";
+import { leanClient } from "./leanClient";
 import { afterPaint } from "./motion";
 import { type ArtifactNode, keepSame, NONE } from "./nodes";
 import { TopBar, ViewControls } from "./TopBar";
@@ -37,7 +38,7 @@ const nodeTypes: NodeTypes = { artifact: ArtifactCard, folder: FolderCard };
 const HANDS_ON_MS = 4000;
 
 function Canvas({ threadId, show }: { threadId: string; show?: readonly string[] }) {
-  const { client, changed, thread, send } = useHost();
+  const { client: rpc, changed, thread, send } = useHost();
   const flow = useReactFlow<ArtifactNode>();
   const [nodes, setNodes, onNodesChange] = useNodesState<ArtifactNode>([]);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -50,6 +51,7 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
   const root = useRef<HTMLDivElement>(null);
   const dock = useRef<HTMLDivElement>(null);
   const snapshotRef = useRef<Snapshot | null>(null);
+  const client = useMemo(() => leanClient(rpc, () => snapshotRef.current?.artifacts ?? []), [rpc]);
   const noteSaves = useRef(new Set<() => Promise<boolean>>());
   const resizeFrom = useRef<Box | null>(null);
   const handsOn = useRef(0);

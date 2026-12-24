@@ -21,7 +21,7 @@ import {
   useRpc,
   useSdk,
 } from "@get-bb/plugin-sdk/app";
-import { type ComponentProps, useContext, useEffect, useMemo, useState } from "react";
+import { type ComponentProps, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { inRow } from "./app/chatRow";
 import { type ComposerProps, type Host, type Look, type SendRequest, ShowContext } from "./app/host";
 import { type Contract, contract } from "./shared/contract";
@@ -160,7 +160,11 @@ function TurnCards({ message, turn }: { message: Message; turn: Turn }) {
   const at = items.findIndex((m) => m.id === message.id);
   const next = items[at + 1];
   const last = at >= 0 && (!next || (turn.until !== null && next.messageSeq > turn.until));
-  const contents = experimental_useRpcQuery({ contract, method: "cards", input: { threadId, ids: inRow(turn).map((c) => c.id) }, enabled: last }).data;
+  const { data } = experimental_useRpcQuery({ contract, method: "cards", input: { threadId, cards: inRow(turn).map(({ id, rev }) => ({ id, rev })) }, enabled: last });
+  // A new revision is a new question: until its answer comes, the pictures stay as they were.
+  const before = useRef(data);
+  useEffect(() => { if (data) before.current = data; }, [data]);
+  const contents = data ?? before.current;
   if (!last) return null;
   return <ChatCards turn={turn} contents={contents} look={look} show={showHere ?? ((ids) => navigate.toPluginPanel("t", { subPath: `${threadId}/${ids.join(",")}` }))} />;
 }
