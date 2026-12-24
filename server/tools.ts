@@ -5,7 +5,7 @@ import { type Artifact, chartSchema, HEAD_H, type Kind, LABEL_MAX, type Link, NO
 import { CanvasError, MissingArtifact } from "./db";
 import type { MediaFiles } from "./media";
 import type { Store } from "./store";
-import { contents, isShortened, oneLine, quote, READ_MAX } from "./words";
+import { contents, isShortened, oneLine, pageOf, quote, READ_MAX } from "./words";
 
 const TOOLS = ["canvas_mode_read", "canvas_mode_create", "canvas_mode_update", "canvas_mode_move", "canvas_mode_link", "canvas_mode_delete"];
 const INSTRUCTIONS = [
@@ -43,6 +43,8 @@ const line = (a: Artifact) =>
   `${a.id} | ${a.kind} | ${oneLine(a.title)} | rev ${a.rev} | x ${a.x}, y ${a.y}, ${a.w} x ${a.h}` +
   (a.parent ? ` | in folder ${a.parent}` : "") + (a.placedBy === "user" ? " | placed by the user" : "") + WRITTEN[a.writtenBy];
 
+/** With the contents of cards at most so many of their arrows. */
+const ARROWS = 100;
 const arrow = (l: Link) => `${l.from} -> ${l.to}${l.label ? ` | ${oneLine(l.label)}` : ""}${l.madeBy === "user" ? " | drawn by the user" : ""}`;
 
 function onlyField(input: Content): Field | null {
@@ -101,21 +103,22 @@ export function registerTools(bb: BbPluginApi, store: Store, media: MediaFiles) 
 
   bb.agents.registerTool({
     name: "canvas_mode_read",
-    description: `What is on the canvas: without ids a list of all artifacts (id, kind, name, rev, place) and the arrows between them, with ids also their content: long data: URIs are left out and one call gives at most ${READ_MAX} characters, the rest with offset. canvas_mode_update needs the rev from this output.`,
-    parameters: z.object({ ids: z.array(id).max(20).optional(), offset: z.number().int().min(0).optional().describe("Read on from this character, with 1 id.") }),
+    description: `What is on the canvas: without ids a list of all artifacts (id, kind, name, rev, place) and the arrows between them, with ids also their content, long data: URIs left out. One call gives at most ${READ_MAX} characters, the rest with offset. canvas_mode_update needs the rev from this output.`,
+    parameters: z.object({ ids: z.array(id).max(20).optional(), offset: z.number().int().min(0).optional().describe("Read on from this character: of the content with 1 id, of the list without ids.") }),
     presentation: present("Reading the canvas", "Read the canvas"),
     execute: ({ ids, offset }, { threadId }) =>
       run(() => {
         const arrows = store.links.list(threadId).filter((l) => !ids?.length || ids.includes(l.from) || ids.includes(l.to));
-        const related = arrows.length ? `\n\nArrows (from -> to | the words on it):\n${arrows.map(arrow).join("\n")}` : "";
+        const related = (max = arrows.length) => arrows.length
+          ? `\n\nArrows (from -> to | the words on it):\n${arrows.slice(0, max).map(arrow).join("\n")}${arrows.length > max ? `\nand ${arrows.length - max} more, all are in the list without ids.` : ""}` : "";
         if (!ids?.length) {
           const all = store.live(threadId);
-          return all.length ? all.map((a) => line(a) + (a.kind === "note" ? quote(a.content) : "")).join("\n") + related : "The canvas is empty.";
+          return all.length ? pageOf(all.map((a) => line(a) + (a.kind === "note" ? quote(a.content) : "")).join("\n") + related(), offset) : "The canvas is empty.";
         }
         if (offset && ids.length > 1) throw new CanvasError("offset works with 1 id.");
         const found = ids.map((i) => store.get(threadId, i));
         store.setWorking(threadId, ids);
-        return contents(found.map((a) => ({ id: a.id, head: line(a), content: a.content })), offset) + related;
+        return contents(found.map((a) => ({ id: a.id, head: line(a), content: a.content })), offset, related(ARROWS));
       }),
   });
   bb.agents.registerTool({
@@ -198,8 +201,15 @@ export function registerTools(bb: BbPluginApi, store: Store, media: MediaFiles) 
     presentation: present("Drawing arrows", "Drew arrows"),
     execute: ({ items }, { threadId }) =>
       run(() => {
-        store.links.edit(threadId, items);
-        return items.map((i) => (i.remove ? `Removed: ${i.from} -> ${i.to}` : `Arrow: ${i.from} -> ${i.to}`)).join("\n");
+        const find = (i: Pick<Link, "from" | "to">) => store.links.list(threadId).find((l) => l.from === i.from && l.to === i.to);
+        const before = items.map(find);
+        const refused = store.links.edit(threadId, items);
+        return items.map((i, n) => {
+          if (refused.includes(i)) return `Not drawn: ${i.from} -> ${i.to}. The user has just removed this arrow. Draw it only if they ask for it.`;
+          const now = find(i), was = before[n];
+          // The user may have written on it since the agent looked.
+          return `${now ? `Arrow: ${arrow(now)}` : `Removed: ${i.from} -> ${i.to}`}${was?.label && was.madeBy === "user" && was.label !== now?.label ? `. The words of the user on it were ${oneLine(was.label)}` : ""}`;
+        }).join("\n");
       }),
   });
   bb.agents.registerTool({

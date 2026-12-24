@@ -52,8 +52,8 @@ export default function plugin(bb: BbPluginApi) {
     },
     ungroup: shown(({ threadId, id }) => store.folders.ungroup(threadId, id)),
     rename: shown(({ threadId, id, title }) => store.folders.rename(threadId, id, title)),
-    link: shown(({ threadId, ...link }) => store.links.put(threadId, link, "user")),
-    unlink: shown(({ threadId, from, to }) => store.links.drop(threadId, { from, to }, "user")),
+    link: shown(({ threadId, links }) => store.links.put(threadId, links, "user")),
+    unlink: shown(({ threadId, links }) => store.links.drop(threadId, links, "user")),
     trash: ({ threadId }) => store.folders.trash(threadId),
     async purge({ threadId, ids, known }) {
       const gone = store.folders.purge(threadId, ids);

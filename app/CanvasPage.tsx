@@ -220,7 +220,7 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
   const stopComments = () => { if (comments.mode) comments.toggle(); };
   const { selected, many, selecting, setSelecting, mark, ...select } = useSelect({ root, nodes, setNodes, handsOn, surface: folderRef, commenting: comments.mode, off: !!full, onStart: () => setEditing(null) });
   const off = comments.mode || !!full;
-  const links = useLinks({ root, client, threadId, folder, snapshot, nodes, marked: selected.length, unmark: () => mark(() => false), off, places, undo, fail });
+  const links = useLinks({ root, client, threadId, folder, snapshot, nodes, marked: selected.length, mark, off, places, undo, fail });
   useWheel({ root, handsOn, surface: folderRef, full: !!full, dragging: !!drop.drag || select.drawing || links.pulling });
   const cards = useMemo(() => ({
     working,
@@ -247,7 +247,7 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
   const all = snapshot?.artifacts ?? [];
   const fullCard = all.find((a) => a.id === full?.id);
   const menu = useCanvasMenu({ nodes, mark, folder, folders: all.filter((a) => a.kind === "folder"), editing, setEditing, setFull, go, comments, addNote, frame, organize });
-  const submit = useSubmit({ client, threadId, folder, ids: fullCard ? [fullCard.id] : selected.map((n) => n.id), comments, notes: noteSaves, setNodes, apply, fail });
+  const submit = useSubmit({ client, threadId, folder, ids: fullCard ? [fullCard.id] : selected.map((n) => n.id), comments, notes: noteSaves, links: links.flush, setNodes, apply, fail });
 
   const { press, own } = useCanvasKeys({
     root, selected, folder, full: !!full, editing, commenting: comments.mode, selecting, setSelecting, mark, setEditing, setFull, go, organize, links,

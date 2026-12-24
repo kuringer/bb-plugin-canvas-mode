@@ -54,6 +54,8 @@ export function Video({ file, title, place, commenting }: Props) {
   // Before the full view draws its content: it asks who was interrupted.
   useLayoutEffect(() => {
     const me = video.current;
+    // The full view is gone: what it took over from has nobody to go on in.
+    if (!covered) interrupted = null;
     if (!covered || !me || me.paused) return;
     interrupted = me.src;
     me.pause();

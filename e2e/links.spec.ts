@@ -132,3 +132,111 @@ test("the words keep what was written when the user clicks elsewhere, Escape giv
   await expect(words(page)).toHaveText("kept");
   await expect.poll(async () => (await links(agent))[0]?.label).toBe("kept");
 });
+
+const message = (page: Page) => page.getByLabel("Message", { exact: true });
+/** The rpc waits for the returned release. */
+async function slow(page: Page, rpc: string) {
+  let release = () => {}, calls = 0;
+  const held = new Promise<void>((r) => { release = r; });
+  await page.route(`**/api/rpc/${rpc}`, async (route) => { if (++calls === 1) await held; await route.continue(); });
+  return { release, calls: () => calls };
+}
+
+test("a click on a dot that lies over the next card selects that card", async ({ page }) => {
+  const agent = await start(page, [text("One", 0), { ...text("Two", 284), w: 260 }]);
+  const zoom = () => page.locator(".react-flow__viewport").evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).a);
+  const c = await box(node(page, "One"));
+  await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2);
+  await page.keyboard.down("Control");
+  await expect(async () => { await page.mouse.wheel(0, 12); expect(await zoom()).toBeLessThan(0.32); }).toPass({ intervals: [20] });
+  await page.keyboard.up("Control");
+  await settled(page);
+  const at = await dot(page, "One", "right"), two = await box(node(page, "Two"));
+  const x = two.x + 4, y = at.y;
+  await page.mouse.move(x, y, { steps: 5 });
+  await expect(page.locator('.p-link-dot[data-side="right"]')).toHaveCount(1);
+  await page.mouse.click(x, y);
+  await expect(node(page, "Two")).toHaveClass(/selected/);
+  await expect(arrow(page)).toHaveCount(0);
+  expect(await links(agent)).toEqual([]);
+});
+
+test("a click into the message ends the words and keeps the keyboard there", async ({ page }) => {
+  const agent = await start(page, [text("One", 0), text("Two", 500)]);
+  await agent.tool("canvas_mode_link", { items: [{ from: await idOf(page, "One"), to: await idOf(page, "Two"), label: "old" }] });
+  await words(page).getByText("old").dblclick();
+  await page.getByLabel("Words on the arrow").fill("new");
+  await message(page).click();
+  await expect(words(page)).toContainText("new");
+  await expect(message(page)).toBeFocused();
+  await page.keyboard.type("change this");
+  await expect(message(page)).toHaveValue("change this");
+});
+
+test("a message waits for the words written just before it", async ({ page }) => {
+  const agent = await start(page, [text("One", 0), text("Two", 500)]);
+  await agent.tool("canvas_mode_link", { items: [{ from: await idOf(page, "One"), to: await idOf(page, "Two"), label: "old" }] });
+  const save = await slow(page, "link");
+  await words(page).getByText("old").dblclick();
+  await page.getByLabel("Words on the arrow").fill("new");
+  await page.keyboard.press("Enter");
+  await expect.poll(save.calls).toBe(1);
+  const sent = agent.say("Look");
+  await page.waitForTimeout(150);
+  save.release();
+  expect((await sent).context).toContain('on it: "new"');
+});
+
+test("an arrow drawn twice during a slow save is 1 step back", async ({ page }) => {
+  const agent = await start(page, [text("One", 0), text("Two", 500)]);
+  const x = (await saved(agent, "Two")).x;
+  await drag(page, "Two", 80, 0);
+  await expect.poll(async () => (await saved(agent, "Two")).x).not.toBe(x);
+  const save = await slow(page, "link");
+  await pull(page, "One", "Two");
+  await expect.poll(save.calls).toBe(1);
+  await pull(page, "One", "Two");
+  save.release();
+  await expect(arrow(page)).toHaveCount(1);
+  await undo(page);
+  await expect(arrow(page)).toHaveCount(0);
+  await undo(page);
+  await expect.poll(async () => (await saved(agent, "Two")).x).toBe(x);
+  expect(save.calls()).toBe(1);
+});
+
+test("arrows under 1 line go together: a refused delete leaves them all", async ({ page }) => {
+  const agent = await start(page, [text("One", 0), text("Two", 400), text("Three", 800)]);
+  const [one, two, three] = [await idOf(page, "One"), await idOf(page, "Two"), await idOf(page, "Three")];
+  await agent.tool("canvas_mode_link", { items: [{ from: one, to: two, label: "First" }, { from: one, to: three, label: "Second" }] });
+  await agent.post("rpc/group", { ids: [two, three] });
+  await expect(arrow(page)).toHaveCount(1);
+  const both = async () => (await links(agent)).map((l) => l.label);
+  let calls = 0;
+  await page.route("**/api/rpc/unlink", (route) => (++calls === 1 ? route.fulfill({ status: 503, json: { message: "down" } }) : route.continue()));
+  const remove = async () => {
+    await words(page).getByText("First, Second").click();
+    await page.getByRole("button", { name: "Delete 2 arrows" }).click();
+  };
+  await remove();
+  await expect.poll(() => calls).toBe(1);
+  await expect(words(page)).toHaveText("First, Second");
+  expect(await both()).toEqual(["First", "Second"]);
+  await remove();
+  await expect.poll(both).toEqual([]);
+  await undo(page);
+  await expect.poll(both).toEqual(["First", "Second"]);
+});
+
+test("words of the agent put back by undo are not told as the user's", async ({ page }) => {
+  const agent = await start(page, [text("One", 0), text("Two", 500)]);
+  await agent.tool("canvas_mode_link", { items: [{ from: await idOf(page, "One"), to: await idOf(page, "Two"), label: "agent words" }] });
+  await words(page).getByText("agent words").dblclick();
+  await page.getByLabel("Words on the arrow").fill("mine");
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await links(agent))[0]?.label).toBe("mine");
+  expect((await agent.say("One")).context).toContain('on it: "mine"');
+  await undo(page);
+  await expect.poll(async () => (await links(agent))[0]?.label).toBe("agent words");
+  expect((await agent.say("Two")).context).toContain('on it, words of the agent: "agent words"');
+});

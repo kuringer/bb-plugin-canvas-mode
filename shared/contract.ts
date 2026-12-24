@@ -50,8 +50,8 @@ export const contract = defineRpcContract({
   ungroup: { input: canvas.extend({ id: cardId }), output: snapshot },
   rename: { input: canvas.extend({ id: cardId, title: z.string().trim().min(1).max(TITLE_MAX) }), output: snapshot },
   /** Draws an arrow or changes the words on it. */
-  link: { input: canvas.extend({ from: cardId, to: cardId, label: z.string().max(LABEL_MAX) }), output: snapshot },
-  unlink: { input: canvas.extend({ from: cardId, to: cardId }), output: snapshot },
+  link: { input: canvas.extend({ links: z.array(z.object({ from: cardId, to: cardId, label: z.string().max(LABEL_MAX) })).max(MANY) }), output: snapshot },
+  unlink: { input: canvas.extend({ links: z.array(z.object({ from: cardId, to: cardId })).max(MANY) }), output: snapshot },
   trash: { input: z.object({ threadId }), output: z.array(trashed) },
   /** Deletes for good everything the user saw in the trash. `ids` back = with the cards of the folders. */
   purge: { input: canvas.extend({ ids }), output: z.object({ ids, snapshot }) },

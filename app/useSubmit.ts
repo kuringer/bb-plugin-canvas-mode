@@ -15,13 +15,15 @@ type Options = {
   comments: ReturnType<typeof useAnnotations>;
   /** Notes with a text that may not be saved yet. */
   notes: RefObject<ReadonlySet<() => Promise<boolean>>>;
+  /** Waits for the arrows, false = one was not saved. */
+  links(): Promise<boolean>;
   setNodes: Dispatch<SetStateAction<ArtifactNode[]>>;
   apply(s: Snapshot): void;
   fail(what: string): (e: unknown) => false;
 };
 
 /** A refusal here puts the message back into the composer. */
-export function useSubmit({ client, threadId, folder, ids, comments, notes, setNodes, apply, fail }: Options) {
+export function useSubmit({ client, threadId, folder, ids, comments, notes, links, setNodes, apply, fail }: Options) {
   const { send } = useHost();
   return async (request: SendRequest) => {
     if (!await comments.flush()) throw new Error("The comment was not saved. Try to send it again.");
@@ -29,6 +31,7 @@ export function useSubmit({ client, threadId, folder, ids, comments, notes, setN
     if ((await Promise.all([...notes.current].map((note) => note()))).includes(false)) {
       throw new Error("The note was not saved. Try to send it again.");
     }
+    if (!await links()) throw new Error("The arrow was not saved. Try to send it again.");
     const context = await client.call("compose", { threadId, selected: ids, folder, locations: [...comments.locations.current.values()] });
     const delivered = await send(threadId, { ...request, input: [...request.input, { type: "text", text: context.text, mentions: [], visibility: "agent-only" }] });
     const at = delivered.delivery === "queued" ? { queueId: delivered.queuedMessage.id } : delivered.messageSequence === null ? {} : { sequence: delivered.messageSequence };

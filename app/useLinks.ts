@@ -1,5 +1,5 @@
 // What the user does with arrows between cards: draws, selects, writes on them, deletes. Every change can be undone.
-import { type RefObject, useCallback, useEffect, useMemo, useState } from "react";
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Link, Snapshot } from "../shared/model";
 import type { Client } from "./host";
 import { keyOf, type Shown, shownLinks } from "./linkPath";
@@ -7,6 +7,7 @@ import type { ArtifactNode } from "./nodes";
 import type { usePlaces } from "./usePlaces";
 import type { useUndo } from "./useUndo";
 
+type Ends = Pick<Link, "from" | "to">;
 type Options = {
   root: RefObject<HTMLElement | null>;
   client: Client;
@@ -17,7 +18,7 @@ type Options = {
   nodes: readonly ArtifactNode[];
   /** How many cards are marked: the keys belong to them, not to an arrow. */
   marked: number;
-  unmark(): void;
+  mark(is: (n: ArtifactNode) => boolean): void;
   /** The comment mode or the full view: arrows are only a picture. */
   off: boolean;
   places: ReturnType<typeof usePlaces>;
@@ -25,7 +26,7 @@ type Options = {
   fail(what: string): (e: unknown) => false;
 };
 
-export function useLinks({ root, client, threadId, folder, snapshot, nodes, marked, unmark, off, places, undo, fail }: Options) {
+export function useLinks({ root, client, threadId, folder, snapshot, nodes, marked, mark, off, places, undo, fail }: Options) {
   const { run } = places;
   const [at, setAt] = useState<{ key: string; editing: boolean } | null>(null);
   /** An arrow follows the pointer: a wheel moves the canvas, not a card. */
@@ -36,42 +37,56 @@ export function useLinks({ root, client, threadId, folder, snapshot, nodes, mark
   useEffect(() => { if (marked || off) setAt(null); }, [marked, off]);
 
   const select = (key: string | null, editing = false) => {
-    if (key !== null) unmark();
+    if (key !== null) mark(() => false);
     setAt(key === null ? null : { key, editing });
   };
-  const close = () => {
-    // The field with the words had the focus: the next key belongs to the canvas.
-    root.current?.focus({ preventScroll: true });
+  /** After Enter and Escape the next key belongs to the canvas. A click elsewhere has already taken the keyboard there. */
+  const close = (keys: boolean) => {
+    if (keys) root.current?.focus({ preventScroll: true });
     setAt((old) => old && { ...old, editing: false });
   };
-  const put = useCallback(({ from, to, label }: Pick<Link, "from" | "to" | "label">) => client.call("link", { threadId, from, to, label }), [client, threadId]);
-  const drop = useCallback(({ from, to }: Pick<Link, "from" | "to">) => client.call("unlink", { threadId, from, to }), [client, threadId]);
-  const change = (ends: readonly Pick<Link, "from" | "to">[], what: string, work: () => Promise<Snapshot>, back: () => Promise<Snapshot>) => {
-    const done = run(work).then(() => true, fail(what));
-    undo.push({ ids: ends.flatMap((l) => [l.from, l.to]), done, surface: folder, back: () => run(back) });
+  /** What the user did with arrows and the snapshot does not show yet, null = deleted. */
+  const ahead = useRef(new Map<string, { link: Ends & { label: string } | null }>());
+  const saving = useRef(new Set<Promise<boolean>>());
+  const track = useCallback((work: Promise<boolean>) => {
+    saving.current.add(work);
+    void work.catch(() => {}).then(() => saving.current.delete(work));
+    return work;
+  }, []);
+  /** A message about an arrow waits for it. False = one was not saved. */
+  const flush = useCallback(async () => !(await Promise.allSettled(saving.current)).some((r) => r.status === "rejected" || !r.value), []);
+  const now = (l: Ends) => {
+    const newer = ahead.current.get(keyOf(l.from, l.to));
+    return newer ? newer.link : snapshot?.links.find((s) => s.from === l.from && s.to === l.to) ?? null;
   };
-  /** One after another, the last answer has them all. */
-  const each = async (links: readonly Link[], work: (l: Link) => Promise<Snapshot>) => {
-    let last: Snapshot | undefined;
-    for (const l of links) last = await work(l);
-    return last ?? client.call("canvas", { threadId });
+  const put = (links: readonly (Ends & { label: string })[]) => run(() => client.call("link", { threadId, links: links.map(({ from, to, label }) => ({ from, to, label })) }));
+  const drop = (links: readonly Ends[]) => run(() => client.call("unlink", { threadId, links: links.map(({ from, to }) => ({ from, to })) }));
+  const change = (ends: readonly Ends[], next: (Ends & { label: string }) | null, what: string, work: () => Promise<void>, back: () => Promise<void>) => {
+    const mine = { link: next };
+    for (const l of ends) ahead.current.set(keyOf(l.from, l.to), mine);
+    const done = track(work().then(() => true, fail(what)).finally(() => {
+      for (const l of ends) if (ahead.current.get(keyOf(l.from, l.to)) === mine) ahead.current.delete(keyOf(l.from, l.to));
+    }));
+    undo.push({ ids: ends.flatMap((l) => [l.from, l.to]), done, surface: folder, back: () => track(back().then(() => true)) });
   };
 
   const draw = (from: string, to: string) => {
     select(keyOf(from, to));
-    if (snapshot?.links.some((l) => l.from === from && l.to === to)) return;
     const link = { from, to, label: "" };
-    change([link], "The arrow was not drawn", () => put(link), () => drop(link));
+    if (!now(link)) change([link], link, "The arrow was not drawn", () => put([link]), () => drop([link]));
   };
-  const write = ({ links: [link] }: Shown, text: string) => {
+  const write = ({ links: [shown] }: Shown, text: string) => {
     const label = text.replace(/\s+/g, " ").trim();
+    const link = shown && now(shown);
     if (!link || label === link.label) return;
-    change([link], "The words were not saved", () => put({ ...link, label }), () => put(link));
+    const next = { ...link, label };
+    change([link], next, "The words were not saved", () => put([next]), () => put([link]));
   };
-  const remove = ({ links }: Shown) => {
+  const remove = (shown: Shown) => {
     setAt(null);
     root.current?.focus({ preventScroll: true });
-    change(links, "The arrow was not deleted", () => each(links, drop), () => each(links, put));
+    const links = shown.links.flatMap((l) => now(l) ?? []);
+    if (links.length) change(links, null, "The arrow was not deleted", () => drop(links), () => put(links));
   };
   /** False = the key is not for an arrow. */
   const press = (e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "target">) => {
@@ -82,6 +97,8 @@ export function useLinks({ root, client, threadId, folder, snapshot, nodes, mark
     else return false;
     return true;
   };
-  return { list, selected, editing: !!selected && !!at?.editing, select, close, draw, write, remove, press, pulling, setPulling };
+  /** A click on a dot that lies over another card, as it does far out, is a click on that card. */
+  const pick = (id: string) => mark((n) => n.id === id);
+  return { list, selected, editing: !!selected && !!at?.editing, select, pick, close, flush, draw, write, remove, press, pulling, setPulling };
 }
 export type LinkActions = ReturnType<typeof useLinks>;

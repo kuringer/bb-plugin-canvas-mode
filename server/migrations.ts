@@ -27,10 +27,12 @@ export const MIGRATIONS = [
   "ALTER TABLE artifacts ADD COLUMN home_y REAL",
   "CREATE INDEX artifacts_parent ON artifacts (parent, deleted_at) WHERE parent IS NOT NULL",
   "ALTER TABLE artifacts ADD COLUMN changes TEXT NOT NULL DEFAULT '[]'",
-  // The key is the pair: 1 arrow per direction. `gone` = the user removed it and the agent has yet to hear about it.
+  // The key is the pair: 1 arrow per direction. A removed one stays as `gone`: undo brings it back with its author.
+  // `known` = the words the agent knows, NULL = it knows no such arrow. `agent_words` = JSON, what the agent wrote on it.
   `CREATE TABLE links (
     thread_id TEXT NOT NULL, from_id TEXT NOT NULL, to_id TEXT NOT NULL, label TEXT NOT NULL DEFAULT '',
-    made_by TEXT NOT NULL, gone INTEGER NOT NULL DEFAULT 0, user_seq INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (from_id, to_id)
+    made_by TEXT NOT NULL, gone INTEGER NOT NULL DEFAULT 0, user_seq INTEGER NOT NULL DEFAULT 0,
+    known TEXT, agent_words TEXT NOT NULL DEFAULT '[]', PRIMARY KEY (from_id, to_id)
   )`,
   "CREATE INDEX links_thread ON links (thread_id)",
   // The agents of canvases in use get the new tool with their next turn.

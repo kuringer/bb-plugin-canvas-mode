@@ -106,3 +106,20 @@ test("the chat and the trash show a still picture", async ({ page }) => {
   await expect(page.locator(".p-trash .p-thumb video")).toHaveCount(1);
   await expect(page.locator(".p-trash .p-thumb button")).toHaveCount(0);
 });
+
+test("a video that another full view stopped does not start by itself later", async ({ page }) => {
+  await start(page, [film("One", 0), { name: "Text", text: "x", x: 560, y: 0, w: 300, h: 200 }]);
+  const one = card(page, "One");
+  await one.getByRole("button", { name: "Play One" }).click();
+  await expect.poll(() => at(one.locator("video"))).toBeGreaterThan(0.2);
+  await card(page, "Text").locator(".p-head").dblclick();
+  await expect(page.locator(".p-full")).toBeVisible();
+  expect(await playing(one.locator("video"))).toBe(false);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".p-full")).toHaveCount(0);
+  await one.locator(".p-head").dblclick();
+  const big = page.locator(".p-full video");
+  // It stands on the same moment, so the check does not come too early.
+  await expect.poll(() => at(big)).toBeGreaterThan(0.2);
+  expect(await playing(big)).toBe(false);
+});

@@ -91,7 +91,10 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
 
   const delivered = (threadId: string, version: number, selected: string[], ids: number[], retryOf?: string) => {
     // A provider retry carries the original request, not notes written during the failed turn.
-    if (!retryOf) db.prepare("UPDATE canvases SET sent_version = max(sent_version, ?) WHERE thread_id = ?").run(version, threadId);
+    if (!retryOf) {
+      db.prepare("UPDATE canvases SET sent_version = max(sent_version, ?) WHERE thread_id = ?").run(version, threadId);
+      links.told(threadId, version);
+    }
     const cards = comments.sent(threadId, version, ids, retryOf);
     if (selected.length || cards.length) setWorking(threadId, [...new Set([...selected, ...cards])]);
   };
@@ -241,7 +244,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
         })),
         deleted: rows.filter((r) => r.deleted_by === "user").map(toArtifact),
         restored: rows.filter((r) => r.user_text === null && r.deleted_at === null).map(toArtifact),
-        links: links.byUser(threadId, c?.sent_version ?? 0),
+        links: links.byUser(threadId),
       };
     },
     queued: comments.queued,

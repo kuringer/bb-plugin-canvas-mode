@@ -14,6 +14,8 @@ const SIDES = ["top", "right", "bottom", "left"] as const;
 /** So far from a card (px on the screen) its dots stay: the pointer is on the way to them. */
 const NEAR = 34;
 const boxOf = (n: ArtifactNode): Box => ({ ...n.position, w: n.width ?? 0, h: n.height ?? 0 });
+/** Less than this (px on the screen) is a click. */
+const MOVED = 5;
 const nodeAt = (t: Element | null) => t?.closest<HTMLElement>(".react-flow__node")?.dataset.id ?? null;
 
 /** Keeps `--p-px` = 1 px of the screen. Only this redraws with every step of a zoom. */
@@ -61,25 +63,27 @@ function useNear(root: RefObject<HTMLElement | null>, off: boolean) {
 
 type Pulled = { from: string; pointer: number; at: XYPosition };
 /** The arrow in the hand. It ends on the card under the pointer, elsewhere it is gone. */
-function Pull({ pulled, box, root, handsOn, onEnd }: { pulled: Pulled; box(id: string): Box | null; root: RefObject<HTMLElement | null>; handsOn: RefObject<number>; onEnd(to: string | null): void }) {
+function Pull({ pulled, box, root, handsOn, onEnd }: { pulled: Pulled; box(id: string): Box | null; root: RefObject<HTMLElement | null>; handsOn: RefObject<number>; /** `under` = the card under a pointer that has not moved. */ onEnd(to: string | null, under?: string | null): void }) {
   const flow = useReactFlow<ArtifactNode>();
-  const [now, setNow] = useState<{ x: number; y: number; to: string | null }>(() => ({ ...flow.screenToFlowPosition(pulled.at), to: null }));
+  const [now, setNow] = useState<{ x: number; y: number; to: string | null } | null>(null);
   const end = useRef(onEnd);
   end.current = onEnd;
   useEffect(() => {
     const controller = new AbortController();
     const capture = { capture: true, signal: controller.signal };
-    let at = pulled.at, to: string | null = null, frame = 0;
+    let at = pulled.at, to: string | null = null, frame = 0, moved = false;
     const look = () => {
+      moved ||= Math.hypot(at.x - pulled.at.x, at.y - pulled.at.y) >= MOVED;
+      if (!moved) return;
       const under = nodeAt(document.elementFromPoint(at.x, at.y));
       to = under === pulled.from ? null : under;
       const { x, y } = flow.screenToFlowPosition(at);
-      setNow((old) => (old.x === x && old.y === y && old.to === to ? old : { x, y, to }));
+      setNow((old) => (old?.x === x && old.y === y && old.to === to ? old : { x, y, to }));
     };
     // Every frame: at the edge the canvas moves under a pointer that stands still, a wheel does the same.
     const step = () => {
       const area = root.current?.getBoundingClientRect();
-      if (area) {
+      if (area && moved) {
         const x = edgePan(at.x, area.left, area.right), y = edgePan(at.y, area.top, area.bottom);
         const view = flow.getViewport();
         if (x || y) void flow.setViewport({ ...view, x: view.x + x, y: view.y + y });
@@ -99,7 +103,7 @@ function Pull({ pulled, box, root, handsOn, onEnd }: { pulled: Pulled; box(id: s
       if (!mine(e)) return;
       at = { x: e.clientX, y: e.clientY };
       look();
-      end.current(to);
+      end.current(to, moved ? null : nodeAt(document.elementFromPoint(at.x, at.y)));
     }, capture);
     window.addEventListener("pointercancel", (e) => { if (mine(e)) end.current(null); }, capture);
     window.addEventListener("blur", (e) => { if (e.target === window) end.current(null); }, capture);
@@ -113,6 +117,7 @@ function Pull({ pulled, box, root, handsOn, onEnd }: { pulled: Pulled; box(id: s
     return () => { controller.abort(); cancelAnimationFrame(frame); };
   }, [flow, pulled, root, handsOn]);
   const from = box(pulled.from);
+  if (!now) return null;
   const to = now.to === null ? null : box(now.to);
   if (!from) return null;
   return (
@@ -150,13 +155,13 @@ function Words({ shown, at, actions }: { shown: Shown; at: XYPosition; actions: 
           maxLength={LABEL_MAX}
           defaultValue={label}
           onFocus={(e) => { given.current = false; e.target.select(); }}
-          onBlur={(e) => { finish(e.target.value); actions.close(); }}
+          onBlur={(e) => { finish(e.target.value); actions.close(false); }}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing || (e.key !== "Enter" && e.key !== "Escape")) return;
             e.preventDefault();
             e.stopPropagation();
             finish(e.key === "Enter" ? e.currentTarget.value : null);
-            actions.close();
+            actions.close(true);
           }}
         />
       ) : (
@@ -195,11 +200,12 @@ export function Links({ root, nodes, actions, handsOn, busy, off }: Props) {
   const [one, second] = nodes.filter((n) => n.selected);
   const source = busy || pulled ? undefined : byId.get(near ?? "") ?? (second ? undefined : one);
   const at = source && boxOf(source);
-  const end = (to: string | null) => {
+  const end = (to: string | null, under?: string | null) => {
     setPulled(null);
     actions.setPulling(false);
     root.current?.focus({ preventScroll: true });
     if (pulled && to !== null) actions.draw(pulled.from, to);
+    if (under) actions.pick(under);
   };
   return (
     <ViewportPortal>
