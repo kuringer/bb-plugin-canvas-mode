@@ -32,3 +32,13 @@ test("a page under the full view stands still and goes on after it, without a ne
   await expect(page.locator(".p-full")).toHaveCount(0);
   await expect.poll(ticks).toBeGreaterThan(covered + 5);
 });
+
+test("small pictures of cards are not scrollers, which would slow down every move of the canvas", async ({ page }) => {
+  await start(page, [{ name: "Text", text: LONG }, { name: "Table", table: { columns: ["A"], rows: Array.from({ length: 90 }, (_, i) => [i]) } }]);
+  await page.goto(`${page.url()}&chat`);
+  const pictures = page.locator(".p-thumb");
+  await expect(pictures).toHaveCount(2);
+  await expect(pictures.first()).toContainText("word word");
+  const scrollers = await pictures.locator("*").evaluateAll((all) => all.filter((e) => /auto|scroll|hidden/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight).map((e) => e.className));
+  expect(scrollers).toEqual([]);
+});

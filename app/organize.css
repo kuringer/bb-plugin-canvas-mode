@@ -26,6 +26,8 @@
 .p-thumb > div { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .p-thumb[data-kind=page] { background: #fff; }
 .p-thumb[data-kind=note] { background: var(--p-note); }
+/* A picture does not scroll. As scrollers the pictures in the chat would cost most of every frame of a pan. */
+.p-thumb .p-scroll { overflow: clip; }
 .p-thumb-note { height: 100%; box-sizing: border-box; padding: 10px 12px; color: var(--p-note-fg); font-size: var(--ds-fs-control); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 .p-thumb-folder { display: grid; place-items: center; background: var(--p-fold); color: var(--p-fold-fg); }
 
