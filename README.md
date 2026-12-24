@@ -32,7 +32,12 @@ bb plugin install git:https://github.com/kuringer/bb-plugin-canvas-mode
 | Give up a drag | `Esc` |
 | Menu of a card or of the canvas | right click |
 | Use a page | open it in the full view |
-| Pan, zoom | two fingers, `Cmd/Ctrl` + wheel, or the buttons |
+| Pan | slide two fingers, turn the wheel, or drag with the middle button or `Space` held down |
+| Pan sideways with a mouse | `Shift` + wheel |
+| Zoom at the pointer | pinch or `Cmd/Ctrl` + wheel |
+| Scroll a text or table | select just that card and scroll over its content |
+
+If the card cannot scroll in that direction, the canvas moves instead. Once a gesture starts, it stays with the card or the canvas until you pause. A note you are editing and the message list keep their own scroll.
 
 Kinds of cards: page (HTML), text, table, chart, image, note.
 

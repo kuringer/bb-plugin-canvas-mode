@@ -7,6 +7,7 @@ A thread in Canvas Mode: the agent has the tools `canvas_mode_*`, the user sees 
 - `shared/` - model, RPC contract, HTML sandbox. `app/` - the page; `app/host.ts` = everything the page needs from bb (the e2e harness replaces it).
 - Comments: `shared/comments.ts` (limits and the anchor), `server/comments.ts` (state, inside the store's transaction), `server/delivery.ts` (queue and the result of a turn), `app/Comments.tsx` (mode, editor, chips), `app/CommentMarks.tsx` + `app/anchors.ts` (gestures and pin positions).
 - Folders and trash: a folder is an artifact of the kind `folder`, `parent` of a card says where it lies (1 level). `server/folders.ts` (moves, group, trash, purge), `app/usePlaces.ts` (what the user holds, the queue of saves), `app/useOrganize.ts` (every action with its undo), `app/useDrop.tsx` (targets of a drag), `app/useCardDrag.ts` (what a drop means), `app/TrashPanel.tsx`.
+- Input: `app/useWheel.ts` (wheel, trackpad pinch, gesture ownership and frame batching), `useHand` in `app/useCanvasKeys.ts` (Space and middle drag). React Flow handles pointer drag and touchscreen gestures.
 - Keys: `app/useCanvasKeys.ts` (the canvas, also when the focus is on `body`), `app/useKeyMoves.ts` (arrows), `app/FullView.tsx`, `app/Comments.tsx` (C, Escape), `app/useDrop.tsx` (Escape in a drag), `app/ContextMenu.tsx`, `app/TrashPanel.tsx`.
 - `app/FullView.tsx` - 1 card on the whole canvas; only there a page is live.
 - Right click: `app/canvasMenu.tsx` (what it offers), `app/ContextMenu.tsx` (place, keys, closing). After a delete the focus must stay on the canvas, otherwise Cmd+Z does not work.
@@ -21,6 +22,7 @@ A thread in Canvas Mode: the agent has the tools `canvas_mode_*`, the user sees 
 - Only a thread with a note or a message from its canvas gets the tools. A look at an empty canvas changes nothing.
 - bb gives an agent its tools when the session starts. That is why the first turn after that restarts the session: `threads.stop` in the `message.dispatch` hook and nowhere else. bb runs the hook under one lock; a stop at any other time can interrupt a turn that is just starting. Never stop a thread with background tasks.
 - Every move, resize, rename, folder change, new note and delete by hand goes through `useUndo` with a way back, and through the queue of `usePlaces`: an older write that arrives later must not win. A card in the hand or on its way to another surface is not drawn from the snapshot.
+- One wheel gesture has one owner until the events pause. Only a sole selected card with room in the requested direction takes a scroll. Never forward input from a page frame to the canvas.
 - React Flow cannot cancel a drag and does not notice a change of the surface under the pointer: `useDrop` sends it a synthetic mouse event.
 - Migrations in `store.ts`: only append. `...commentMigrations` has a fixed position too.
 - `compose` changes no card and no comment. It only turns the tools on.
@@ -37,4 +39,5 @@ A thread in Canvas Mode: the agent has the tools `canvas_mode_*`, the user sees 
 
 ## Checks
 - `npm run gate`, then `npm run e2e -- --workers=2`.
+- Input profile: `FRAME_PROFILE=1 npm run e2e -- inputFrames --workers=1`. Compare on the same host, not with physical trackpad timings.
 - Screenshots of the comment scenario: `SHOTS=/absolute/path npm run e2e -- comments.spec --workers=2`. The harness replaces the composer, icons and Markdown of bb.

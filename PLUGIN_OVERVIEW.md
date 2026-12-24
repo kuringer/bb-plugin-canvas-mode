@@ -11,6 +11,10 @@ It stays the same thread. Switch back to **Chat** at any time and the whole conv
 - Each comment is a pin on the canvas. It shows whether the agent works on it and whether the card changed.
 - Double-click the canvas to leave a note. The agent reads new notes with your next message.
 
+## Move around
+
+Slide two fingers or turn the wheel to pan. With a mouse, use `Shift` + wheel to move sideways, or drag with the middle button or `Space` held down. Pinch or use `Cmd/Ctrl` + wheel to zoom at the pointer. To scroll inside a text or table, select just that card first.
+
 ## Focus on one card
 
 Double-click a card and it fills the canvas. Pages are live there. Your message is about that card only, and you watch the agent change it.
