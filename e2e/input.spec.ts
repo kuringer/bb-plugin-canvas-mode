@@ -66,10 +66,17 @@ test("only a single selected card with room on the requested axis scrolls, throu
   const selected = await view(page);
   await page.mouse.wheel(0, 60);
   await expect.poll(() => scroller.evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
-  await scroller.evaluate((e) => { e.scrollTop = e.scrollHeight; });
-  await page.mouse.wheel(0, 20);
-  await page.mouse.move(20, 200);
-  await page.mouse.wheel(0, 20);
+  // Polling for the native scroll can take longer than the gesture timeout. Replay a
+  // separate uninterrupted gesture that reaches the bottom and then leaves the card.
+  await pause(page);
+  await scroller.evaluate((el) => {
+    const next = (target: Element) => target.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 20 }));
+    next(el);
+    el.scrollTop = el.scrollHeight;
+    next(el);
+    const pane = document.querySelector(".react-flow__pane");
+    if (pane) next(pane);
+  });
   await painted(page);
   expect.soft(await view(page)).toEqual(selected);
   await pause(page);
@@ -196,7 +203,11 @@ test("a wheel under a held card moves a folder under the pointer; a pinch preser
   await page.mouse.wheel(0, -5);
   await page.keyboard.up("Control");
   await painted(page);
-  expect((await view(page)).zoom).toBeGreaterThan(1);
+  const zoom = (await view(page)).zoom;
+  expect(zoom).toBeGreaterThan(1);
+  const pinched = await box(head);
+  expect((x - pinched.x) / zoom).toBeCloseTo(x - held.x, 0);
+  expect((y - pinched.y) / zoom).toBeCloseTo(y - held.y, 0);
   await expect(page.locator(".p-folder")).toHaveAttribute("data-over", "over", { timeout: 500 });
   await page.mouse.up();
   await expect(page.locator(".react-flow__node-artifact")).toHaveCount(1);
@@ -225,6 +236,106 @@ test("comments and menus allow navigation; input takes over a fit and a new card
   await expect(page.locator(".p-notice")).toBeVisible();
   await settled(page);
   expect(await view(page)).toEqual(held);
+});
+
+test("a pinch interrupts animated zoom and a burst of wheel events commits once", async ({ page }) => {
+  await start(page, [long]);
+  await page.getByLabel("Zoom in", { exact: true }).click();
+  await painted(page);
+  await synthetic(page.locator(".p-controls"), { deltaY: 100, ctrlKey: true });
+  await painted(page);
+  const stopped = await view(page);
+  expect(stopped.zoom).toBeLessThan(1.1);
+  await settled(page);
+  expect(await view(page)).toEqual(stopped);
+  const changes = await page.locator(".react-flow__viewport").evaluate(async (el) => {
+    const styles = new Set<string>();
+    const observer = new MutationObserver(() => styles.add((el as HTMLElement).style.transform));
+    observer.observe(el, { attributes: true, attributeFilter: ["style"] });
+    for (let i = 0; i < 10; i++) el.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaX: 1.5, deltaY: 2 }));
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    observer.disconnect();
+    return styles.size;
+  });
+  expect(changes).toBe(1);
+  const moved = await view(page);
+  expect(moved.x).toBeCloseTo(stopped.x - 15, 2);
+  expect(moved.y).toBeCloseTo(stopped.y - 20, 2);
+});
+
+test("wheel alone protects the view from new cards, including while a dock scrolls", async ({ page }) => {
+  const agent = await start(page, [long]);
+  const dock = page.locator(".p-dock");
+  const before = await view(page);
+  expect(await synthetic(dock, { deltaX: -50, deltaY: 15 })).toBe(true);
+  await painted(page);
+  await agent.tool("canvas_mode_create", text("Far", 5000));
+  await expect(page.locator(".p-notice")).toBeVisible();
+  expect(await view(page)).toEqual({ ...before, x: before.x + 50, y: before.y - 15 });
+  await page.locator(".p-messages-toggle").click();
+  // Give the fake host a scrolling message list.
+  const messages = page.locator(".p-timeline");
+  await messages.evaluate((el) => {
+    el.style.overflow = "auto";
+    el.append(Object.assign(document.createElement("div"), { textContent: "Message ".repeat(1000) }));
+  });
+  const held = await view(page);
+  await pause(page);
+  await messages.hover();
+  await page.mouse.wheel(0, 40);
+  await expect.poll(() => messages.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  expect(await view(page)).toEqual(held);
+  await pause(page);
+  await page.mouse.move(30, 200);
+  await page.mouse.wheel(0, -10);
+  await messages.hover();
+  await page.mouse.wheel(0, -20);
+  await painted(page);
+  expect((await view(page)).y).toBe(held.y + 30);
+});
+
+test("the trash and tall menus keep their own native scrolling", async ({ page }) => {
+  await start(page, Array.from({ length: 10 }, (_, i) => text(`Card ${i}`, i * 300)));
+  await page.mouse.click(100, 100);
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Backspace");
+  await page.getByRole("button", { name: "Trash, 10" }).click();
+  const list = page.locator(".p-trash ul");
+  const held = await view(page);
+  await list.hover();
+  await page.mouse.wheel(0, 55);
+  await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await page.mouse.click(100, 100, { button: "right" });
+  const menu = page.getByRole("menu");
+  await menu.evaluate((el) => { el.style.maxHeight = "42px"; });
+  await pause(page);
+  await menu.hover();
+  await page.mouse.wheel(0, 30);
+  await expect.poll(() => menu.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  expect(await view(page)).toEqual(held);
+});
+
+test.describe("touchscreen", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  test("React Flow still pans with one finger and zooms with two", async ({ page }) => {
+    await start(page, [long]);
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", xs: number[]) =>
+      cdp.send("Input.dispatchTouchEvent", { type, touchPoints: xs.map((x, id) => ({ id, x, y: 180 })) });
+    const before = await view(page);
+    await touch("touchStart", [120]);
+    await touch("touchMove", [170]);
+    await touch("touchEnd", []);
+    await painted(page);
+    expect((await view(page)).x).toBeGreaterThan(before.x);
+    await touch("touchStart", [100, 240]);
+    await touch("touchMove", [60, 280]);
+    await touch("touchEnd", []);
+    await painted(page);
+    expect((await view(page)).zoom).toBeGreaterThan(before.zoom);
+    expect(await page.evaluate(() => visualViewport?.scale)).toBe(1);
+  });
 });
 
 test("WebKit gesture scales are cumulative, not multipliers, and do not reach the browser", async ({ page }) => {
