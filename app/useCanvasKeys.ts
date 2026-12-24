@@ -1,10 +1,11 @@
 // Keys on the canvas. The full view has its own, only undo and Escape are common.
-import { type Dispatch, type SetStateAction, useCallback, useEffect, useRef } from "react";
+import { type RefObject, useCallback, useEffect, useRef } from "react";
 import type { ArtifactNode } from "./nodes";
 import type { useOrganize } from "./useOrganize";
 
 type Key = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey" | "repeat" | "target">;
 type Options = {
+  root: RefObject<HTMLElement | null>;
   selected: readonly ArtifactNode[];
   /** The open folder. */
   folder: string | null;
@@ -15,7 +16,7 @@ type Options = {
   /** The Select mode. */
   selecting: boolean;
   setSelecting(on: boolean): void;
-  setNodes: Dispatch<SetStateAction<ArtifactNode[]>>;
+  mark(is: (n: ArtifactNode) => boolean): void;
   setEditing(id: string | null): void;
   setFull(id: string | null): void;
   go(folder: string | null): void;
@@ -24,8 +25,12 @@ type Options = {
   undo(): boolean;
 };
 
+/** A letter is a shortcut only on the canvas itself: bb's menus and fields take letters too, some of them from a portal. */
+export const takesLetter = (t: EventTarget | null, root: Element | null) => t instanceof Element && (t === document.body || !!root?.contains(t))
+  && !t.closest("input,textarea,select,[contenteditable],[role=textbox],[role=menu],[role=listbox]");
+
 /** Let React Flow pan by dragging the pane. While Space is down it also covers the cards. */
-export function useHand(root: React.RefObject<HTMLElement | null>, full: boolean) {
+export function useHand(root: RefObject<HTMLElement | null>, full: boolean) {
   useEffect(() => {
     const el = root.current;
     if (!el || full) return;
@@ -69,7 +74,7 @@ export function useHand(root: React.RefObject<HTMLElement | null>, full: boolean
 }
 
 /** `press` says false for a key it does not know. `own` = the user clicked or focused something on the canvas. */
-export function useCanvasKeys({ selected, folder, full, editing, commenting, selecting, setSelecting, setNodes, setEditing, setFull, go, organize, undo }: Options) {
+export function useCanvasKeys({ root, selected, folder, full, editing, commenting, selecting, setSelecting, mark, setEditing, setFull, go, organize, undo }: Options) {
   const press = (e: Key): boolean => {
     const target = e.target as HTMLElement;
     const mod = e.metaKey || e.ctrlKey;
@@ -84,15 +89,15 @@ export function useCanvasKeys({ selected, folder, full, editing, commenting, sel
     const [one] = selected;
     if (e.key === "Escape") {
       if (editing) setEditing(null);
-      else if (ids.length) setNodes((prev) => prev.map((n) => (n.selected ? { ...n, selected: false } : n)));
+      else if (ids.length) mark(() => false);
       else if (selecting) setSelecting(false);
       else if (folder !== null) go(null);
       else return false;
       return true;
     }
     if (commenting) return false;
-    if (key === "s" && !mod && !e.shiftKey && !e.altKey) { if (!e.repeat) setSelecting(!selecting); }
-    else if (mod && key === "a") setNodes((prev) => prev.map((n) => ({ ...n, selected: true })));
+    if (key === "s" && !mod && !e.shiftKey && !e.altKey && takesLetter(e.target, root.current)) { if (!e.repeat) setSelecting(!selecting); }
+    else if (mod && key === "a") mark(() => true);
     else if (mod && key === "g" && e.shiftKey && one?.type === "folder" && ids.length === 1) organize.ungroup(one.id);
     else if (mod && key === "g" && !e.shiftKey && one && !selected.some((n) => n.type === "folder")) void organize.group(ids);
     else if (e.key === "F2" && one?.type === "folder" && ids.length === 1) setEditing(one.id);

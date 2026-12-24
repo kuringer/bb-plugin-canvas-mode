@@ -174,7 +174,6 @@ function Canvas({ threadId }: { threadId: string }) {
   const keys = useKeyMoves({ onNodesChange, save, hold: useCallback((ids: string[]) => { remember(ids); hold(ids); }, [remember, hold]) });
   const drop = useDrop({ root, folder: folderRef, open: useCallback((to: string | null, carry: readonly string[]) => go(to, undefined, carry), [go]) });
   useHand(root, !!full);
-  useWheel({ root, handsOn, surface: folderRef, full: !!full, dragging: !!drop.drag });
   const { startDrag, stopDrag } = useCardDrag({ drop, places, organize, folder: folderRef, go });
 
   const addNote = useCallback(async (at: { x: number; y: number }) => {
@@ -198,6 +197,7 @@ function Canvas({ threadId }: { threadId: string }) {
   const comments = useAnnotations({ root, threadId, snapshot, apply, setEditing, fail });
   const stopComments = () => { if (comments.mode) comments.toggle(); };
   const { selected, many, selecting, setSelecting, mark, ...select } = useSelect({ root, nodes, setNodes, handsOn, surface: folderRef, commenting: comments.mode, off: !!full, onStart: () => setEditing(null) });
+  useWheel({ root, handsOn, surface: folderRef, full: !!full, dragging: !!drop.drag || select.drawing });
   const cards = useMemo(() => ({
     working,
     many,
@@ -222,7 +222,7 @@ function Canvas({ threadId }: { threadId: string }) {
 
   const all = snapshot?.artifacts ?? [];
   const fullCard = all.find((a) => a.id === full?.id);
-  const menu = useCanvasMenu({ nodes, setNodes, folder, folders: all.filter((a) => a.kind === "folder"), editing, setEditing, setFull, go, comments, addNote, frame, organize });
+  const menu = useCanvasMenu({ nodes, mark, folder, folders: all.filter((a) => a.kind === "folder"), editing, setEditing, setFull, go, comments, addNote, frame, organize });
   const submit = async (request: SendRequest) => {
     if (!await comments.flush()) throw new Error("The comment was not saved. Try to send it again.");
     const ids = fullCard ? [fullCard.id] : selected.map((n) => n.id);
@@ -239,7 +239,7 @@ function Canvas({ threadId }: { threadId: string }) {
   };
 
   const { press, own } = useCanvasKeys({
-    selected, folder, full: !!full, editing, commenting: comments.mode, selecting, setSelecting, setNodes, setEditing, setFull, go, organize,
+    root, selected, folder, full: !!full, editing, commenting: comments.mode, selecting, setSelecting, mark, setEditing, setFull, go, organize,
     undo: () => {
       if (!undo.any()) return false;
       dismiss();

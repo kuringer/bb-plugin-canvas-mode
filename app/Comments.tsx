@@ -4,6 +4,7 @@ import { type Annotation, COMMENT_MAX, type Draft } from "../shared/comments";
 import type { Snapshot } from "../shared/model";
 import { geometry, type Hit, type Location, labelOf } from "./anchors";
 import { type SendRequest, useHost } from "./host";
+import { takesLetter } from "./useCanvasKeys";
 import "./comments.css";
 
 type Editor = Pick<Draft, "artifactId" | "anchor"> & { at: DOMRect; comment?: Annotation; preview?: Hit };
@@ -103,10 +104,7 @@ export function useAnnotations({ root, threadId, snapshot, apply, setEditing, fa
   const { toggle, close, flush } = api;
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      const t = e.target;
-      if (e.defaultPrevented || e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || !(t instanceof Element)) return;
-      if (t !== document.body && !root.current?.contains(t)) return;
-      if (t.closest("input,textarea,select,[contenteditable],[role=textbox],[role=menu]")) return;
+      if (e.defaultPrevented || e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || !takesLetter(e.target, root.current)) return;
       if (e.key.toLowerCase() === "c") toggle();
       else if (e.key === "Escape" && editor) close();
       else if (e.key === "Escape" && mode) toggle();

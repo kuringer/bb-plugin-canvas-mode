@@ -1,6 +1,6 @@
 // What the user can do with cards: the right click on a card, a marked group and the empty canvas, and the bar at the top.
 import { useReactFlow } from "@xyflow/react";
-import { type Dispatch, type MouseEvent, type SetStateAction, useState } from "react";
+import { type MouseEvent, useState } from "react";
 import { type Artifact, defaultSize } from "../shared/model";
 import { type Hit, type Location, pick } from "./anchors";
 import type { useAnnotations } from "./Comments";
@@ -12,7 +12,7 @@ import type { useOrganize } from "./useOrganize";
 export const NOTE = defaultSize("note", "");
 
 type Options = {
-  nodes: ArtifactNode[]; setNodes: Dispatch<SetStateAction<ArtifactNode[]>>;
+  nodes: ArtifactNode[]; mark(is: (n: ArtifactNode) => boolean): void;
   /** The open folder and all folders of the canvas. */
   folder: string | null; folders: readonly Artifact[];
   editing: string | null; setEditing(id: string): void;
@@ -27,7 +27,7 @@ type Options = {
 /** `ids` empty = the empty canvas. `part` = what lies under the pointer of 1 card, for a comment. `move` = the choice of a folder. */
 type Menu = { x: number; y: number; ids: string[]; move?: boolean; part?: { at: Location; hit: Promise<Hit | null> } };
 
-export function useCanvasMenu({ nodes, setNodes, folder, folders, editing, setEditing, setFull, go, comments, addNote, frame, organize }: Options) {
+export function useCanvasMenu({ nodes, mark, folder, folders, editing, setEditing, setFull, go, comments, addNote, frame, organize }: Options) {
   const flow = useReactFlow<ArtifactNode>();
   const [menu, setMenu] = useState<Menu | null>(null);
 
@@ -37,7 +37,7 @@ export function useCanvasMenu({ nodes, setNodes, folder, folders, editing, setEd
     e.preventDefault();
     const [node] = on;
     const group = node?.selected ? nodes.filter((n) => n.selected) : on;
-    if (node && !node.selected && !comments.mode) setNodes((prev) => prev.map((n) => ({ ...n, selected: n.id === node.id })));
+    if (node && !node.selected && !comments.mode) mark((n) => n.id === node.id);
     const card = e.target.closest<HTMLElement>("article");
     const at = node && node.type !== "folder" && card && group.length === 1 ? { card, artifact: node.data.artifact } : null;
     const { clientX: x, clientY: y } = e;
@@ -55,7 +55,6 @@ export function useCanvasMenu({ nodes, setNodes, folder, folders, editing, setEd
     void addNote({ x: x + NOTE.w / 2, y: y + NOTE.h / 2 });
   };
   const all = nodes.map((n) => n.id);
-  const markAll = () => setNodes((prev) => prev.map((n) => ({ ...n, selected: true })));
   const moveItems = (ids: string[]): MenuItem[] => [
     ...(folder === null ? [] : [{ label: "Canvas", run: () => organize.moveTo(ids, null) }]),
     ...folders.filter((f) => f.id !== folder).map((f) => ({ id: f.id, label: f.title, run: () => organize.moveTo(ids, f.id) })),
@@ -65,7 +64,7 @@ export function useCanvasMenu({ nodes, setNodes, folder, folders, editing, setEd
     if (asked.length === 0) return [
       { label: "Add note here", run: () => noteAt({ x, y }) },
       ...(folder === null ? [{ label: "New folder here", run: () => void organize.group([], flow.screenToFlowPosition({ x, y })) }] : [{ label: "Back to the canvas", keys: "esc", run: () => go(null) }]),
-      ...(all.length > 1 ? [{ label: "Select all", keys: "⌘A", run: markAll }, { label: "Tidy up", run: () => organize.tidyUp(all) }] : []),
+      ...(all.length > 1 ? [{ label: "Select all", keys: "⌘A", run: () => mark(() => true) }, { label: "Tidy up", run: () => organize.tidyUp(all) }] : []),
       { label: "Show whole canvas", run: () => frame() },
     ];
     // The agent may have deleted some of them since.

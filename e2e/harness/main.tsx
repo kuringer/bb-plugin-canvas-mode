@@ -1,5 +1,6 @@
 // The real canvas page with stand-ins for what bb provides (composer, timeline, icons). ?t=<thread id>.
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import "../../app/bb-ds.css";
 import { CanvasPage } from "../../app/CanvasPage";
@@ -33,6 +34,8 @@ function Composer({ destination, onSubmit }: ComposerProps) {
       {destination(!text.trim())}
       <input placeholder="Say what to make or change" aria-label="Message" value={text} onChange={(e) => setText(e.target.value)} />
       <button className="ds-btn ds-btn-primary" disabled={!text.trim()} type="submit">Send</button>
+      {/* bb's menus open outside the plugin, but React brings their keys to it. */}
+      {createPortal(<div role="listbox" style={{ position: "fixed", right: 0, bottom: 0, opacity: 0, pointerEvents: "none" }}><div role="option" aria-selected="false" tabIndex={-1}>Sonnet</div></div>, document.body)}
     </form>
   );
 }

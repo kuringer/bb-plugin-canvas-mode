@@ -25,7 +25,7 @@
 .p-app .react-flow__node { font: inherit; text-align: left; cursor: default; }
 .p-app .react-flow__node:focus-visible { outline: 2px solid var(--ds-ring); outline-offset: 3px; border-radius: 10px; }
 .p-select-box { position: absolute; left: 0; top: 0; z-index: 4; box-sizing: border-box; border: 1px solid var(--ds-ring); border-radius: 2px; background: color-mix(in srgb, var(--ds-ring) 10%, transparent); pointer-events: none; }
-.p-canvas[data-selecting] .react-flow { touch-action: none; }
+.p-canvas[data-selecting] :is(.react-flow, .p-scroll) { touch-action: none; }
 .p-canvas[data-selecting]:not([data-hand]) .react-flow :is(.react-flow__pane, .react-flow__node, .p-head) { cursor: crosshair; }
 .p-canvas[data-selecting]:not([data-hand]) .react-flow__node.selected, .p-canvas[data-selecting]:not([data-hand]) .selected .p-head { cursor: grab; }
 

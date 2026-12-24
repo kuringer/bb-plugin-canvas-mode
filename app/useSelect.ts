@@ -45,29 +45,47 @@ export function useSelect({ root, nodes, setNodes, handsOn, surface, commenting,
   // Two modes of a click cannot be on at once.
   if (mode && commenting) setMode(false);
   const off = covered || commenting;
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  /** The frame is on the screen: a wheel moves the canvas, not a card. */
+  const [drawing, setDrawing] = useState(false);
   /** The drawn frame. */
   const box = useRef<HTMLDivElement>(null);
   const start = useRef(onStart);
   start.current = onStart;
   const selected = nodes.filter((n) => n.selected);
   const mark = useCallback((is: (n: ArtifactNode) => boolean) => setNodes((prev) => (prev.every((n) => !!n.selected === is(n)) ? prev : prev.map((n) => (!!n.selected === is(n) ? n : { ...n, selected: is(n) })))), [setNodes]);
+  /** The arrow keys move the marked cards from a card that has the focus. React Flow would move the view to a card off the screen. */
+  const focus = useCallback((ids: ReadonlySet<string>, first?: string) => {
+    const el = root.current;
+    if (!el) return;
+    const area = el.getBoundingClientRect();
+    const seen = Array.from(el.querySelectorAll<HTMLElement>(".react-flow__node")).filter((n) => {
+      const r = n.getBoundingClientRect();
+      return ids.has(n.dataset.id ?? "") && r.right > area.left && r.left < area.right && r.bottom > area.top && r.top < area.bottom;
+    });
+    (seen.find((n) => n.dataset.id === first) ?? seen[0] ?? el).focus({ preventScroll: true });
+  }, [root]);
   /** Only a press on a card that was already marked does something here: React Flow and the frame leave it as it is. */
   const click = (e: MouseEvent, node: ArtifactNode) => {
     if (!node.selected || e.metaKey || e.ctrlKey || e.shiftKey || commenting) return;
-    if (mode) mark((n) => n.id !== node.id && !!n.selected);
-    else if (selected.length > 1) mark((n) => n.id === node.id);
+    if (mode) {
+      mark((n) => n.id !== node.id && !!n.selected);
+      focus(new Set(selected.map((n) => n.id).filter((id) => id !== node.id)));
+    } else if (selected.length > 1) mark((n) => n.id === node.id);
   };
   useEffect(() => {
     const el = root.current;
     if (!el || off) return;
     const controller = new AbortController();
     const capture = { capture: true, signal: controller.signal };
-    type Gesture = { id: number; card: string | undefined; before: ReadonlySet<string>; from: XYPosition; down: XYPosition; at: XYPosition; on: string | null; drawing: boolean };
+    type Gesture = { id: number; card: string | undefined; before: ReadonlySet<string>; from: XYPosition; down: XYPosition; at: XYPosition; on: string | null; drawing: boolean; marked: ReadonlySet<string> };
     let now: Gesture | null = null;
     let frame = 0;
     /** The press belongs to us, React Flow must not hear of it. */
     let mine = false;
     let eatClick = false;
+    const inField = (t: EventTarget | null) => t instanceof Element && !!t.closest(".react-flow") && !!t.closest("textarea,input");
 
     const markIds = (ids: ReadonlySet<string>) => mark((n) => ids.has(n.id));
     const draw = () => {
@@ -84,7 +102,8 @@ export function useSelect({ root, nodes, setNodes, handsOn, surface, commenting,
       }
       // The start stays on its place of the canvas, also when a wheel moves the view.
       const rect = rectOf(g.from, flow.screenToFlowPosition(g.at));
-      markIds(new Set([...g.before, ...touched(flow.getNodes(), rect)]));
+      g.marked = new Set([...g.before, ...touched(flow.getNodes(), rect)]);
+      markIds(g.marked);
       const line = box.current;
       if (line) {
         const corner = flow.flowToScreenPosition(rect), { zoom } = flow.getViewport();
@@ -98,6 +117,7 @@ export function useSelect({ root, nodes, setNodes, handsOn, surface, commenting,
     function stop() {
       cancelAnimationFrame(frame);
       now = null;
+      setDrawing(false);
       if (box.current) box.current.hidden = true;
     }
     /** `keep` = false puts back what was marked before. */
@@ -110,26 +130,25 @@ export function useSelect({ root, nodes, setNodes, handsOn, surface, commenting,
         const ids = new Set(g.before);
         if (!ids.delete(g.card)) ids.add(g.card);
         markIds(ids);
-      } else {
-        // The last move may not have been drawn yet.
-        cancelAnimationFrame(frame);
-        if (keep) draw();
-        stop();
-        if (!keep) markIds(g.before);
+        return focus(ids, g.card);
       }
-      // The arrow keys move the marked cards from a card that has the focus.
-      const first = flow.getNodes().find((n) => n.selected && (!g.card || n.id === g.card)) ?? flow.getNodes().find((n) => n.selected);
-      (first && el.querySelector<HTMLElement>(`.react-flow__node[data-id="${first.id}"]`) || el).focus({ preventScroll: true });
+      // The last move may not have been drawn yet.
+      cancelAnimationFrame(frame);
+      if (keep) draw();
+      stop();
+      if (!keep) markIds(g.before);
+      focus(keep ? g.marked : g.before);
     };
 
+    // A frame by touch and a lost button have no click: the next press anywhere has its own.
+    window.addEventListener("pointerdown", () => { eatClick = false; }, capture);
     el.addEventListener("pointerdown", (e) => {
-      eatClick = false;
       if (!e.isPrimary) return;
       mine = false;
       const t = e.target;
       // With Cmd, Ctrl, Alt or Space it is React Flow's click or a pan.
-      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.altKey || !(mode || e.shiftKey) || el.dataset.hand) return;
-      if (!(t instanceof Element) || !t.closest(".react-flow") || t.closest("textarea,input")) return;
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.altKey || !(modeRef.current || e.shiftKey) || el.dataset.hand) return;
+      if (!(t instanceof Element) || !t.closest(".react-flow") || inField(t)) return;
       const card = t.closest<HTMLElement>(".react-flow__node")?.dataset.id;
       const before = new Set(flow.getNodes().filter((n) => n.selected).map((n) => n.id));
       // In the mode a marked card is the handle of the whole group.
@@ -137,7 +156,7 @@ export function useSelect({ root, nodes, setNodes, handsOn, surface, commenting,
       mine = true;
       eatClick = true;
       const at = { x: e.clientX, y: e.clientY };
-      now = { id: e.pointerId, card, before, from: flow.screenToFlowPosition(at), down: at, at, on: surface.current, drawing: false };
+      now = { id: e.pointerId, card, before, from: flow.screenToFlowPosition(at), down: at, at, on: surface.current, drawing: false, marked: before };
       el.focus({ preventScroll: true });
       start.current();
     }, capture);
@@ -160,6 +179,7 @@ export function useSelect({ root, nodes, setNodes, handsOn, surface, commenting,
       now.at = { x: e.clientX, y: e.clientY };
       if (now.drawing || Math.hypot(now.at.x - now.down.x, now.at.y - now.down.y) < THRESHOLD) return;
       now.drawing = true;
+      setDrawing(true);
       draw();
     }, capture);
     window.addEventListener("pointerup", (e) => { if (e.pointerId === now?.id) end(true); }, capture);
@@ -172,18 +192,22 @@ export function useSelect({ root, nodes, setNodes, handsOn, surface, commenting,
       end(false);
     }, capture);
     window.addEventListener("click", (e) => {
-      if (!eatClick) return;
+      // A click into the text of a note is only for its caret, React Flow would leave the note marked alone.
+      if (inField(e.target) && (modeRef.current || e.shiftKey)) return e.stopPropagation();
+      // The keyboard clicks too (detail 0), also after a gesture that ended without a click.
+      if (!eatClick || e.detail === 0) return;
       eatClick = false;
+      e.preventDefault();
       e.stopPropagation();
     }, capture);
     // Two quick clicks here mark and unmark. They do not open a card or add a note.
     el.addEventListener("dblclick", (e) => {
-      if ((mode || e.shiftKey) && e.target instanceof Element && e.target.closest(".react-flow") && !e.target.closest("textarea,input")) e.stopPropagation();
+      if ((modeRef.current || e.shiftKey) && e.target instanceof Element && e.target.closest(".react-flow") && !inField(e.target)) e.stopPropagation();
     }, capture);
     return () => {
       controller.abort();
       stop();
     };
-  }, [root, handsOn, surface, mode, off, flow, mark]);
-  return { box, selected, many: mode || selected.length > 1, selecting: mode, setSelecting: setMode, mark, click };
+  }, [root, handsOn, surface, off, flow, mark, focus]);
+  return { box, selected, many: mode || selected.length > 1, drawing, selecting: mode, setSelecting: setMode, mark, click };
 }
