@@ -1,0 +1,220 @@
+// Marking many cards: Shift, the Select mode, the bar and what the agent gets.
+import { expect, type Page, test } from "@playwright/test";
+import { box, card, node, placeOf, saved, settled, shot, start, text, undo } from "./actions";
+
+const three = [text("One", 0), text("Two", 320), text("Three", 640)];
+const marked = (page: Page) => page.locator("article[data-selected]");
+const bar = (page: Page) => page.getByRole("toolbar", { name: "Selection" });
+const mode = (page: Page) => page.getByRole("button", { name: "Select S" });
+const view = (page: Page) => page.locator(".react-flow__viewport").evaluate((e: HTMLElement) => e.style.transform);
+const painted = (page: Page) => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+/** From a point left above `from` to the middle of `to`: it only touches the last one. */
+async function frame(page: Page, from: string, to: string, up = true) {
+  const a = await box(node(page, from)), b = await box(node(page, to));
+  await page.mouse.move(a.x - 20, a.y - 20);
+  await page.mouse.down();
+  await page.mouse.move(b.x + 30, b.y + 30, { steps: 5 });
+  await painted(page);
+  if (up) await page.mouse.up();
+}
+
+test("Shift draws a frame that adds the cards it touches; Shift + click takes one out", async ({ page }) => {
+  await start(page, three);
+  await card(page, "Three").locator(".p-head").click();
+  const before = await view(page);
+  await page.keyboard.down("Shift");
+  await frame(page, "One", "Two", false);
+  await expect(page.locator(".p-select-box")).toBeVisible();
+  await shot(page, "select-frame");
+  await page.mouse.up();
+  await expect(page.locator(".p-select-box")).toBeHidden();
+  await expect(marked(page)).toHaveCount(3);
+  // The click after a frame must not mark or clear anything, and the next one works at once.
+  await card(page, "Two").locator(".p-head").click();
+  await expect(marked(page)).toHaveCount(2);
+  await card(page, "Two").locator(".p-head").click();
+  await expect(marked(page)).toHaveCount(3);
+  await card(page, "One").locator(".p-head").click();
+  await page.keyboard.up("Shift");
+  await expect(bar(page)).toContainText("2 selected");
+  expect(await view(page)).toBe(before);
+  // Corners would resize only one of them.
+  await expect(page.locator(".p-resize-handle")).toHaveCount(0);
+  // A plain click on one of them leaves only that one.
+  await card(page, "Three").locator(".p-head").click();
+  await expect(marked(page)).toHaveCount(1);
+  await expect(marked(page)).toContainText("Three");
+  await expect(page.locator(".p-resize-handle")).not.toHaveCount(0);
+});
+
+test("the Select mode needs no key: click, frame, drag of the group, one undo", async ({ page }) => {
+  const a = await start(page, three);
+  await mode(page).click();
+  await expect(bar(page)).toContainText("Click cards or drag a frame over them");
+  await shot(page, "select-empty");
+  const before = await view(page);
+  await card(page, "One").locator(".p-body").click();
+  await card(page, "Three").locator(".p-body").click();
+  await expect(bar(page)).toContainText("2 selected");
+  await shot(page, "select-two");
+  // Click on the empty canvas keeps the work, a double click opens and creates nothing.
+  await page.locator(".react-flow__pane").click({ position: { x: 5, y: 300 } });
+  await page.locator(".react-flow__pane").dblclick({ position: { x: 5, y: 300 } });
+  await expect(marked(page)).toHaveCount(2);
+  await expect(page.locator("article")).toHaveCount(3);
+  const places = [await placeOf(page, "One"), await placeOf(page, "Two"), await placeOf(page, "Three")];
+  const h = await box(card(page, "Three").locator(".p-body"));
+  await page.mouse.move(h.x + 60, h.y + 60);
+  await page.mouse.down();
+  await page.mouse.move(h.x + 60, h.y + 130, { steps: 5 });
+  await page.mouse.up();
+  const now = [await placeOf(page, "One"), await placeOf(page, "Two"), await placeOf(page, "Three")];
+  expect(now[0]?.[1]).toBeGreaterThan(places[0]?.[1] ?? 0);
+  expect(now[2]?.[1]).toBeGreaterThan(places[2]?.[1] ?? 0);
+  expect(now[1]).toEqual(places[1]);
+  await expect(marked(page)).toHaveCount(2);
+  await expect.poll(async () => (await saved(a, "One")).y).toBe(now[0]?.[1]);
+  await undo(page);
+  await expect.poll(async () => [await placeOf(page, "One"), await placeOf(page, "Three")]).toEqual([places[0], places[2]]);
+  // A click on a marked card takes it out.
+  await card(page, "Three").locator(".p-body").click();
+  await expect(bar(page)).toContainText("1 selected");
+  await frame(page, "One", "Three");
+  await expect(bar(page)).toContainText("3 selected");
+  expect(await view(page)).toBe(before);
+  await page.keyboard.press("Escape");
+  await expect(marked(page)).toHaveCount(0);
+  await expect(mode(page)).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await expect(mode(page)).toHaveAttribute("aria-pressed", "false");
+});
+
+test("Escape gives up a frame, arrows move what a frame marked", async ({ page }) => {
+  const a = await start(page, three);
+  await card(page, "Three").locator(".p-head").click();
+  await page.keyboard.press("s");
+  await frame(page, "One", "Two", false);
+  await expect(marked(page)).toHaveCount(3);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(marked(page)).toHaveCount(1);
+  await expect(mode(page)).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Clear the selection" }).click();
+  await expect(marked(page)).toHaveCount(0);
+  await frame(page, "One", "Two");
+  await expect(marked(page)).toHaveCount(2);
+  const [x = 0] = await placeOf(page, "One");
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(async () => (await saved(a, "One")).x).toBeGreaterThan(x);
+  expect((await saved(a, "Two")).x - (await saved(a, "One")).x).toBe(320);
+  expect((await saved(a, "Three")).x).toBe(640);
+});
+
+test("a frame follows a wheel and moves the canvas at its edge", async ({ page }) => {
+  await start(page, [...three, text("Far", 1500)]);
+  await page.getByRole("button", { name: "Zoom to 100%" }).click();
+  await settled(page);
+  await mode(page).click();
+  const pane = await box(page.locator(".p-canvas"));
+  await page.locator(".react-flow__pane").evaluate((e) => e.dispatchEvent(new WheelEvent("wheel", { deltaX: -2000, bubbles: true, cancelable: true })));
+  await painted(page);
+  await page.mouse.move(pane.x + 200, pane.y + 100);
+  await page.mouse.down();
+  await page.mouse.move(pane.x + 300, pane.y + pane.height / 2, { steps: 3 });
+  await painted(page);
+  const wide = (await box(page.locator(".p-select-box"))).width;
+  await page.mouse.wheel(40, 0);
+  await painted(page);
+  expect((await box(page.locator(".p-select-box"))).width).toBeCloseTo(wide + 40, 0);
+  await page.mouse.move(pane.x + pane.width - 3, pane.y + pane.height / 2, { steps: 3 });
+  await expect.poll(() => marked(page).count(), { timeout: 10_000 }).toBeGreaterThan(0);
+  await page.mouse.up();
+  const still = await view(page);
+  await painted(page);
+  expect(await view(page)).toBe(still);
+});
+
+test("more than 4 marked cards are 1 chip, the message is about all of them", async ({ page }) => {
+  const names = ["A1", "A2", "A3", "A4", "A5", "A6"];
+  const a = await start(page, names.map((n, i) => text(n, i * 280)));
+  await mode(page).click();
+  await page.getByRole("button", { name: "Select all" }).click();
+  await expect(bar(page)).toContainText("6 selected");
+  const about = page.getByRole("list", { name: "Message is about" });
+  await expect(about.getByRole("listitem")).toHaveText(["6 cards"]);
+  await shot(page, "select-many");
+  const { context } = await a.say("Make them shorter");
+  for (const name of names) expect(context.split("Selected, the message is about these")[1]).toContain(name);
+  await about.getByRole("button", { name: "Unselect all" }).click();
+  await expect(marked(page)).toHaveCount(0);
+});
+
+test("Select and Comment exclude each other; a note that is open is saved and closed", async ({ page }) => {
+  const a = await start(page, three);
+  await page.keyboard.press("s");
+  await page.keyboard.press("c");
+  await expect(mode(page)).toHaveAttribute("aria-pressed", "false");
+  await mode(page).click();
+  await expect(page.locator(".p-canvas")).not.toHaveAttribute("data-commenting");
+  await mode(page).click();
+  await page.getByRole("button", { name: "Note", exact: true }).click();
+  await page.getByLabel("Note text").fill("Remember this");
+  await page.getByLabel("Note text").press("Shift+S");
+  await expect(mode(page)).toHaveAttribute("aria-pressed", "false");
+  await page.getByLabel("Note text").fill("Remember this");
+  await page.keyboard.down("Shift");
+  await card(page, "One").locator(".p-head").click();
+  await page.keyboard.up("Shift");
+  await expect(page.getByLabel("Note text")).toHaveCount(0);
+  await expect(card(page, "One").locator("article")).toHaveAttribute("data-selected");
+  await expect.poll(async () => JSON.stringify(await a.post("rpc/canvas"))).toContain("Remember this");
+});
+
+for (const [width, height] of [[560, 720], [900, 700]] as const) {
+  test(`in a window ${width} px wide every action stays in the bar, off the other controls`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await start(page, three);
+    await mode(page).click();
+    await page.getByRole("button", { name: "Select all" }).click();
+    await expect(bar(page)).toContainText("3 selected");
+    await shot(page, `select-${width}`);
+    const b = await box(bar(page));
+    for (const button of await bar(page).getByRole("button").all()) {
+      const { x, y, width: w, height: h } = await box(button);
+      expect(x + w).toBeLessThanOrEqual(b.x + b.width);
+      expect(y + h).toBeLessThanOrEqual(b.y + b.height);
+    }
+    for (const other of [page.getByRole("toolbar", { name: "Canvas" }), page.locator(".p-pill")]) {
+      const o = await box(other);
+      expect(b.x + b.width <= o.x || b.y >= o.y + o.height || b.y + b.height <= o.y).toBe(true);
+    }
+  });
+}
+
+test.describe("touch", () => {
+  test.use({ hasTouch: true });
+  test("one finger marks, two fingers still zoom", async ({ page }) => {
+    await start(page, three);
+    await mode(page).tap();
+    await card(page, "Two").locator(".p-body").tap();
+    await expect(marked(page)).toHaveCount(1);
+    const one = await box(node(page, "One"));
+    const before = await view(page);
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", ...touchPoints: { x: number; y: number; id?: number }[]) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+    await touch("touchStart", { x: one.x - 15, y: one.y - 15 });
+    for (const d of [10, 25, 40]) await touch("touchMove", { x: one.x + d, y: one.y + d });
+    await painted(page);
+    await touch("touchEnd");
+    await expect(marked(page)).toHaveCount(2);
+    expect(await view(page)).toBe(before);
+    const at = { x: one.x + 20, y: one.y - 40 };
+    await touch("touchStart", { ...at, id: 0 });
+    await touch("touchStart", { ...at, id: 0 }, { x: at.x + 60, y: at.y, id: 1 });
+    for (const d of [80, 110, 140]) await touch("touchMove", { ...at, id: 0 }, { x: at.x + d, y: at.y, id: 1 });
+    await touch("touchEnd");
+    await expect.poll(() => view(page)).not.toBe(before);
+    await expect(page.locator(".p-select-box")).toBeHidden();
+    await expect(marked(page)).toHaveCount(2);
+  });
+});

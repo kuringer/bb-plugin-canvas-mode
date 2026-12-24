@@ -1,5 +1,6 @@
 .p-canvas .p-controls .p-comment-mode[aria-pressed=true] { color: var(--ds-violet); background: var(--ds-violet-bg); box-shadow: none; }
-.p-app .p-comment-mode .ds-kbd { color: inherit; background: color-mix(in srgb, currentColor 10%, transparent); }
+.p-canvas .p-controls .p-select-mode[aria-pressed=true] { color: var(--ds-bg); background: var(--ds-fg); box-shadow: none; }
+.p-app :is(.p-comment-mode, .p-select-mode) .ds-kbd { color: inherit; background: color-mix(in srgb, currentColor 10%, transparent); }
 .p-comment-tip { pointer-events: none; font-size: var(--ds-fs-head); color: var(--ds-mfg); }
 @container (max-width: 760px) { .p-comment-tip { display: none; } }
 
@@ -8,7 +9,6 @@
 .p-canvas[data-commenting] :is(.p-head,.p-body,.p-note) { cursor: pointer; }
 .p-canvas[data-commenting] :is(.p-text,.p-note-text,.p-text *) { user-select: text; cursor: text; }
 .p-canvas[data-commenting] ::selection { background: color-mix(in srgb, var(--ds-violet) 22%, transparent); }
-.p-canvas[data-commenting] .react-flow__nodesselection { display: none; }
 .p-pin, .p-part-box, .p-part-hover, .p-word-mark { box-sizing: border-box; position: absolute; z-index: 3; pointer-events: none; }
 .p-part-box, .p-part-hover { border: 1.5px solid var(--ds-violet); border-radius: 5px; }
 .p-part-hover { border-width: 2px; }

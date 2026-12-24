@@ -6,7 +6,7 @@ import type { MenuItem } from "./ContextMenu";
 import { useHost } from "./host";
 import { motion } from "./motion";
 
-export function TopBar({ folder, full, working, over, actions, onGo }: {
+export function TopBar({ folder, full, working, over, actions, marking, marked, onMark, onGo }: {
   folder: Artifact | undefined;
   full: Artifact | undefined;
   /** The agent works on the card in the full view. */
@@ -14,10 +14,16 @@ export function TopBar({ folder, full, working, over, actions, onGo }: {
   /** Dragged cards are over the path. */
   over: boolean;
   actions: MenuItem[];
+  /** The Select mode is on. */
+  marking: boolean;
+  /** How many cards. */
+  marked: number;
+  onMark(all: boolean): void;
   /** null = the canvas. */
   onGo(folder: string | null): void;
 }) {
   const { mode } = useComments();
+  const { Icon } = useHost();
   return (
     <div className="p-top">
       {folder || full ? (
@@ -27,8 +33,16 @@ export function TopBar({ folder, full, working, over, actions, onGo }: {
           {full ? <><i>/</i><strong>{full.title}</strong>{working ? <span className="p-crumb-work">agent is working</span> : null}</> : null}
         </nav>
       ) : null}
-      {actions.length > 0 ? (
+      {actions.length > 0 || marking ? (
         <div className="p-bar" role="toolbar" aria-label="Selection">
+          {marked > 1 || (marking && marked > 0) ? (
+            <span className="p-marked">
+              <span role="status">{marked} selected</span>
+              <button type="button" aria-label="Clear the selection" title="Clear the selection" onClick={() => onMark(false)}><Icon name="X" className="ds-ic" /></button>
+            </span>
+          ) : null}
+          {marking && marked === 0 ? <span className="p-select-tip">Click cards or drag a frame over them</span> : null}
+          {marking ? <button type="button" onClick={() => onMark(true)}>Select all</button> : null}
           {actions.map((a) => <button key={a.label} type="button" data-danger={a.danger || undefined} onClick={(e) => a.run(e.currentTarget)}>{a.label}</button>)}
         </div>
       ) : null}
@@ -37,12 +51,13 @@ export function TopBar({ folder, full, working, over, actions, onGo }: {
   );
 }
 
-export function ViewControls({ onFit, onNote }: { onFit(): void; onNote(): void }) {
+export function ViewControls({ selecting, onSelect, onFit, onNote }: { selecting: boolean; onSelect(): void; onFit(): void; onNote(): void }) {
   const { Icon } = useHost();
   const flow = useReactFlow();
   const { zoom } = useViewport();
   return (
     <div className="p-controls" role="toolbar" aria-label="Canvas">
+      <button type="button" className="ds-tab p-select-mode" aria-pressed={selecting} aria-keyshortcuts="S" onClick={onSelect}>Select <kbd className="ds-kbd">S</kbd></button>
       <CommentMode />
       <button type="button" className="ds-tab" onClick={onNote}><Icon name="canvas-mode/note" className="ds-ic" />Note</button>
       <span className="p-sep" />

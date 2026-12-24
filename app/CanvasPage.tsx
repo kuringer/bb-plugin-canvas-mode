@@ -8,10 +8,11 @@ import { ArtifactCard, CardContext } from "./ArtifactCard";
 import { CommentContext, CommentOverlay, useAnnotations } from "./Comments";
 import { NOTE, useCanvasMenu } from "./canvasMenu";
 import { Dock } from "./Dock";
+import { EmptySurface } from "./EmptySurface";
 import { DropContext, FolderCard } from "./Folder";
 import { FullView } from "./FullView";
 import { type Host, HostContext, type SendRequest, useHost } from "./host";
-import { motion } from "./motion";
+import { afterPaint } from "./motion";
 import { type ArtifactNode, keepSame, NONE } from "./nodes";
 import { TopBar, ViewControls } from "./TopBar";
 import { TrashPanel } from "./TrashPanel";
@@ -20,10 +21,12 @@ import { useCanvasKeys, useHand } from "./useCanvasKeys";
 import { useCardDrag } from "./useCardDrag";
 import { DropLayer, useDrop } from "./useDrop";
 import { useFrameGuard } from "./useFrameGuard";
+import { useFraming } from "./useFraming";
 import { useKeyMoves } from "./useKeyMoves";
 import { addedText, useNotice } from "./useNotice";
 import { useOrganize } from "./useOrganize";
 import { usePlaces } from "./usePlaces";
+import { useSelect } from "./useSelect";
 import { useUndo } from "./useUndo";
 import { inputProps, useWheel } from "./useWheel";
 import "./canvas.css";
@@ -32,7 +35,6 @@ import "./organize.css";
 const nodeTypes: NodeTypes = { artifact: ArtifactCard, folder: FolderCard };
 /** The user touched the view this recently: a new artifact must not move it away from them. */
 const HANDS_ON_MS = 4000;
-const afterPaint = (run: () => void) => requestAnimationFrame(() => requestAnimationFrame(run));
 
 function Canvas({ threadId }: { threadId: string }) {
   const { client, changed, thread, send } = useHost();
@@ -65,29 +67,7 @@ function Canvas({ threadId }: { threadId: string }) {
     return false;
   }, []);
 
-  const frame = useCallback((ids?: string[], duration = 300) => {
-    // Reserve two chip rows before the first pick. Once visible, they are part of the measured dock.
-    const bottom = (dock.current?.offsetHeight ?? 160) + (dock.current?.querySelector(".p-chips") ? 28 : 100);
-    void flow.fitView({ ...(ids ? { nodes: ids.map((id) => ({ id })) } : {}), padding: { top: "64px", left: "32px", right: "32px", bottom: `${bottom}px` }, maxZoom: 1, minZoom: 0.15, duration: motion(duration) });
-  }, [flow]);
-  // bb's composer and messages load after the canvas and make the dock taller, bb's bottom bar makes the canvas lower: until the user touches the view, it adapts.
-  useEffect(() => {
-    if (!dock.current || !root.current) return;
-    const size = new ResizeObserver(() => {
-      root.current?.style.setProperty("--p-dock-h", `${dock.current?.offsetHeight ?? 0}px`);
-      if (snapshotRef.current?.artifacts.length && handsOn.current === 0 && !view.current.full) frame();
-    });
-    size.observe(dock.current);
-    size.observe(root.current);
-    return () => size.disconnect();
-  }, [frame]);
-  const visible = useCallback((a: Box) => {
-    const area = root.current?.getBoundingClientRect();
-    if (!area) return true;
-    const from = flow.flowToScreenPosition({ x: a.x, y: a.y });
-    const to = flow.flowToScreenPosition({ x: a.x + a.w, y: a.y + a.h });
-    return from.x >= area.left && from.y >= area.top && to.x <= area.right && to.y <= area.bottom - (dock.current?.offsetHeight ?? 0);
-  }, [flow]);
+  const { frame, visible, middle } = useFraming({ root, dock, handsOn, adapts: useCallback(() => !!snapshotRef.current?.artifacts.length && !view.current.full, []) });
 
   const applyRef = useRef<(s: Snapshot) => void>(() => {});
   const goRef = useRef<(to: string | null, focus?: string[]) => void>(() => {});
@@ -209,18 +189,18 @@ function Canvas({ threadId }: { threadId: string }) {
       fail("The note was not added")(e);
     }
   }, [client, threadId, apply, run, fail, undo]);
-  const middle = () => {
-    const r = root.current?.getBoundingClientRect();
-    return flow.screenToFlowPosition({ x: (r?.left ?? 0) + (r?.width ?? 0) / 2, y: (r?.top ?? 0) + ((r?.height ?? 0) - (dock.current?.offsetHeight ?? 0)) / 2 });
-  };
 
   const offerSave = useCallback((note: () => Promise<boolean>) => {
     noteSaves.current.add(note);
     return () => void noteSaves.current.delete(note);
   }, []);
   const working = useMemo(() => (thread?.busy ? new Set(snapshot?.working) : NONE), [thread?.busy, snapshot?.working]);
+  const comments = useAnnotations({ root, threadId, snapshot, apply, setEditing, fail });
+  const stopComments = () => { if (comments.mode) comments.toggle(); };
+  const { selected, many, selecting, setSelecting, mark, ...select } = useSelect({ root, nodes, setNodes, handsOn, surface: folderRef, commenting: comments.mode, off: !!full, onStart: () => setEditing(null) });
   const cards = useMemo(() => ({
     working,
+    many,
     editing,
     setEditing,
     full: full?.id ?? null,
@@ -238,12 +218,10 @@ function Canvas({ threadId }: { threadId: string }) {
       const changed = (["x", "y", "w", "h"] as const).filter((k) => to[k] !== from?.[k]);
       save([{ id, ...Object.fromEntries(changed.map((k) => [k, to[k]])) }]);
     },
-  }), [working, editing, setEditing, full, setFull, go, rename, offerSave, client, threadId, save, gesture]);
+  }), [working, many, editing, setEditing, full, setFull, go, rename, offerSave, client, threadId, save, gesture]);
 
-  const comments = useAnnotations({ root, threadId, snapshot, apply, setEditing, fail });
   const all = snapshot?.artifacts ?? [];
   const fullCard = all.find((a) => a.id === full?.id);
-  const selected = nodes.filter((n) => n.selected);
   const menu = useCanvasMenu({ nodes, setNodes, folder, folders: all.filter((a) => a.kind === "folder"), editing, setEditing, setFull, go, comments, addNote, frame, organize });
   const submit = async (request: SendRequest) => {
     if (!await comments.flush()) throw new Error("The comment was not saved. Try to send it again.");
@@ -261,7 +239,7 @@ function Canvas({ threadId }: { threadId: string }) {
   };
 
   const { press, own } = useCanvasKeys({
-    selected, folder, full: !!full, editing, commenting: comments.mode, setNodes, setEditing, setFull, go, organize,
+    selected, folder, full: !!full, editing, commenting: comments.mode, selecting, setSelecting, setNodes, setEditing, setFull, go, organize,
     undo: () => {
       if (!undo.any()) return false;
       dismiss();
@@ -270,11 +248,13 @@ function Canvas({ threadId }: { threadId: string }) {
     },
   });
 
+  const busy = editing || full || comments.mode || drop.drag;
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: shortcuts of the whole canvas, every action also has a button
     <div
       className="p-canvas"
       data-commenting={comments.mode || undefined}
+      data-selecting={selecting || undefined}
       data-over={drop.target ? "" : undefined}
       ref={root}
       tabIndex={-1}
@@ -301,20 +281,18 @@ function Canvas({ threadId }: { threadId: string }) {
           onNodesChange={keys.moveNodes}
           onNodeDragStart={(e, _, moved) => startDrag(e, moved)}
           onNodeDragStop={(_, __, moved) => stopDrag(moved)}
-          onSelectionDragStart={(e, moved) => startDrag(e, moved)}
-          onSelectionDragStop={(_, moved) => stopDrag(moved)}
+          onNodeClick={select.click}
           autoPanOnNodeDrag={drop.target === null}
           onNodesDelete={(gone) => remove(gone.map((n) => n.id))}
           nodesDraggable={!comments.mode}
           nodesFocusable={!comments.mode}
           elementsSelectable={!comments.mode}
-          selectionKeyCode={comments.mode ? null : "Shift"}
+          selectionKeyCode={null}
           deleteKeyCode={editing || full || comments.mode ? null : ["Delete", "Backspace"]}
           onMove={(e) => { if (e) handsOn.current = Date.now(); }}
           onMoveEnd={(e) => { if (e) handsOn.current = Date.now(); }}
           onPaneClick={() => setEditing(null)}
           onNodeContextMenu={(e, node) => menu.open(e, [node])}
-          onSelectionContextMenu={menu.open}
           onPaneContextMenu={(e) => menu.open(e, [])}
           {...inputProps}
           nodesConnectable={false}
@@ -327,28 +305,26 @@ function Canvas({ threadId }: { threadId: string }) {
         {fullCard ? <FullView artifact={fullCard} cards={readingOrder(all.filter((a) => a.parent === fullCard.parent && a.kind !== "folder"))} from={full?.from ?? null} /> : null}
       </CardContext.Provider>
       {error ? <div className="ds-banner p-error" role="alert"><span>{error}</span><button type="button" className="ds-btn" onClick={load}>Try again</button></div> : null}
-      {snapshot && nodes.length === 0 && !drop.drag ? (
-        <div className="p-empty">
-          <h2>{folder === null ? "The canvas is empty" : "The folder is empty"}</h2>
-          <p>{folder === null ? "Tell the agent below what to make. Double-click the canvas to add a note." : "Drag cards into it, or tell the agent below what to make here."}</p>
-        </div>
-      ) : null}
+      {snapshot && nodes.length === 0 && !drop.drag ? <EmptySurface folder={folder !== null} /> : null}
       <TopBar
         folder={all.find((a) => a.id === folder)}
         full={fullCard}
         working={!!fullCard && working.has(fullCard.id)}
         over={drop.target?.kind === "canvas"}
-        actions={editing || full || comments.mode || drop.drag ? [] : menu.actions()}
+        actions={busy ? [] : menu.actions()}
+        marking={selecting && !fullCard && !drop.drag}
+        marked={busy ? 0 : selected.length}
+        onMark={(on) => mark(() => on)}
         onGo={(to) => (to === folder ? setFull(null) : go(to))}
       />
-      {fullCard ? null : <ViewControls onFit={() => frame()} onNote={() => { if (comments.mode) comments.toggle(); void addNote(middle()); }} />}
+      {fullCard ? null : <ViewControls selecting={selecting} onSelect={() => { stopComments(); setSelecting(!selecting); }} onFit={() => frame()} onNote={() => { stopComments(); void addNote(middle()); }} />}
       <Dock
         ref={dock}
         threadId={threadId}
         selected={fullCard ? [fullCard] : selected.map((n) => n.data.artifact)}
         full={!!fullCard}
         notice={notice}
-        onUnselect={(id) => setNodes((prev) => prev.map((n) => (n.id === id ? { ...n, selected: false } : n)))}
+        onUnselect={(id) => mark((n) => id !== undefined && n.id !== id && !!n.selected)}
         onSubmit={submit}
       />
       {fullCard || drop.drag ? null : (
@@ -360,6 +336,7 @@ function Canvas({ threadId }: { threadId: string }) {
           onEmpty={organize.empty}
         />
       )}
+      <div className="p-select-box" ref={select.box} hidden />
       <DropLayer root={root} folder={folder} drop={drop} />
       <CommentOverlay />
       {menu.view}

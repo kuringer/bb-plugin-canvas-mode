@@ -55,6 +55,7 @@ export function useCanvasMenu({ nodes, setNodes, folder, folders, editing, setEd
     void addNote({ x: x + NOTE.w / 2, y: y + NOTE.h / 2 });
   };
   const all = nodes.map((n) => n.id);
+  const markAll = () => setNodes((prev) => prev.map((n) => ({ ...n, selected: true })));
   const moveItems = (ids: string[]): MenuItem[] => [
     ...(folder === null ? [] : [{ label: "Canvas", run: () => organize.moveTo(ids, null) }]),
     ...folders.filter((f) => f.id !== folder).map((f) => ({ id: f.id, label: f.title, run: () => organize.moveTo(ids, f.id) })),
@@ -64,7 +65,7 @@ export function useCanvasMenu({ nodes, setNodes, folder, folders, editing, setEd
     if (asked.length === 0) return [
       { label: "Add note here", run: () => noteAt({ x, y }) },
       ...(folder === null ? [{ label: "New folder here", run: () => void organize.group([], flow.screenToFlowPosition({ x, y })) }] : [{ label: "Back to the canvas", keys: "esc", run: () => go(null) }]),
-      ...(all.length > 1 ? [{ label: "Tidy up", run: () => organize.tidyUp(all) }] : []),
+      ...(all.length > 1 ? [{ label: "Select all", keys: "⌘A", run: markAll }, { label: "Tidy up", run: () => organize.tidyUp(all) }] : []),
       { label: "Show whole canvas", run: () => frame() },
     ];
     // The agent may have deleted some of them since.

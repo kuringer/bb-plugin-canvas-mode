@@ -8,6 +8,8 @@ import type { ArtifactNode } from "./nodes";
 
 type CardActions = {
   working: ReadonlySet<string>;
+  /** The user marks more cards: no corners to resize 1 of them. */
+  many: boolean;
   /** The note the user writes, or the folder they rename. */
   editing: string | null;
   setEditing(id: string | null): void;
@@ -117,7 +119,7 @@ export const ArtifactCard = memo(function ArtifactCard({ id, data, selected, wid
   return (
     <>
       <NodeResizer
-        isVisible={selected && !editing && !parts.mode}
+        isVisible={selected && !card.many && !editing && !parts.mode}
         minWidth={MIN_W}
         minHeight={MIN_H}
         lineClassName="p-resize-line"

@@ -48,13 +48,17 @@ function useNewestInView(open: boolean) {
   return ref;
 }
 
+/** More marked cards are 1 chip, or the list would cover the canvas. */
+const CHIPS = 4;
+
 export function Dock({ threadId, selected, full, notice, onUnselect, onSubmit, ref }: {
   threadId: string;
   selected: readonly Artifact[];
   /** The message is about the card in the full view: it cannot be unselected and the messages make room. */
   full: boolean;
   notice: Notice | null;
-  onUnselect(id: string): void;
+  /** Without an id all of them. */
+  onUnselect(id?: string): void;
   onSubmit(request: SendRequest): Promise<void>;
   ref: Ref<HTMLDivElement>;
 }) {
@@ -116,7 +120,12 @@ export function Dock({ threadId, selected, full, notice, onUnselect, onSubmit, r
         destination={(empty) =>
           selected.length > 0 || comments.some((c) => c.state === "draft") ? (
             <ul className="p-chips" aria-label="Message is about">
-              {selected.map((a) => (
+              {selected.length > CHIPS ? (
+                <li className="ds-tag ds-tag-neutral" title={selected.map(nameOf).join("\n")}>
+                  <span>{selected.length} cards</span>
+                  <button type="button" aria-label="Unselect all" onClick={() => onUnselect()}><Icon name="X" className="ds-ic" /></button>
+                </li>
+              ) : selected.map((a) => (
                 <li key={a.id} className="ds-tag ds-tag-neutral" title={`${a.title} (${a.kind})`}>
                   <span>{nameOf(a)}</span>
                   {full ? null : <button type="button" aria-label={`Unselect: ${nameOf(a)}`} onClick={() => onUnselect(a.id)}><Icon name="X" className="ds-ic" /></button>}

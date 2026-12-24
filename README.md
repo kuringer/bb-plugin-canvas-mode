@@ -22,7 +22,8 @@ bb plugin install git:https://github.com/kuringer/bb-plugin-canvas-mode
 | Add a note | double-click the canvas, or the Note button |
 | Move, resize | drag a card, drag the corner of a selected card |
 | Delete | drag to the trash in the corner, or `Backspace` |
-| Make a folder | mark cards with `Shift` + drag, then drag them to the other corner, or `Cmd/Ctrl+G` |
+| Select many cards | `S`, then click cards or drag a frame over them (`Esc` ends it); or hold `Shift` and do the same. Then drag, move, delete or ask for a change of all of them |
+| Make a folder | select cards, then drag them to the other corner, or `Cmd/Ctrl+G` |
 | Put a card into a folder | drop it on the folder; stay over the folder and it opens |
 | Open a folder, go back | double-click it, `Esc` |
 | Take a folder apart, rename it | `Shift+Cmd/Ctrl+G`, `F2` |

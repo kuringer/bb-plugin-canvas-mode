@@ -3,7 +3,7 @@ import { type Dispatch, type SetStateAction, useCallback, useEffect, useRef } fr
 import type { ArtifactNode } from "./nodes";
 import type { useOrganize } from "./useOrganize";
 
-type Key = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "shiftKey" | "target">;
+type Key = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey" | "repeat" | "target">;
 type Options = {
   selected: readonly ArtifactNode[];
   /** The open folder. */
@@ -12,6 +12,9 @@ type Options = {
   /** The note or the folder name the user writes. */
   editing: string | null;
   commenting: boolean;
+  /** The Select mode. */
+  selecting: boolean;
+  setSelecting(on: boolean): void;
   setNodes: Dispatch<SetStateAction<ArtifactNode[]>>;
   setEditing(id: string | null): void;
   setFull(id: string | null): void;
@@ -66,7 +69,7 @@ export function useHand(root: React.RefObject<HTMLElement | null>, full: boolean
 }
 
 /** `press` says false for a key it does not know. `own` = the user clicked or focused something on the canvas. */
-export function useCanvasKeys({ selected, folder, full, editing, commenting, setNodes, setEditing, setFull, go, organize, undo }: Options) {
+export function useCanvasKeys({ selected, folder, full, editing, commenting, selecting, setSelecting, setNodes, setEditing, setFull, go, organize, undo }: Options) {
   const press = (e: Key): boolean => {
     const target = e.target as HTMLElement;
     const mod = e.metaKey || e.ctrlKey;
@@ -82,12 +85,14 @@ export function useCanvasKeys({ selected, folder, full, editing, commenting, set
     if (e.key === "Escape") {
       if (editing) setEditing(null);
       else if (ids.length) setNodes((prev) => prev.map((n) => (n.selected ? { ...n, selected: false } : n)));
+      else if (selecting) setSelecting(false);
       else if (folder !== null) go(null);
       else return false;
       return true;
     }
     if (commenting) return false;
-    if (mod && key === "a") setNodes((prev) => prev.map((n) => ({ ...n, selected: true })));
+    if (key === "s" && !mod && !e.shiftKey && !e.altKey) { if (!e.repeat) setSelecting(!selecting); }
+    else if (mod && key === "a") setNodes((prev) => prev.map((n) => ({ ...n, selected: true })));
     else if (mod && key === "g" && e.shiftKey && one?.type === "folder" && ids.length === 1) organize.ungroup(one.id);
     else if (mod && key === "g" && !e.shiftKey && one && !selected.some((n) => n.type === "folder")) void organize.group(ids);
     else if (e.key === "F2" && one?.type === "folder" && ids.length === 1) setEditing(one.id);

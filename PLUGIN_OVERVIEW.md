@@ -22,6 +22,7 @@ Double-click a card and it fills the canvas. Pages are live there. Your message 
 ## Keep it tidy
 
 - Drag a card to the corner to throw it away. The trash keeps it until you empty it.
+- Press `S` and drag a frame over cards to select many of them, then move, delete or change them all at once.
 - Drag marked cards to the other corner to make a folder. Drop more cards on it, open it as its own canvas, take it apart again.
 - Moves, folders and deletes can be undone with `Cmd/Ctrl+Z`.
 
