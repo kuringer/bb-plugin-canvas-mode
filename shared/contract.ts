@@ -2,7 +2,7 @@
 import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { COMMENT_COUNT, commentSchema, draftSchema } from "./comments";
-import { KINDS, NOTE_MAX, type Snapshot, TITLE_MAX, type Trashed, type Turn } from "./model";
+import { KINDS, LABEL_MAX, NOTE_MAX, type Snapshot, TITLE_MAX, type Trashed, type Turn } from "./model";
 
 const threadId = z.string().min(1).max(64);
 /** Cards in 1 call: "Select all" and "Empty trash" send everything at once. */
@@ -19,7 +19,7 @@ const receipt = z.object({ id: z.int().positive(), seq: z.int().positive() });
 const comments = z.array(z.int().positive()).max(COMMENT_COUNT);
 /** Every call that answers with the canvas. `known` = `<id>:<rev>` of the cards the page already has: their content stays home. */
 const canvas = z.object({ threadId, known: z.array(z.string().max(32)).optional() });
-const snapshot = z.object({ same: z.array(z.string()).optional(), comments: z.array(commentSchema).max(COMMENT_COUNT), version: z.number(), artifacts: z.array(artifact), working: z.array(z.string()), trashed: z.number() }) satisfies z.ZodType<Snapshot>;
+const snapshot = z.object({ same: z.array(z.string()).optional(), comments: z.array(commentSchema).max(COMMENT_COUNT), version: z.number(), artifacts: z.array(artifact), links: z.array(z.object({ from: z.string(), to: z.string(), label: z.string(), madeBy: actor })), working: z.array(z.string()), trashed: z.number() }) satisfies z.ZodType<Snapshot>;
 const version = z.object({ version: z.number() });
 const at = z.number().finite();
 const cardId = z.string().min(1).max(12);
@@ -49,6 +49,9 @@ export const contract = defineRpcContract({
   /** Puts the cards of a folder back on the canvas and deletes the folder. */
   ungroup: { input: canvas.extend({ id: cardId }), output: snapshot },
   rename: { input: canvas.extend({ id: cardId, title: z.string().trim().min(1).max(TITLE_MAX) }), output: snapshot },
+  /** Draws an arrow or changes the words on it. */
+  link: { input: canvas.extend({ from: cardId, to: cardId, label: z.string().max(LABEL_MAX) }), output: snapshot },
+  unlink: { input: canvas.extend({ from: cardId, to: cardId }), output: snapshot },
   trash: { input: z.object({ threadId }), output: z.array(trashed) },
   /** Deletes for good everything the user saw in the trash. `ids` back = with the cards of the folders. */
   purge: { input: canvas.extend({ ids }), output: z.object({ ids, snapshot }) },

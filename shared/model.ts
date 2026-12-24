@@ -11,6 +11,8 @@ export const TEXT_MAX = 600_000;
 export const NOTE_MAX = 10_000;
 /** Name of a card or a folder. */
 export const TITLE_MAX = 120;
+/** Words on an arrow. */
+export const LABEL_MAX = 120;
 const cell = z.union([z.string(), z.number()]);
 export const tableSchema = z.object({
   columns: z.array(z.string()).min(1).max(20),
@@ -45,10 +47,14 @@ export type Artifact = Box & {
   /** Whose words the content is now: a note of one may be rewritten by the other. "both" = the user edited a text of the agent. */
   writtenBy: Actor | "both";
 };
+/** An arrow between 2 cards. It belongs to the cards: moving them, a folder or the trash never changes it. */
+export type Link = { from: string; to: string; /** A few words on it, may be empty. */ label: string; madeBy: Actor };
 export type Snapshot = {
   /** Grows with every change of the canvas; an older snapshot must not replace a newer one. */
   version: number;
   artifacts: Artifact[];
+  /** Arrows with both ends on the canvas or in its folders. */
+  links: Link[];
   /** Artifacts the agent works on in the running turn. */
   working: string[];
   /** How many things the trash offers to put back. */

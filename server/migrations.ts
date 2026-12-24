@@ -1,0 +1,38 @@
+// The tables of the plugin, in the order they came.
+import { commentMigrations } from "./comments";
+
+/** Append-only (bb.storage.migrate). */
+export const MIGRATIONS = [
+  `CREATE TABLE canvases (
+    thread_id TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL DEFAULT 0,
+    sent_version INTEGER NOT NULL DEFAULT 0, working TEXT NOT NULL DEFAULT '[]'
+  )`,
+  `CREATE TABLE artifacts (
+    id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, content TEXT NOT NULL,
+    rev INTEGER NOT NULL DEFAULT 1, x REAL NOT NULL, y REAL NOT NULL, w REAL NOT NULL, h REAL NOT NULL,
+    placed_by TEXT NOT NULL, created_by TEXT NOT NULL, user_seq INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, deleted_at INTEGER
+  )`,
+  `CREATE INDEX artifacts_thread ON artifacts (thread_id, deleted_at)`,
+  `ALTER TABLE artifacts ADD COLUMN user_text TEXT`,
+  `ALTER TABLE artifacts ADD COLUMN deleted_by TEXT`,
+  `UPDATE artifacts SET user_text = content WHERE kind = 'note' AND created_by = 'user'`,
+  `ALTER TABLE canvases ADD COLUMN reload INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE artifacts ADD COLUMN agent_rev INTEGER`,
+  `ALTER TABLE artifacts ADD COLUMN user_mixed INTEGER NOT NULL DEFAULT 0`,
+  `UPDATE artifacts SET agent_rev = 1, user_mixed = (user_text IS NOT NULL) WHERE created_by = 'agent'`,
+  ...commentMigrations,
+  "ALTER TABLE artifacts ADD COLUMN parent TEXT",
+  "ALTER TABLE artifacts ADD COLUMN home_x REAL",
+  "ALTER TABLE artifacts ADD COLUMN home_y REAL",
+  "CREATE INDEX artifacts_parent ON artifacts (parent, deleted_at) WHERE parent IS NOT NULL",
+  "ALTER TABLE artifacts ADD COLUMN changes TEXT NOT NULL DEFAULT '[]'",
+  // The key is the pair: 1 arrow per direction. `gone` = the user removed it and the agent has yet to hear about it.
+  `CREATE TABLE links (
+    thread_id TEXT NOT NULL, from_id TEXT NOT NULL, to_id TEXT NOT NULL, label TEXT NOT NULL DEFAULT '',
+    made_by TEXT NOT NULL, gone INTEGER NOT NULL DEFAULT 0, user_seq INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (from_id, to_id)
+  )`,
+  "CREATE INDEX links_thread ON links (thread_id)",
+  // The agents of canvases in use get the new tool with their next turn.
+  "UPDATE canvases SET reload = 1 WHERE enabled = 1",
+];

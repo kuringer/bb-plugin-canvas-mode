@@ -13,11 +13,12 @@ type Deps = {
   insert(threadId: string, a: NewArtifact, by: Actor, userSeq: number): Artifact;
   setTitle(id: string, title: string): void;
   change<T>(threadId: string, work: (version: number) => T): T;
-  forgetComments(id: string): void;
+  /** Comments and arrows of a card deleted for good. */
+  forgetCard(id: string): void;
 };
 export type Put = { id: string; parent: string | null; x?: number; y?: number };
 
-export function foldersOf({ db, row, liveRow, folder, surface, insert, setTitle, change, forgetComments }: Deps) {
+export function foldersOf({ db, row, liveRow, folder, surface, insert, setTitle, change, forgetCard }: Deps) {
   /**
    * Without `at`: on the canvas the place the card had there, when it is still free, otherwise the first free one.
    * `mates` move together: a note that lay on a card lies on it again.
@@ -102,7 +103,7 @@ export function foldersOf({ db, row, liveRow, folder, surface, insert, setTitle,
           if (r.kind === "folder") for (const c of db.prepare("SELECT * FROM artifacts WHERE parent = ?").all(id) as Row[]) out.set(c.id, c);
         }
         for (const id of out.keys()) {
-          forgetComments(id);
+          forgetCard(id);
           db.prepare("DELETE FROM artifacts WHERE id = ?").run(id);
         }
         return [...out.values()].map(toArtifact);

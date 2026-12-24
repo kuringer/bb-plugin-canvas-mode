@@ -12,10 +12,10 @@ describe("canvas mode", () => {
     await h.rpc("open");
     expect(await toolsOf(h)).toEqual([]);
     await h.compose();
-    expect(await toolsOf(h)).toHaveLength(5);
+    expect(await toolsOf(h)).toHaveLength(6);
     expect(await toolsOf(h, "thr_other")).toEqual([]);
     await h.rpc("addNote", { threadId: "thr_other", text: "a", x: 0, y: 0 });
-    expect(await toolsOf(h, "thr_other")).toHaveLength(5);
+    expect(await toolsOf(h, "thr_other")).toHaveLength(6);
   });
 
   it("the agent session restarts once, right before the first turn of the canvas and at no other time", async () => {
@@ -317,7 +317,7 @@ it("a deleted thread leaves nothing behind", async () => {
   await h.tool("canvas_mode_create", { name: "O", image: "/tmp/a.png" });
   const { file } = JSON.parse((await h.only()).content) as { file: string };
   await h.harness.behavior.emitThreadEvent("thread.deleted", { thread: makeThreadResponse({ id: T }) });
-  expect(await h.canvas()).toEqual({ version: 0, trashed: 0, artifacts: [], working: [], comments: [] });
+  expect(await h.canvas()).toEqual({ version: 0, trashed: 0, artifacts: [], links: [], working: [], comments: [] });
   expect((await h.harness.behavior.fetchHttp("GET", `/image?f=${file}`)).status).toBe(404);
 });
 

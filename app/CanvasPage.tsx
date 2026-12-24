@@ -11,7 +11,8 @@ import { Dock } from "./Dock";
 import { EmptySurface } from "./EmptySurface";
 import { DropContext, FolderCard } from "./Folder";
 import { FullView } from "./FullView";
-import { type Host, HostContext, LookContext, type SendRequest, ShowContext, useHost } from "./host";
+import { type Host, HostContext, LookContext, ShowContext, useHost } from "./host";
+import { Links } from "./Links";
 import { leanClient } from "./leanClient";
 import { afterPaint } from "./motion";
 import { type ArtifactNode, keepSame, NONE } from "./nodes";
@@ -24,13 +25,16 @@ import { DropLayer, useDrop } from "./useDrop";
 import { useFrameGuard } from "./useFrameGuard";
 import { useFraming } from "./useFraming";
 import { useKeyMoves } from "./useKeyMoves";
+import { useLinks } from "./useLinks";
 import { addedText, useNotice } from "./useNotice";
 import { useOrganize } from "./useOrganize";
 import { usePlaces } from "./usePlaces";
 import { useSelect } from "./useSelect";
+import { useSubmit } from "./useSubmit";
 import { useUndo } from "./useUndo";
 import { inputProps, useWheel } from "./useWheel";
 import "./canvas.css";
+import "./links.css";
 import "./organize.css";
 
 const nodeTypes: NodeTypes = { artifact: ArtifactCard, folder: FolderCard };
@@ -38,7 +42,7 @@ const nodeTypes: NodeTypes = { artifact: ArtifactCard, folder: FolderCard };
 const HANDS_ON_MS = 4000;
 
 function Canvas({ threadId, show }: { threadId: string; show?: readonly string[] }) {
-  const { client: rpc, changed, thread, send } = useHost();
+  const { client: rpc, changed, thread } = useHost();
   const flow = useReactFlow<ArtifactNode>();
   const [nodes, setNodes, onNodesChange] = useNodesState<ArtifactNode>([]);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -215,7 +219,9 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
   const comments = useAnnotations({ root, threadId, snapshot, apply, setEditing, fail });
   const stopComments = () => { if (comments.mode) comments.toggle(); };
   const { selected, many, selecting, setSelecting, mark, ...select } = useSelect({ root, nodes, setNodes, handsOn, surface: folderRef, commenting: comments.mode, off: !!full, onStart: () => setEditing(null) });
-  useWheel({ root, handsOn, surface: folderRef, full: !!full, dragging: !!drop.drag || select.drawing });
+  const off = comments.mode || !!full;
+  const links = useLinks({ root, client, threadId, folder, snapshot, nodes, marked: selected.length, unmark: () => mark(() => false), off, places, undo, fail });
+  useWheel({ root, handsOn, surface: folderRef, full: !!full, dragging: !!drop.drag || select.drawing || links.pulling });
   const cards = useMemo(() => ({
     working,
     many,
@@ -241,23 +247,10 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
   const all = snapshot?.artifacts ?? [];
   const fullCard = all.find((a) => a.id === full?.id);
   const menu = useCanvasMenu({ nodes, mark, folder, folders: all.filter((a) => a.kind === "folder"), editing, setEditing, setFull, go, comments, addNote, frame, organize });
-  const submit = async (request: SendRequest) => {
-    if (!await comments.flush()) throw new Error("The comment was not saved. Try to send it again.");
-    const ids = fullCard ? [fullCard.id] : selected.map((n) => n.id);
-    // A note the user has just written belongs to this message. A refusal here puts the message back into the composer.
-    if ((await Promise.all([...noteSaves.current].map((note) => note()))).includes(false)) {
-      throw new Error("The note was not saved. Try to send it again.");
-    }
-    const context = await client.call("compose", { threadId, selected: ids, folder, locations: [...comments.locations.current.values()] });
-    const delivered = await send(threadId, { ...request, input: [...request.input, { type: "text", text: context.text, mentions: [], visibility: "agent-only" }] });
-    const at = delivered.delivery === "queued" ? { queueId: delivered.queuedMessage.id } : delivered.messageSequence === null ? {} : { sequence: delivered.messageSequence };
-    if (context.comments.length && ids.length) setNodes((prev) => prev.map((n) => ids.includes(n.id) ? { ...n, selected: false } : n));
-    // The message is out: a failure here must not put it back into the composer. The changes only repeat next time.
-    await client.call("sent", { threadId, version: context.version, selected: ids, comments: context.comments, ...at }).then(apply, fail("The message was sent, but its confirmation was not saved"));
-  };
+  const submit = useSubmit({ client, threadId, folder, ids: fullCard ? [fullCard.id] : selected.map((n) => n.id), comments, notes: noteSaves, setNodes, apply, fail });
 
   const { press, own } = useCanvasKeys({
-    root, selected, folder, full: !!full, editing, commenting: comments.mode, selecting, setSelecting, mark, setEditing, setFull, go, organize,
+    root, selected, folder, full: !!full, editing, commenting: comments.mode, selecting, setSelecting, mark, setEditing, setFull, go, organize, links,
     undo: () => {
       if (!undo.any()) return false;
       dismiss();
@@ -310,7 +303,7 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
           deleteKeyCode={editing || full || comments.mode ? null : ["Delete", "Backspace"]}
           onMove={(e) => { if (e) handsOn.current = Date.now(); }}
           onMoveEnd={(e) => { if (e) handsOn.current = Date.now(); }}
-          onPaneClick={() => setEditing(null)}
+          onPaneClick={() => { setEditing(null); links.select(null); }}
           onNodeContextMenu={(e, node) => menu.open(e, [node])}
           onPaneContextMenu={(e) => menu.open(e, [])}
           {...inputProps}
@@ -319,6 +312,7 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
           proOptions={{ hideAttribution: true }}
         >
           <Background variant={BackgroundVariant.Dots} gap={22} size={1.5} />
+          <Links root={root} nodes={nodes} actions={links} handsOn={handsOn} off={off} busy={!!busy || many || links.editing} />
         </ReactFlow>
         </DropContext.Provider>
         {fullCard ? <FullView artifact={fullCard} cards={readingOrder(all.filter((a) => a.parent === fullCard.parent && a.kind !== "folder"))} from={full?.from ?? null} /> : null}

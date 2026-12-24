@@ -1,13 +1,13 @@
-// The agent's side of the canvas: 5 tools, given only to threads in canvas mode (configure at the end).
+// The agent's side of the canvas: 6 tools, given only to threads in canvas mode (configure at the end).
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { type Artifact, chartSchema, HEAD_H, type Kind, NOTE_MAX, overlaps, TEXT_MAX, TITLE_MAX, tableSchema } from "../shared/model";
+import { type Artifact, chartSchema, HEAD_H, type Kind, LABEL_MAX, type Link, NOTE_MAX, overlaps, TEXT_MAX, TITLE_MAX, tableSchema } from "../shared/model";
 import { CanvasError, MissingArtifact } from "./db";
 import type { Images } from "./images";
 import type { Store } from "./store";
 import { contents, oneLine, quote } from "./words";
 
-const TOOLS = ["canvas_mode_read", "canvas_mode_create", "canvas_mode_update", "canvas_mode_move", "canvas_mode_delete"];
+const TOOLS = ["canvas_mode_read", "canvas_mode_create", "canvas_mode_update", "canvas_mode_move", "canvas_mode_link", "canvas_mode_delete"];
 const INSTRUCTIONS = [
   "This thread is in Canvas Mode: the user sees an infinite canvas with artifacts and a message box below it, not the full chat.",
   "- Put results (a design, text, comparison, numbers, image) on the canvas with canvas_mode_create. One artifact = one thing. Variants are separate artifacts side by side.",
@@ -16,6 +16,7 @@ const INSTRUCTIONS = [
   "- Save artifacts one by one, as soon as each is ready, not all at once at the end.",
   "- Do not move what the user placed unless they ask. Leave out coordinates when you create: a free place is found for you.",
   "- The user can sort cards into folders, 1 level deep; each folder is its own surface with its own coordinates. Keep a card in the folder it is in. Make a folder only when the user asks for order.",
+  "- The user can draw arrows between cards; canvas_mode_read lists them. Draw your own with canvas_mode_link where one thing leads to another, not between everything.",
   "- Keep the chat reply short (1 to 2 sentences) and do not repeat the artifact's content. Reply and write artifacts in the user's language. The canvas_mode_* tools never change project files.",
 ].join("\n");
 
@@ -39,6 +40,8 @@ const WRITTEN = { agent: "", user: " | written by the user", both: " | written b
 const line = (a: Artifact) =>
   `${a.id} | ${a.kind} | ${oneLine(a.title)} | rev ${a.rev} | x ${a.x}, y ${a.y}, ${a.w} x ${a.h}` +
   (a.parent ? ` | in folder ${a.parent}` : "") + (a.placedBy === "user" ? " | placed by the user" : "") + WRITTEN[a.writtenBy];
+
+const arrow = (l: Link) => `${l.from} -> ${l.to}${l.label ? ` | ${oneLine(l.label)}` : ""}${l.madeBy === "user" ? " | drawn by the user" : ""}`;
 
 function onlyField(input: Content): Field | null {
   const set = (Object.keys(FIELD_KIND) as Field[]).filter((f) => input[f] !== undefined);
@@ -95,18 +98,20 @@ export function registerTools(bb: BbPluginApi, store: Store, images: Images) {
 
   bb.agents.registerTool({
     name: "canvas_mode_read",
-    description: "What is on the canvas: without ids a list of all artifacts (id, kind, name, rev, place), with ids also their full content. canvas_mode_update needs the rev from this output.",
+    description: "What is on the canvas: without ids a list of all artifacts (id, kind, name, rev, place) and the arrows between them, with ids also their full content. canvas_mode_update needs the rev from this output.",
     parameters: z.object({ ids: z.array(id).max(20).optional() }),
     presentation: present("Reading the canvas", "Read the canvas"),
     execute: ({ ids }, { threadId }) =>
       run(() => {
+        const arrows = store.links.list(threadId).filter((l) => !ids?.length || ids.includes(l.from) || ids.includes(l.to));
+        const related = arrows.length ? `\n\nArrows (from -> to | the words on it):\n${arrows.map(arrow).join("\n")}` : "";
         if (!ids?.length) {
           const all = store.live(threadId);
-          return all.length ? all.map((a) => line(a) + (a.kind === "note" ? quote(a.content) : "")).join("\n") : "The canvas is empty.";
+          return all.length ? all.map((a) => line(a) + (a.kind === "note" ? quote(a.content) : "")).join("\n") + related : "The canvas is empty.";
         }
         const found = ids.map((i) => store.get(threadId, i));
         store.setWorking(threadId, ids);
-        return contents(found.map((a) => ({ head: line(a), content: a.content })));
+        return contents(found.map((a) => ({ head: line(a), content: a.content }))) + related;
       }),
   });
   bb.agents.registerTool({
@@ -176,6 +181,21 @@ export function registerTools(bb: BbPluginApi, store: Store, images: Images) {
         if (moved.length) store.folders.arrange(threadId, moved, "agent");
         store.layout(threadId, items, "agent");
         return items.map((i) => line(store.get(threadId, i.id))).join("\n");
+      }),
+  });
+  bb.agents.registerTool({
+    name: "canvas_mode_link",
+    description: "Arrows between artifacts. An item draws the arrow `from` -> `to`, changes the words on it, or removes it (remove: true). The arrow follows the cards when they move. For a card in a folder the canvas shows it at the folder.",
+    parameters: z.object({ items: z.array(z.object({
+      from: id, to: id,
+      label: z.string().max(LABEL_MAX).optional().describe("A few words on the arrow. Without it the words stay as they are, \"\" removes them."),
+      remove: z.literal(true).optional(),
+    })).min(1).max(50) }),
+    presentation: present("Drawing arrows", "Drew arrows"),
+    execute: ({ items }, { threadId }) =>
+      run(() => {
+        store.links.edit(threadId, items);
+        return items.map((i) => (i.remove ? `Removed: ${i.from} -> ${i.to}` : `Arrow: ${i.from} -> ${i.to}`)).join("\n");
       }),
   });
   bb.agents.registerTool({

@@ -1,0 +1,37 @@
+/* Arrows between cards. --p-px = 1 px of the screen, --p-k = the size of the marks: the same on the screen down to a zoom of 25 %. */
+.p-links { --p-k: min(var(--p-px), 4); }
+.p-links svg { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; }
+.p-link-lines { z-index: -1; }
+.p-link-over { position: absolute; z-index: 12; left: 0; top: 0; }
+.p-link-line, .p-link-tip { fill: none; stroke: color-mix(in srgb, var(--ds-fg) 58%, var(--p-bg)); stroke-width: calc(var(--p-k) * 1.75px); stroke-linecap: round; stroke-linejoin: round; }
+.p-link-tip { stroke-width: 1.75px; }
+.p-link-line[data-dashed] { stroke-dasharray: calc(var(--p-k) * 5px) calc(var(--p-k) * 5px); }
+.p-link-hit { fill: none; stroke: transparent; stroke-width: calc(var(--p-k) * 18px); pointer-events: stroke; cursor: pointer; }
+.p-app .p-link-arrow:focus-visible { outline: none; }
+.p-link-arrow:hover :is(.p-link-line, .p-link-tip), .p-link-arrow[data-selected] :is(.p-link-line, .p-link-tip), .p-link-pulled :is(.p-link-line, .p-link-tip) { stroke: var(--ds-fg); }
+.p-link-arrow[data-selected] .p-link-line { stroke-width: calc(var(--p-k) * 2.75px); }
+.p-link-arrow[data-selected] .p-link-tip { stroke-width: 2.75px; }
+.p-canvas[data-marked] .p-links { opacity: .35; }
+
+.p-link-words { position: absolute; display: flex; align-items: center; width: max-content; max-width: 220px; transform: translate(-50%, -50%) scale(min(var(--p-px), 1.8)); border-radius: var(--ds-r-sm); background: var(--p-bg); color: var(--ds-fg); font-size: var(--ds-fs-head); line-height: 1.3; pointer-events: all; }
+.p-link-words[data-selected] { z-index: 1; padding: 2px; border-radius: var(--ds-r-col); background: var(--ds-raised); box-shadow: 0 0 0 1px var(--p-line), 0 6px 20px -8px rgb(0 0 0 / .25); }
+.p-link-words button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.p-link-words button:disabled { cursor: default; }
+.p-link-text { padding: 2px 6px; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
+.p-link-words[data-selected] .p-link-text { min-height: 24px; border-radius: var(--ds-r-sm); }
+.p-link-drop { display: grid; flex: none; place-items: center; width: 24px; height: 24px; border-radius: var(--ds-r-sm); }
+.p-link-words[data-selected] button:hover:not(:disabled) { background: var(--ds-sec); }
+.p-link-words input { box-sizing: border-box; width: 200px; height: 24px; padding: 0 6px; border: 0; background: none; color: inherit; font: inherit; user-select: text; }
+.ds .p-link-words input:focus-visible { outline: none; }
+
+.p-link-dots, .p-link-target { position: absolute; pointer-events: none; }
+.p-link-target { box-sizing: border-box; border: calc(var(--p-px) * 2px) solid var(--ds-fg); border-radius: 10px; }
+/* The dot is small, the place to grab it is not. */
+.p-link-dot { position: absolute; display: grid; place-items: center; width: calc(var(--p-px) * 24px); height: calc(var(--p-px) * 24px); transform: translate(-50%, -50%); border-radius: 50%; pointer-events: all; touch-action: none; cursor: crosshair; }
+.p-link-dot::after { content: ""; box-sizing: border-box; width: calc(var(--p-px) * 11px); height: calc(var(--p-px) * 11px); border: calc(var(--p-px) * 1.75px) solid var(--ds-mfg); border-radius: 50%; background: var(--p-bg); }
+.p-link-dot:hover::after { width: calc(var(--p-px) * 14px); height: calc(var(--p-px) * 14px); border-color: var(--ds-fg); background: var(--ds-fg); }
+.p-link-dot[data-side="top"] { left: 50%; top: calc(var(--p-px) * -14px); }
+.p-link-dot[data-side="bottom"] { left: 50%; top: calc(100% + var(--p-px) * 14px); }
+.p-link-dot[data-side="left"] { left: calc(var(--p-px) * -14px); top: 50%; }
+.p-link-dot[data-side="right"] { left: calc(100% + var(--p-px) * 14px); top: 50%; }
+.p-links [data-off], .p-links [data-off] * { pointer-events: none; }

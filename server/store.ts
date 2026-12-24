@@ -4,39 +4,13 @@ import { randomBytes } from "node:crypto";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { Draft } from "../shared/comments";
 import { type Actor, type Artifact, type Box, defaultSize, MIN_H, MIN_W, placeFree, type Snapshot } from "../shared/model";
-import { commentMigrations, commentsOf } from "./comments";
+import { commentsOf } from "./comments";
 import { CanvasError, type Db, type Footprint, LIVE, MissingArtifact, type NewArtifact, type Row, toArtifact } from "./db";
 import { foldersOf } from "./folders";
+import { linksOf, type UserLinks } from "./links";
+import { MIGRATIONS } from "./migrations";
 
 type CanvasRow = { thread_id: string; enabled: number; version: number; sent_version: number; working: string; ended_version: number; reload: number };
-
-/** Append-only (bb.storage.migrate). */
-const MIGRATIONS = [
-  `CREATE TABLE canvases (
-    thread_id TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL DEFAULT 0,
-    sent_version INTEGER NOT NULL DEFAULT 0, working TEXT NOT NULL DEFAULT '[]'
-  )`,
-  `CREATE TABLE artifacts (
-    id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, content TEXT NOT NULL,
-    rev INTEGER NOT NULL DEFAULT 1, x REAL NOT NULL, y REAL NOT NULL, w REAL NOT NULL, h REAL NOT NULL,
-    placed_by TEXT NOT NULL, created_by TEXT NOT NULL, user_seq INTEGER NOT NULL DEFAULT 0,
-    created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, deleted_at INTEGER
-  )`,
-  `CREATE INDEX artifacts_thread ON artifacts (thread_id, deleted_at)`,
-  `ALTER TABLE artifacts ADD COLUMN user_text TEXT`,
-  `ALTER TABLE artifacts ADD COLUMN deleted_by TEXT`,
-  `UPDATE artifacts SET user_text = content WHERE kind = 'note' AND created_by = 'user'`,
-  `ALTER TABLE canvases ADD COLUMN reload INTEGER NOT NULL DEFAULT 0`,
-  `ALTER TABLE artifacts ADD COLUMN agent_rev INTEGER`,
-  `ALTER TABLE artifacts ADD COLUMN user_mixed INTEGER NOT NULL DEFAULT 0`,
-  `UPDATE artifacts SET agent_rev = 1, user_mixed = (user_text IS NOT NULL) WHERE created_by = 'agent'`,
-  ...commentMigrations,
-  "ALTER TABLE artifacts ADD COLUMN parent TEXT",
-  "ALTER TABLE artifacts ADD COLUMN home_x REAL",
-  "ALTER TABLE artifacts ADD COLUMN home_y REAL",
-  "CREATE INDEX artifacts_parent ON artifacts (parent, deleted_at) WHERE parent IS NOT NULL",
-  "ALTER TABLE artifacts ADD COLUMN changes TEXT NOT NULL DEFAULT '[]'",
-];
 
 /** Lowercase without look-alikes, first char is a letter: easy for the agent to repeat. */
 const newId = () => {
@@ -49,7 +23,7 @@ const sizeOf = (b: { w: number; h: number }) => ({ w: Math.max(MIN_W, Math.round
 
 /** `text` = what the user saved (`mixed` = over a text of the agent); `artifact` differs when the agent rewrote or deleted the note since. */
 export type UserNote = { artifact: Artifact; text: string; mixed: boolean; gone: boolean };
-export type UserChanges = { version: number; notes: UserNote[]; deleted: Artifact[]; restored: Artifact[] };
+export type UserChanges = { version: number; notes: UserNote[]; deleted: Artifact[]; restored: Artifact[]; links: UserLinks };
 
 export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId: string) => void) {
   const db: Db = bb.storage.database();
@@ -122,11 +96,14 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
     if (selected.length || cards.length) setWorking(threadId, [...new Set([...selected, ...cards])]);
   };
 
-  const folders = foldersOf({ db, row, liveRow, folder, surface, insert, setTitle, change, forgetComments: comments.forgetCard });
+  const links = linksOf({ db, liveRow, change });
+  const forgetCard = (id: string) => { comments.forgetCard(id); links.forgetCard(id); };
+  const folders = foldersOf({ db, row, liveRow, folder, surface, insert, setTitle, change, forgetCard });
 
   return {
     live,
     folders,
+    links,
     snapshot(threadId: string, known: readonly string[] = []): Snapshot {
       const has = new Set(known);
       const same: string[] = [];
@@ -138,7 +115,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
       const pins = comments.list(threadId);
       const working = new Set(workingOf(threadId));
       for (const c of pins) if (c.state === "working") working.add(c.artifactId);
-      return { version: canvas(threadId)?.version ?? 0, artifacts, comments: pins, trashed: folders.trashed(threadId), working: [...working].filter((id) => artifacts.some((a) => a.id === id)), ...(same.length && { same }) };
+      return { version: canvas(threadId)?.version ?? 0, artifacts, links: links.list(threadId), comments: pins, trashed: folders.trashed(threadId), working: [...working].filter((id) => artifacts.some((a) => a.id === id)), ...(same.length && { same }) };
     },
     drafts: (threadId: string) => comments.list(threadId).filter((c) => c.state === "draft"),
     putComment(threadId: string, draft: Draft, edit?: { id: number; seq: number }) {
@@ -264,6 +241,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
         })),
         deleted: rows.filter((r) => r.deleted_by === "user").map(toArtifact),
         restored: rows.filter((r) => r.user_text === null && r.deleted_at === null).map(toArtifact),
+        links: links.byUser(threadId, c?.sent_version ?? 0),
       };
     },
     queued: comments.queued,
@@ -321,6 +299,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
       const gone = (db.prepare("SELECT * FROM artifacts WHERE thread_id = ?").all(threadId) as Row[]).map(toArtifact);
       db.transaction(() => {
         comments.forget(threadId);
+        db.prepare("DELETE FROM links WHERE thread_id = ?").run(threadId);
         db.prepare("DELETE FROM artifacts WHERE thread_id = ?").run(threadId);
         db.prepare("DELETE FROM canvases WHERE thread_id = ?").run(threadId);
       })();

@@ -1,6 +1,7 @@
 // Keys on the canvas. The full view has its own, only undo and Escape are common.
 import { type RefObject, useCallback, useEffect, useRef } from "react";
 import type { ArtifactNode } from "./nodes";
+import type { LinkActions } from "./useLinks";
 import type { useOrganize } from "./useOrganize";
 
 type Key = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey" | "repeat" | "target">;
@@ -21,6 +22,7 @@ type Options = {
   setFull(id: string | null): void;
   go(folder: string | null): void;
   organize: ReturnType<typeof useOrganize>;
+  links: Pick<LinkActions, "press">;
   /** False = there is nothing to undo. */
   undo(): boolean;
 };
@@ -74,7 +76,7 @@ export function useHand(root: RefObject<HTMLElement | null>, full: boolean) {
 }
 
 /** `press` says false for a key it does not know. `own` = the user clicked or focused something on the canvas. */
-export function useCanvasKeys({ root, selected, folder, full, editing, commenting, selecting, setSelecting, mark, setEditing, setFull, go, organize, undo }: Options) {
+export function useCanvasKeys({ root, selected, folder, full, editing, commenting, selecting, setSelecting, mark, setEditing, setFull, go, organize, links, undo }: Options) {
   const press = (e: Key): boolean => {
     const target = e.target as HTMLElement;
     const mod = e.metaKey || e.ctrlKey;
@@ -85,6 +87,7 @@ export function useCanvasKeys({ root, selected, folder, full, editing, commentin
       setFull(null);
       return true;
     }
+    if (links.press(e)) return true;
     const ids = selected.map((n) => n.id);
     const [one] = selected;
     if (e.key === "Escape") {
