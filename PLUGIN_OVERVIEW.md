@@ -1,6 +1,6 @@
 ## What you get
 
-Every thread gets a **Canvas** switch in its header. The canvas is an infinite surface with a message box below it. The agent puts its results there as separate cards: HTML pages, texts, tables, charts and images. Variants stand side by side, so you compare them instead of scrolling a chat.
+Every thread gets a **Canvas** switch in its header. The canvas is an infinite surface with a message box below it. The agent puts its results there as separate cards: HTML pages, texts, tables, charts, images and videos. Variants stand side by side, so you compare them instead of scrolling a chat.
 
 It stays the same thread. Switch back to **Chat** at any time and the whole conversation is there.
 
@@ -9,7 +9,7 @@ In the chat, small pictures above each reply show the cards it made or changed. 
 ## Point at what you mean
 
 - Click a card and write. Your message is about that card, and the agent changes that same card.
-- Press `C` to comment on one part: a heading or a button in a page, a few words in a text, a table cell, a bar in a chart, a spot in an image. Collect several comments and send them together.
+- Press `C` to comment on one part: a heading or a button in a page, a few words in a text, a table cell, a bar in a chart, a spot in an image or in a moment of a video. Collect several comments and send them together.
 - Each comment is a pin on the canvas. It shows whether the agent works on it and whether the card changed.
 - Double-click the canvas to leave a note. The agent reads new notes with your next message.
 
@@ -26,7 +26,8 @@ Double-click a card and it fills the canvas. Pages are live there. Your message 
 - Drag a card to the corner to throw it away. The trash keeps it until you empty it.
 - Press `S` and drag a frame over cards to select many of them, then move, delete or change them all at once.
 - Drag marked cards to the other corner to make a folder. Drop more cards on it, open it as its own canvas, take it apart again.
-- Moves, folders and deletes can be undone with `Cmd/Ctrl+Z`.
+- Drag from the side of a card to another card to join them with an arrow, and write a few words on it. The agent reads your arrows and can draw its own.
+- Moves, folders, arrows and deletes can be undone with `Cmd/Ctrl+Z`.
 
 The agent knows your folders and puts new cards into the one you have open. The agent sees your layout and leaves the cards you placed where they are, unless you ask it to move them. You can drag a card while the agent rewrites it: both changes stay.
 

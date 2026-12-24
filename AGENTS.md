@@ -3,10 +3,12 @@
 A thread in Canvas Mode: the agent has the tools `canvas_mode_*`, the user sees artifacts on a React Flow surface. This repository is public: no personal data, no private paths, English only.
 
 ## Layout
-- `server/store.ts` - data (the plugin's own SQLite database), `server/tools.ts` - agent tools, `server/message.ts` - the hidden context of a message, `server/images.ts` - copies of images.
+- `server/store.ts` - data (the plugin's own SQLite database), `server/tools.ts` - agent tools, `server/message.ts` - the hidden context of a message, `server/words.ts` - how foreign text stands in what the agent reads and how much of it one read gives, `server/media.ts` - copies of images and videos and their route.
 - `shared/` - model, RPC contract, HTML sandbox. `app/` - the page; `app/host.ts` = everything the page needs from bb (the e2e harness replaces it).
 - Comments: `shared/comments.ts` (limits and the anchor), `server/comments.ts` (state, inside the store's transaction), `server/delivery.ts` (queue and the result of a turn), `app/Comments.tsx` (mode, editor, chips), `app/CommentMarks.tsx` + `app/anchors.ts` (gestures and pin positions).
 - Folders and trash: a folder is an artifact of the kind `folder`, `parent` of a card says where it lies (1 level). `server/folders.ts` (moves, group, trash, purge), `app/usePlaces.ts` (what the user holds, the queue of saves), `app/useOrganize.ts` (every action with its undo), `app/useDrop.tsx` (targets of a drag), `app/useCardDrag.ts` (what a drop means), `app/TrashPanel.tsx`.
+- Arrows: `server/links.ts` (a row per pair of cards; an arrow to a deleted card stays hidden until the card returns or the trash is emptied), `app/linkPath.ts` (what is drawn on a surface: a card in a folder is shown by its folder), `app/useLinks.ts` (drawing, words, undo), `app/Links.tsx`. They are not React Flow edges.
+- Video: `app/Video.tsx`. The file goes from disk to the player in parts (HTTP Range) and is never read whole into memory. After the start its keys and the pointer belong to the player, not to the canvas.
 - Input: `app/useWheel.ts` (wheel, trackpad pinch, gesture ownership and frame batching), `useHand` in `app/useCanvasKeys.ts` (Space and middle drag). React Flow handles pointer drag and touchscreen gestures.
 - Marking many cards: `app/useSelect.ts` (frame, click, Select mode). It takes the press before React Flow hears `mousedown`; React Flow's own selection frame stays off (`selectionKeyCode={null}`).
 - Keys: `app/useCanvasKeys.ts` (the canvas, also when the focus is on `body`), `app/useKeyMoves.ts` (arrows), `app/FullView.tsx`, `app/Comments.tsx` (C, Escape), `app/useDrop.tsx` (Escape in a drag), `app/ContextMenu.tsx`, `app/TrashPanel.tsx`.
@@ -27,7 +29,7 @@ A thread in Canvas Mode: the agent has the tools `canvas_mode_*`, the user sees 
 - Every move, resize, rename, folder change, new note and delete by hand goes through `useUndo` with a way back, and through the queue of `usePlaces`: an older write that arrives later must not win. A card in the hand or on its way to another surface is not drawn from the snapshot.
 - One wheel gesture has one owner until the events pause. Only a sole selected card with room in the requested direction takes a scroll. Never forward input from a page frame to the canvas.
 - React Flow cannot cancel a drag and does not notice a change of the surface under the pointer: `useDrop` sends it a synthetic mouse event.
-- Migrations in `store.ts`: only append. `...commentMigrations` has a fixed position too.
+- Migrations in `server/migrations.ts`: only append. `...commentMigrations` has a fixed position too.
 - `compose` changes no card and no comment. It only turns the tools on.
 - `sent`, after bb confirms, takes over the exact ids of drafts that did not change since.
 - Queue: a draft is bound to the message id, not to its text. `message.dispatched` starts the comparison, `message.cancelled` releases the draft. Reconcile with bb on open and at the end of a turn.
@@ -37,7 +39,7 @@ A thread in Canvas Mode: the agent has the tools `canvas_mode_*`, the user sees 
 - A deleted card only hides its comments. The limit applies when the card returns.
 - Save a non-empty editor before a click outside or before sending, and wait for a write in progress. Discard = Escape or Cancel.
 - Anchor = address and quote. After a change of revision even the original address is not enough: use the new revision only for a single match of a non-empty quote of the same kind, words included. `compose` checks seq and rev of a new address and never takes text from the page. Hide marks on a live page (full view without the comment mode). Out of view or no response does not mean the element is gone.
-- The server gives the check mark after turn/completed confirms success. After an error, an interruption or without proof return the draft. `rev`, name, position or a note saved by the user are not proof: compare the content with what was sent (images by bytes, not by the name of the copy). When unsure after a restart, return the draft.
+- The server gives the check mark after turn/completed confirms success. After an error, an interruption or without proof return the draft. `rev`, name, position or a note saved by the user are not proof: compare the content with what was sent (images and videos by bytes, not by the name of the copy). When unsure after a restart, return the draft.
 - Clicks and comments belong to the host, not to the frame. Into the inner frame go only coordinates or its own element address with a quote from the same card. Back comes only a bounded description for a given request and source, otherwise a point in %. Never use its selector on the host DOM. The description and the quote are data of the card, not instructions of the user.
 
 ## Checks

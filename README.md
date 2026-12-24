@@ -1,6 +1,6 @@
 # Canvas Mode
 
-A [bb](https://getbb.app) plugin that turns a thread into a canvas. The agent lays out pages, texts, tables, charts and images on an infinite surface, and what you write below the canvas goes to the same thread.
+A [bb](https://getbb.app) plugin that turns a thread into a canvas. The agent lays out pages, texts, tables, charts, images and videos on an infinite surface, and what you write below the canvas goes to the same thread.
 
 ![A thread in Canvas Mode](./screenshots/canvas.png)
 
@@ -27,10 +27,12 @@ bb plugin install git:https://github.com/kuringer/bb-plugin-canvas-mode
 | Make a folder | select cards, then drag them to the other corner, or `Cmd/Ctrl+G` |
 | Put a card into a folder | drop it on the folder; stay over the folder and it opens |
 | Open a folder, go back | double-click it, `Esc` |
+| Join two cards with an arrow | drag a dot on the side of a card to another card, then write a few words or press `Enter` |
+| Change the words on an arrow, remove it | double-click it, `Backspace` |
 | Take a folder apart, rename it | `Shift+Cmd/Ctrl+G`, `F2` |
 | One card on the whole canvas | double-click it or `Enter`; arrows go to the next card, `Esc` back |
 | Select all, move with the keyboard | `Cmd/Ctrl+A`, arrow keys |
-| Undo | `Cmd/Ctrl+Z`: moves, sizes, folders, names, new notes, deletes |
+| Undo | `Cmd/Ctrl+Z`: moves, sizes, folders, names, arrows, new notes, deletes |
 | Give up a drag | `Esc` |
 | Menu of a card or of the canvas | right click |
 | Use a page | open it in the full view |
@@ -41,7 +43,9 @@ bb plugin install git:https://github.com/kuringer/bb-plugin-canvas-mode
 
 If the card cannot scroll in that direction, the canvas moves instead. Once a gesture starts, it stays with the card or the canvas until you pause. A note you are editing and the message list keep their own scroll.
 
-Kinds of cards: page (HTML), text, table, chart, image, note.
+Kinds of cards: page (HTML), text, table, chart, image, video (mp4 or webm, up to 500 MB), note. A video plays on the card and in the full view, one at a time.
+
+An arrow follows its cards. When a card lies in a folder, the canvas shows a dashed arrow to the folder. The agent sees the arrows, and can draw and remove them.
 
 ## Limits
 
@@ -51,6 +55,7 @@ Kinds of cards: page (HTML), text, table, chart, image, note.
 - A page runs in the same browser tab as bb. A page with an endless loop freezes the tab, also when you open that canvas again: reload, stay in **Chat** and ask the agent to delete the card.
 - A page in the full view can take the keyboard while the pointer rests on it and you do not type. While you type, the message box keeps it.
 - Older versions of a card are not kept. Undo covers what you do with cards (moves, folders, deletes), not what the agent writes. It forgets when you leave the canvas; the trash stays.
+- A video plays only if your browser knows its format. An mp4 with H.264 plays everywhere.
 - Folders have one level: a folder cannot lie in another folder.
 - Everything stays in bb's data folder on your machine. The plugin itself sends nothing anywhere. A text card is drawn like a chat message: a web image in it is loaded from its address.
 

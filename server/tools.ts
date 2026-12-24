@@ -5,7 +5,7 @@ import { type Artifact, chartSchema, HEAD_H, type Kind, LABEL_MAX, type Link, NO
 import { CanvasError, MissingArtifact } from "./db";
 import type { MediaFiles } from "./media";
 import type { Store } from "./store";
-import { contents, oneLine, quote } from "./words";
+import { contents, isShortened, oneLine, quote, READ_MAX } from "./words";
 
 const TOOLS = ["canvas_mode_read", "canvas_mode_create", "canvas_mode_update", "canvas_mode_move", "canvas_mode_link", "canvas_mode_delete"];
 const INSTRUCTIONS = [
@@ -55,6 +55,7 @@ function onlyField(input: Content): Field | null {
 function within(kind: Kind, content: string): string {
   const max = kind === "note" ? NOTE_MAX : TEXT_MAX;
   if (content.length > max) throw new CanvasError(`The content has ${content.length} characters, the limit is ${max}. Shorten or split it.`);
+  if (isShortened(content)) throw new CanvasError("The content has the mark of a data: URI that canvas_mode_read did not show; saving it would lose the data. Change the text around it with edits, or put the whole data: URI in.");
   return content;
 }
 
@@ -100,10 +101,10 @@ export function registerTools(bb: BbPluginApi, store: Store, media: MediaFiles) 
 
   bb.agents.registerTool({
     name: "canvas_mode_read",
-    description: "What is on the canvas: without ids a list of all artifacts (id, kind, name, rev, place) and the arrows between them, with ids also their full content. canvas_mode_update needs the rev from this output.",
-    parameters: z.object({ ids: z.array(id).max(20).optional() }),
+    description: `What is on the canvas: without ids a list of all artifacts (id, kind, name, rev, place) and the arrows between them, with ids also their content: long data: URIs are left out and one call gives at most ${READ_MAX} characters, the rest with offset. canvas_mode_update needs the rev from this output.`,
+    parameters: z.object({ ids: z.array(id).max(20).optional(), offset: z.number().int().min(0).optional().describe("Read on from this character, with 1 id.") }),
     presentation: present("Reading the canvas", "Read the canvas"),
-    execute: ({ ids }, { threadId }) =>
+    execute: ({ ids, offset }, { threadId }) =>
       run(() => {
         const arrows = store.links.list(threadId).filter((l) => !ids?.length || ids.includes(l.from) || ids.includes(l.to));
         const related = arrows.length ? `\n\nArrows (from -> to | the words on it):\n${arrows.map(arrow).join("\n")}` : "";
@@ -111,9 +112,10 @@ export function registerTools(bb: BbPluginApi, store: Store, media: MediaFiles) 
           const all = store.live(threadId);
           return all.length ? all.map((a) => line(a) + (a.kind === "note" ? quote(a.content) : "")).join("\n") + related : "The canvas is empty.";
         }
+        if (offset && ids.length > 1) throw new CanvasError("offset works with 1 id.");
         const found = ids.map((i) => store.get(threadId, i));
         store.setWorking(threadId, ids);
-        return contents(found.map((a) => ({ head: line(a), content: a.content }))) + related;
+        return contents(found.map((a) => ({ id: a.id, head: line(a), content: a.content })), offset) + related;
       }),
   });
   bb.agents.registerTool({

@@ -27,7 +27,8 @@ test("plays on the card with controls, jumps by range and stops the other video"
   expect(await at(first)).toBeGreaterThanOrEqual(6);
   await two.getByRole("button", { name: "Play Two" }).click();
   await expect.poll(() => playing(second)).toBe(true);
-  expect(await playing(first)).toBe(false);
+  // The browser reports the start of the second one a moment later.
+  await expect.poll(() => playing(first)).toBe(false);
   // At the end the Play button is back.
   await second.evaluate((v: HTMLVideoElement) => { v.currentTime = 7.9; });
   await expect(two.getByRole("button", { name: "Play Two" })).toBeVisible();
