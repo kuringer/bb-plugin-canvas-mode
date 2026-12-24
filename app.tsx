@@ -35,7 +35,7 @@ const CanvasPage = experimental_lazy(() => import("./app/CanvasPage").then((m) =
 const ChatCards = experimental_lazy(() => import("./app/ChatCards").then((m) => ({ default: m.ChatCards })));
 
 const look: Look = {
-  imageUrl: (file) => `/api/v1/plugins/canvas-mode/http/image?f=${encodeURIComponent(file)}`,
+  mediaUrl: (file) => `/api/v1/plugins/canvas-mode/http/media?f=${encodeURIComponent(file)}`,
   Markdown,
   Icon,
 };

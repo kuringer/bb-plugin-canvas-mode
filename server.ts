@@ -1,7 +1,7 @@
 // bb-plugin-canvas-mode backend: one canvas per thread (server/store.ts), agent tools (server/tools.ts), RPC for the page.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { delivery } from "./server/delivery";
-import { registerImages } from "./server/images";
+import { registerMedia } from "./server/media";
 import { canvasContext } from "./server/message";
 import { openStore } from "./server/store";
 import { registerTools } from "./server/tools";
@@ -18,10 +18,10 @@ export default function plugin(bb: BbPluginApi) {
     refreshChat(threadId);
   });
   const turns = turnsOf(bb, store);
-  const images = registerImages(bb);
+  const media = registerMedia(bb);
   store.clearAllWorking();
   const messages = delivery(bb, store);
-  registerTools(bb, store, images);
+  registerTools(bb, store, media);
 
   /** A change that answers with the canvas after it. */
   const shown = <I extends { threadId: string; known?: string[] }>(change: (input: I) => unknown) => (input: I) => {
@@ -57,7 +57,7 @@ export default function plugin(bb: BbPluginApi) {
     trash: ({ threadId }) => store.folders.trash(threadId),
     async purge({ threadId, ids, known }) {
       const gone = store.folders.purge(threadId, ids);
-      await images.drop(gone);
+      await media.drop(gone);
       return { ids: gone.map((a) => a.id), snapshot: store.snapshot(threadId, known) };
     },
     putComment: shown(({ threadId, draft, edit }) => store.putComment(threadId, draft, edit)),
@@ -130,6 +130,6 @@ export default function plugin(bb: BbPluginApi) {
   bb.events.on("thread.deleted", async ({ thread }) => {
     turns.forget(thread.id);
     const files = store.forget(thread.id);
-    await images.drop(files);
+    await media.drop(files);
   });
 }

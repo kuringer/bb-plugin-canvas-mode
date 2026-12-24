@@ -90,8 +90,8 @@ describe("agent tools", () => {
     expect(artifacts.map((a) => a.kind)).toEqual(["page", "text", "table", "chart", "image", "note"]);
     expect(working).toEqual([artifacts.at(-1)?.id]);
     const { file } = JSON.parse(artifacts[4]?.content ?? "{}") as { file: string };
-    expect((await h.harness.behavior.fetchHttp("GET", `/image?f=${file}`)).status).toBe(200);
-    expect((await h.harness.behavior.fetchHttp("GET", "/image?f=../data.db")).status).toBe(400);
+    expect((await h.harness.behavior.fetchHttp("GET", `/media?f=${file}`)).status).toBe(200);
+    expect((await h.harness.behavior.fetchHttp("GET", "/media?f=../data.db")).status).toBe(400);
     await h.idle();
     expect((await h.canvas()).working).toEqual([]);
   });
@@ -318,7 +318,7 @@ it("a deleted thread leaves nothing behind", async () => {
   const { file } = JSON.parse((await h.only()).content) as { file: string };
   await h.harness.behavior.emitThreadEvent("thread.deleted", { thread: makeThreadResponse({ id: T }) });
   expect(await h.canvas()).toEqual({ version: 0, trashed: 0, artifacts: [], links: [], working: [], comments: [] });
-  expect((await h.harness.behavior.fetchHttp("GET", `/image?f=${file}`)).status).toBe(404);
+  expect((await h.harness.behavior.fetchHttp("GET", `/media?f=${file}`)).status).toBe(404);
 });
 
 it("a page that already has a card gets it without the content, after a change of the content with it", async () => {

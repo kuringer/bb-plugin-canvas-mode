@@ -54,10 +54,12 @@ function api(): Plugin {
       const host = await canvasHost({ files: { "/tmp/test.png": png } });
       server.middlewares.use("/api", async (req, res) => {
         const [, route = "", name = ""] = (req.url ?? "").split("/");
-        if (route === "image") {
-          const image = await host.harness.behavior.fetchHttp("GET", `/image?f=${name}`);
-          res.setHeader("content-type", "image/png");
-          res.end(Buffer.from(await image.arrayBuffer()));
+        if (route === "media") {
+          const { range } = req.headers;
+          const file = await host.harness.behavior.fetchHttp("GET", `/media?f=${name}`, range ? { headers: { range } } : {});
+          res.statusCode = file.status;
+          file.headers.forEach((value, key) => { res.setHeader(key, value); });
+          res.end(Buffer.from(await file.arrayBuffer()));
           return;
         }
         res.setHeader("content-type", "application/json");

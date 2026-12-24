@@ -55,6 +55,13 @@
 .p-scroll { height: 100%; overflow: auto; overscroll-behavior: contain; }
 .p-text { padding: 12px 14px 16px; }
 .p-image { display: block; width: 100%; height: 100%; object-fit: contain; }
+.p-video { display: block; width: 100%; height: 100%; object-fit: contain; background: #000; outline: none; }
+.p-app .p-play, .p-play { position: absolute; left: 50%; top: 50%; display: grid; place-items: center; width: 64px; height: 64px; margin: -32px 0 0 -32px; padding: 0; border: 0; border-radius: 50%; background: rgb(0 0 0 / .62); color: #fff; cursor: pointer; }
+.p-play svg { width: 34px; height: 34px; fill: currentColor; }
+.p-app .p-play:hover { background: rgb(0 0 0 / .8); }
+.p-video-error { position: absolute; inset: auto 16px 16px; margin: 0; color: #fff; font-size: var(--ds-fs-control); text-align: center; }
+/* Marking cards: a drag over a playing video draws the frame, it does not jump in the video. */
+.p-canvas[data-selecting] :is(.p-video, .p-play) { pointer-events: none; }
 .p-table { width: 100%; border-collapse: collapse; font-size: var(--ds-fs-head); }
 .p-table th { position: sticky; top: 0; z-index: 1; padding: 8px 12px; background: var(--ds-raised); box-shadow: inset 0 -1px 0 var(--p-line); color: var(--ds-mfg); font-size: var(--ds-fs-meta); font-weight: 600; text-align: left; }
 .p-table td { padding: 7px 12px; border-bottom: 1px solid color-mix(in srgb, var(--p-line) 60%, transparent); vertical-align: top; overflow-wrap: anywhere; }

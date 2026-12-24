@@ -1,7 +1,7 @@
 // Track drafts through delivery and mark them done only for confirmed changes to the card.
 import { createHash } from "node:crypto";
 import { type Annotation, COMMENT_COUNT, type Draft, draftSchema } from "../shared/comments";
-import type { Artifact, ImageContent } from "../shared/model";
+import type { Artifact, MediaContent } from "../shared/model";
 import { CanvasError, type Db, LIVE } from "./db";
 
 type Row = Pick<Annotation, "id" | "seq" | "n" | "state" | "text"> & { artifact_id: string; anchor: string };
@@ -19,9 +19,9 @@ export const commentMigrations = [
   "ALTER TABLE comments ADD COLUMN retry_of TEXT",
 ];
 
-// A rename, a new copy of the same image, or an edit followed by a revert is not a content change.
+// A rename, a new copy of the same file, or an edit followed by a revert is not a content change.
 const fingerprint = (a: Pick<Artifact, "content" | "kind">) =>
-  a.kind === "image" ? (JSON.parse(a.content) as ImageContent).digest ?? null : createHash("sha256").update(a.content).digest("hex");
+  a.kind === "image" || a.kind === "video" ? (JSON.parse(a.content) as MediaContent).digest ?? null : createHash("sha256").update(a.content).digest("hex");
 
 /** All writes run inside the store's versioned transaction. seq protects a later edit from a late delivery receipt. */
 export function commentsOf(db: Db) {
@@ -95,9 +95,9 @@ export function commentsOf(db: Db) {
       }
       return [...cards];
     },
-    contentChanged(id: string, agent: boolean, previousImage?: string) {
+    contentChanged(id: string, agent: boolean, previousFile?: string) {
       db.prepare("UPDATE comments SET changed = ?, baseline = coalesce(baseline, ?) WHERE artifact_id = ? AND state = 'working'")
-        .run(agent ? 1 : 0, previousImage ?? null, id);
+        .run(agent ? 1 : 0, previousFile ?? null, id);
     },
     finish(threadId: string, seq: number, failed: boolean, request?: string) {
       const pending = db.prepare(`SELECT c.id, c.changed, c.baseline, a.kind, a.content FROM comments c

@@ -10,21 +10,23 @@ const blocks = "li,h1,h2,h3,h4,h5,h6,p,pre";
 const clean = (s: string) => s.replace(/\s+/g, " ").trim();
 const excerpt = (e: Element) => clean(e.textContent ?? "").slice(0, QUOTE_MAX);
 const percent = (n: number) => Math.min(100, Math.max(0, Math.round(n * 1000) / 10));
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 export const labelOf = (a: Anchor) => {
   const q = clean(a.quote);
   return a.kind === "words" ? `“${q.length > 60 ? `${q.slice(0, 59)}…` : q}”` : a.label;
 };
 
-/** All marks use card-local, unscaled CSS pixels. Only the image itself (not letterboxing) counts for %. */
+/** All marks use card-local, unscaled CSS pixels. Only the picture itself (not letterboxing) counts for %. */
 export function geometry(card: HTMLElement) {
   const r = card.getBoundingClientRect();
   const zoom = r.width / card.offsetWidth || 1;
   const local = (rect: DOMRect): Box => ({ x: (rect.left - r.left) / zoom, y: (rect.top - r.top) / zoom, w: rect.width / zoom, h: rect.height / zoom });
-  const image = card.querySelector("img.p-image");
+  const image = card.querySelector("img.p-image,video.p-video");
   const area = local((image ?? card.querySelector(".p-frame,.p-body") ?? card).getBoundingClientRect());
-  if (image instanceof HTMLImageElement && image.naturalWidth) {
-    const fit = Math.min(area.w / image.naturalWidth, area.h / image.naturalHeight);
-    const w = fit * image.naturalWidth, h = fit * image.naturalHeight;
+  const [width, height] = image instanceof HTMLImageElement ? [image.naturalWidth, image.naturalHeight] : image instanceof HTMLVideoElement ? [image.videoWidth, image.videoHeight] : [0, 0];
+  if (width) {
+    const fit = Math.min(area.w / width, area.h / height);
+    const w = fit * width, h = fit * height;
     area.x += (area.w - w) / 2;
     area.y += (area.h - h) / 2;
     area.w = w;
@@ -90,7 +92,7 @@ export async function pick({ card, artifact }: Location, target: Element, to: Po
   const x = percent(p.x / g.area.w), y = percent(p.y / g.area.h);
   const base = { x, y, rev: artifact.rev };
   const frame = card.querySelector<HTMLIFrameElement>(".p-frame");
-  if (frame || artifact.kind === "image") {
+  if (frame || artifact.kind === "image" || artifact.kind === "video") {
     if (!target.matches(".p-shield,.p-image")) return null;
     if (frame) {
       const reply = await probe(frame, p, from && g.point(from));
@@ -102,7 +104,9 @@ export async function pick({ card, artifact }: Location, target: Element, to: Po
         return { anchor, boxes: g.pageBoxes(rects) };
       }
     }
-    return { anchor: { ...base, kind: "point", key: "", label: `Point ${x}%, ${y}%`, quote: "" }, boxes: g.dot(base) };
+    const video = card.querySelector<HTMLVideoElement>("video.p-video");
+    const moment = video && clock(video.currentTime);
+    return { anchor: { ...base, kind: "point", key: "", label: `Point ${x}%, ${y}%${moment ? ` at ${moment}` : ""}`, quote: "" }, boxes: g.dot(base) };
   }
   const root = card.querySelector(".p-text,.p-note-text");
   const selection = from && window.getSelection();

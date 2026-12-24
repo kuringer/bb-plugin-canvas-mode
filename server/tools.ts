@@ -3,14 +3,14 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { type Artifact, chartSchema, HEAD_H, type Kind, LABEL_MAX, type Link, NOTE_MAX, overlaps, TEXT_MAX, TITLE_MAX, tableSchema } from "../shared/model";
 import { CanvasError, MissingArtifact } from "./db";
-import type { Images } from "./images";
+import type { MediaFiles } from "./media";
 import type { Store } from "./store";
 import { contents, oneLine, quote } from "./words";
 
 const TOOLS = ["canvas_mode_read", "canvas_mode_create", "canvas_mode_update", "canvas_mode_move", "canvas_mode_link", "canvas_mode_delete"];
 const INSTRUCTIONS = [
   "This thread is in Canvas Mode: the user sees an infinite canvas with artifacts and a message box below it, not the full chat.",
-  "- Put results (a design, text, comparison, numbers, image) on the canvas with canvas_mode_create. One artifact = one thing. Variants are separate artifacts side by side.",
+  "- Put results (a design, text, comparison, numbers, image, video) on the canvas with canvas_mode_create. One artifact = one thing. Variants are separate artifacts side by side.",
   "- To change something that exists, call canvas_mode_update on the same artifact. Create a new artifact only for another direction or when the user asks for one.",
   "- “Title”, “heading” and “text” in the user's message mean the content inside the artifact. The name field is only the card's name: change it only when the user talks about the card's name.",
   "- Save artifacts one by one, as soon as each is ready, not all at once at the end.",
@@ -30,10 +30,12 @@ const contentFields = {
   table: tableSchema.optional(),
   chart: chartSchema.optional().describe("A bar or line chart from numbers."),
   image: z.string().optional().describe("Absolute path to a png, jpg, webp or gif on the thread's machine. The file is copied."),
+  video: z.string().optional().describe("Absolute path to an mp4 or webm on the thread's machine, up to 500 MB. The file is copied and plays on the card in full quality, with sound."),
   note: z.string().max(NOTE_MAX).optional().describe("A short sticky note, plain text."),
 };
-const FIELD_KIND = { html: "page", text: "text", table: "table", chart: "chart", image: "image", note: "note" } as const satisfies Record<string, Kind>;
+const FIELD_KIND = { html: "page", text: "text", table: "table", chart: "chart", image: "image", video: "video", note: "note" } as const satisfies Record<string, Kind>;
 type Field = keyof typeof FIELD_KIND;
+const isFile = (field: Field | null): field is "image" | "video" => field === "image" || field === "video";
 type Content = z.infer<z.ZodObject<typeof contentFields>>;
 
 const WRITTEN = { agent: "", user: " | written by the user", both: " | written by the agent, edited by the user" };
@@ -68,19 +70,19 @@ function applyEdits(content: string, edits: readonly { oldText: string; newText:
   return out;
 }
 
-export function registerTools(bb: BbPluginApi, store: Store, images: Images) {
+export function registerTools(bb: BbPluginApi, store: Store, media: MediaFiles) {
   const stored = async (threadId: string, field: Field, input: Content) => {
-    if (field === "image") return JSON.stringify(await images.take(threadId, input.image ?? ""));
+    if (isFile(field)) return JSON.stringify(await media.take(threadId, field, input[field] ?? ""));
     const value = input[field];
     return within(FIELD_KIND[field], typeof value === "string" ? value : JSON.stringify(value));
   };
-  /** Writes the artifact; a copied picture is dropped when the write fails or the thread is gone meanwhile. */
+  /** Writes the artifact; a copied file is dropped when the write fails or the thread is gone meanwhile. */
   const keep = async (field: Field | null, content: string | undefined, signal: AbortSignal, write: () => Artifact): Promise<Artifact> => {
     try {
       if (signal.aborted) throw new CanvasError("The call was cancelled, nothing changed on the canvas.");
       return write();
     } catch (e) {
-      if (field === "image" && content) await images.drop([{ kind: "image", content }]);
+      if (isFile(field) && content) await media.drop([{ kind: field, content }]);
       throw e;
     }
   };
@@ -116,7 +118,7 @@ export function registerTools(bb: BbPluginApi, store: Store, images: Images) {
   });
   bb.agents.registerTool({
     name: "canvas_mode_create",
-    description: "A new artifact on the canvas. Its kind follows from the one content field you give: html, text, table, chart, image, note or folder. Place and size are optional. For html, w and h are the page's viewport (e.g. 1200 x 800, phone 390 x 760); the card is taller by its header.",
+    description: "A new artifact on the canvas. Its kind follows from the one content field you give: html, text, table, chart, image, video, note or folder. Place and size are optional. For html, w and h are the page's viewport (e.g. 1200 x 800, phone 390 x 760); the card is taller by its header.",
     parameters: z.object({
       name: cardName, ...contentFields,
       folder: z.literal(true).optional().describe("An empty folder. Put cards into it with canvas_mode_move or with `in`."),
@@ -131,8 +133,8 @@ export function registerTools(bb: BbPluginApi, store: Store, images: Images) {
           if (field || parent) throw new CanvasError("A folder has no content and cannot lie in another folder.");
           return `Created: ${line(store.create(threadId, { kind: "folder", title, content: "", x, y }, "agent"))}`;
         }
-        if (!field) throw new CanvasError("Content is missing: html, text, table, chart, image, note or folder.");
-        // Before a picture is copied.
+        if (!field) throw new CanvasError("Content is missing: html, text, table, chart, image, video, note or folder.");
+        // Before a file is copied.
         if (parent && store.get(threadId, parent).kind !== "folder") throw new CanvasError(`${parent} is not a folder.`);
         const content = await stored(threadId, field, input);
         const a = await keep(field, content, signal, () => store.create(threadId, { kind: FIELD_KIND[field], title, content, parent, x, y, w, h: field === "html" && h !== undefined ? h + HEAD_H : h }, "agent"));
@@ -161,10 +163,10 @@ export function registerTools(bb: BbPluginApi, store: Store, images: Images) {
         if (!field && !edits && title === undefined) throw new CanvasError("Nothing to change: give name, content or edits.");
         // Check rev before edits: a text not found because of a newer version must say so.
         if (now.rev !== rev) store.update(threadId, target, rev, {});
-        const previousImage = field === "image" ? await images.legacyDigest(now.content) : undefined;
+        const previousFile = isFile(field) ? await media.legacyDigest(now.content) : undefined;
         const content = edits ? within(now.kind, applyEdits(now.content, edits)) : field ? await stored(threadId, field, input) : undefined;
-        const changed = await keep(field, content, signal, () => store.update(threadId, target, rev, { title, content }, previousImage));
-        if (field === "image") await images.drop([now]);
+        const changed = await keep(field, content, signal, () => store.update(threadId, target, rev, { title, content }, previousFile));
+        if (isFile(field)) await media.drop([now]);
         return `Changed: ${line(changed)}`;
       }),
   });

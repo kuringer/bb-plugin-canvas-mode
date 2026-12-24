@@ -47,7 +47,7 @@ export function useHand(root: RefObject<HTMLElement | null>, full: boolean) {
       const t = e.target;
       if (e.code !== "Space" || e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || !(t instanceof Element)) return;
       if (t === document.body ? !el.matches(":hover") : !el.contains(t)) return;
-      if (t.closest("input,textarea,select,button,a,[contenteditable],[role=textbox],[role=menu],[role=button]:not(.react-flow__node)")) return;
+      if (t.closest("input,textarea,select,button,a,video[controls],[contenteditable],[role=textbox],[role=menu],[role=button]:not(.react-flow__node)")) return;
       e.preventDefault();
       e.stopPropagation();
       space = true;

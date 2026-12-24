@@ -12,7 +12,7 @@ export type ComposerProps = { threadId: string; thread: ThreadInfo | null; desti
 
 /** What it takes to draw the content of a card. */
 export type Look = {
-  imageUrl(file: string): string;
+  mediaUrl(file: string): string;
   Markdown: ComponentType<{ content: string }>;
   Icon: ComponentType<{ name: string; className?: string }>;
 };

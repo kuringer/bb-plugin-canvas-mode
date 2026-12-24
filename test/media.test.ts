@@ -1,0 +1,64 @@
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { rangeOf } from "../server/media";
+import { type CanvasHost, host } from "./fixture";
+
+const MP4 = Buffer.concat([Buffer.from("00000018", "hex"), Buffer.from("ftypmp42"), Buffer.from("0123456789".repeat(20))]);
+let dir = "", file = "";
+beforeAll(async () => {
+  dir = await mkdtemp(join(tmpdir(), "canvas-media-"));
+  file = join(dir, "film.mp4");
+  await writeFile(file, MP4);
+});
+afterAll(() => rm(dir, { recursive: true }));
+
+const get = (h: CanvasHost, name: string, range?: string) => h.harness.behavior.fetchHttp("GET", `/media?f=${name}`, range ? { headers: { range } } : {});
+const nameOf = (content: string) => (JSON.parse(content) as { file: string }).file;
+
+it("copies a video from this machine and serves the parts a player asks for", async () => {
+  const h = await host();
+  expect(await h.tool("canvas_mode_create", { name: "Film", video: file })).toMatchObject({ error: false });
+  const a = await h.only();
+  expect(a).toMatchObject({ kind: "video", w: 640, h: 396 });
+  const name = nameOf(a.content);
+  const whole = await get(h, name);
+  expect([whole.status, whole.headers.get("content-type"), whole.headers.get("accept-ranges"), whole.headers.get("content-length")]).toEqual([200, "video/mp4", "bytes", String(MP4.length)]);
+  expect(Buffer.from(await whole.arrayBuffer())).toEqual(MP4);
+  const part = await get(h, name, "bytes=12-15");
+  expect([part.status, part.headers.get("content-range"), await part.text()]).toEqual([206, `bytes 12-15/${MP4.length}`, "0123"]);
+  expect((await get(h, name, "bytes=9999-")).status).toBe(416);
+});
+
+it("reads the ranges players send", () => {
+  expect(rangeOf(undefined, 100)).toBeNull();
+  expect(rangeOf("bytes=0-", 100)).toEqual({ start: 0, end: 99 });
+  expect(rangeOf("bytes=90-500", 100)).toEqual({ start: 90, end: 99 });
+  expect(rangeOf("bytes=-10", 100)).toEqual({ start: 90, end: 99 });
+  expect(rangeOf("bytes=-500", 100)).toEqual({ start: 0, end: 99 });
+  expect(rangeOf("bytes=100-", 100)).toBe("beyond");
+  expect(rangeOf("bytes=-0", 100)).toBe("beyond");
+  // More parts at once and nonsense: the whole file.
+  for (const odd of ["bytes=0-1,5-6", "bytes=5-2", "bytes=-", "lines=1-2"]) expect(rangeOf(odd, 100)).toBeNull();
+});
+
+it("refuses what is not a video and leaves no copy behind", async () => {
+  const h = await host();
+  const copies = async () => (await readdir(h.dir())).filter((f) => f.endsWith(".mp4"));
+  const key = join(dir, "key.mp4");
+  await writeFile(key, "-----BEGIN OPENSSH PRIVATE KEY-----");
+  expect((await h.tool("canvas_mode_create", { name: "K", video: key })).text).toContain("not what its name says");
+  expect((await h.tool("canvas_mode_create", { name: "K", video: join(dir, "film.mov") })).text).toContain("mp4 and webm");
+  expect((await h.tool("canvas_mode_create", { name: "K", video: "film.mp4" })).text).toContain("absolute path");
+  expect((await h.tool("canvas_mode_create", { name: "K", image: file })).error).toBe(true);
+  expect((await h.canvas()).artifacts).toEqual([]);
+  expect(await copies()).toEqual([]);
+  await h.tool("canvas_mode_create", { name: "Film", video: file });
+  const a = await h.only();
+  await h.tool("canvas_mode_update", { id: a.id, rev: 1, video: file });
+  // The new copy replaced the old one.
+  expect((await get(h, nameOf(a.content))).status).toBe(404);
+  expect((await get(h, nameOf((await h.only()).content))).status).toBe(200);
+  expect(await copies()).toHaveLength(1);
+});

@@ -71,7 +71,7 @@ function App() {
       changed,
       send: (id, request) => post("send", { threadId: id, request }),
       toChat: () => {},
-      imageUrl: (file) => `/api/image/${file}`,
+      mediaUrl: (file) => `/api/media/${file}`,
       Composer,
       Timeline,
       Markdown,

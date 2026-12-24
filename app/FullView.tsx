@@ -48,7 +48,7 @@ function Sheet({ artifact, working, onClose }: { artifact: Artifact; working: bo
       >
         <div className="p-body" ref={body}>
           {note ? <Note artifact={artifact} editing={writing} onClose={() => setWriting(false)} />
-            : size.width > 0 ? <Body artifact={artifact} {...size} active={!parts.mode} onEscape={onClose} /> : null}
+            : size.width > 0 ? <Body artifact={artifact} {...size} place="full" active={!parts.mode} commenting={parts.mode} onEscape={onClose} /> : null}
           {/* The browser also reports a move when only the layout under the pointer changed. */}
           {typing && artifact.kind === "page" && !parts.mode ? <div className="p-shield" onPointerMove={(e) => { if (e.movementX || e.movementY) uncover(); }} onPointerDown={uncover} onWheel={uncover} /> : null}
         </div>

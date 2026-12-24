@@ -1,10 +1,11 @@
 // Content of a card by kind: on the canvas, in the full view and as a small still picture (folder, trash, card in the hand).
 import { memo, useEffect, useMemo, useRef } from "react";
-import { type Artifact, type ChartContent, HEAD_H, type ImageContent, type TableContent } from "../shared/model";
+import { type Artifact, type ChartContent, HEAD_H, type MediaContent, type TableContent } from "../shared/model";
 import { sandboxDoc, stillDoc } from "../shared/sandbox";
 import { Chart } from "./Chart";
 import { useLook } from "./host";
 import { innerWindow } from "./pageBridge";
+import { Video, type VideoPlace, VideoStill } from "./Video";
 
 /** How to call a card in a list: a note has no title of its own, its first words are the name. */
 export const nameOf = (a: Artifact) => (a.kind === "note" ? a.content.split("\n")[0]?.slice(0, 40) || "Note" : a.title);
@@ -51,15 +52,19 @@ function Page({ html, title, active, onEscape }: { html: string; title: string; 
   );
 }
 
-type BodyProps = { artifact: Artifact; width: number; height: number; /** The page takes the pointer and the keyboard. */ active?: boolean; onEscape?(): void };
+type BodyProps = { artifact: Artifact; width: number; height: number; /** The page takes the pointer and the keyboard. */ active?: boolean; /** Where a video plays. */ place?: VideoPlace; commenting?: boolean; onEscape?(): void };
 /** Everything but a note, which is only its text. `height` without the head. */
-export const Body = memo(function Body({ artifact, width, height, active = false, onEscape }: BodyProps) {
-  const { Markdown, imageUrl } = useLook();
-  const json = useMemo(() => (["table", "chart", "image"].includes(artifact.kind) ? JSON.parse(artifact.content) : null), [artifact]);
+export const Body = memo(function Body({ artifact, width, height, active = false, place = "card", commenting = false, onEscape }: BodyProps) {
+  const { Markdown, mediaUrl } = useLook();
+  const json = useMemo(() => (["table", "chart", "image", "video"].includes(artifact.kind) ? JSON.parse(artifact.content) : null), [artifact]);
   // A probe for a new revision must never use the previous srcdoc while the next document loads.
   if (artifact.kind === "page") return <Page key={artifact.rev} html={artifact.content} title={artifact.title} active={active} onEscape={onEscape} />;
   if (artifact.kind === "chart") return <Chart chart={json as ChartContent} width={width} height={height} />;
-  if (artifact.kind === "image") return <img className="p-image" src={imageUrl((json as ImageContent).file)} alt={artifact.title} draggable={false} />;
+  if (artifact.kind === "image") return <img className="p-image" src={mediaUrl((json as MediaContent).file)} alt={artifact.title} draggable={false} />;
+  if (artifact.kind === "video") {
+    const { file } = json as MediaContent;
+    return <Video key={file} file={file} title={artifact.title} place={place} commenting={commenting} />;
+  }
   return <div className="p-scroll">{artifact.kind === "table" ? <Table table={json as TableContent} /> : <div className="p-text"><Markdown content={artifact.content} /></div>}</div>;
 });
 
@@ -76,6 +81,7 @@ export const Thumb = memo(function Thumb({ artifact, w, h }: { artifact: Artifac
       <div style={{ ...size, transform: `scale(${scale})` }}>
         {kind === "note" ? <div className="p-thumb-note">{artifact.content}</div>
           : kind === "page" ? <iframe className="p-frame" title={artifact.title} tabIndex={-1} sandbox="" srcDoc={still} />
+          : kind === "video" ? <VideoStill file={(JSON.parse(artifact.content) as MediaContent).file} />
           : <Body artifact={artifact} {...size} />}
       </div>
     </div>

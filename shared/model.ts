@@ -3,7 +3,7 @@
 import { z } from "zod";
 import type { Annotation } from "./comments";
 
-export const KINDS = ["page", "text", "table", "chart", "image", "note", "folder"] as const;
+export const KINDS = ["page", "text", "table", "chart", "image", "video", "note", "folder"] as const;
 export type Kind = (typeof KINDS)[number];
 export type Actor = "agent" | "user";
 
@@ -26,8 +26,8 @@ export const chartSchema = z
     unit: z.string().max(12).optional(),
   })
   .refine((c) => c.series.every((s) => s.values.length === c.labels.length), "Every series needs as many values as there are labels.");
-/** The picture itself lives in a file of the plugin; `file` is its name there, `source` the path the agent gave. */
-export type ImageContent = { file: string; mime: string; source: string; digest?: string };
+/** The picture or the video itself lives in a file of the plugin; `file` is its name there, `source` the path the agent gave. */
+export type MediaContent = { file: string; mime: string; source: string; digest?: string };
 export type TableContent = z.infer<typeof tableSchema>;
 export type ChartContent = z.infer<typeof chartSchema>;
 
@@ -38,7 +38,7 @@ export type Artifact = Box & {
   title: string;
   /** The folder the card lies in, null = the canvas itself. Folders are 1 level deep. x and y belong to that surface. */
   parent: string | null;
-  /** page: HTML, text: Markdown, note: plain text, table / chart / image: JSON of the types above, folder: empty. */
+  /** page: HTML, text: Markdown, note: plain text, table / chart / image / video: JSON of the types above, folder: empty. */
   content: string;
   /** Grows with every content or title change. Position and size never touch it. */
   rev: number;
@@ -93,6 +93,7 @@ export function defaultSize(kind: Kind, content: string): { w: number; h: number
   }
   if (kind === "chart") return { w: 480, h: 340 };
   if (kind === "image") return { w: 480, h: 360 };
+  if (kind === "video") return { w: 640, h: 360 + HEAD_H };
   return { w: 220, h: clamp(36 + lines(content, 27) * 21, 96, 420) };
 }
 

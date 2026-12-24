@@ -156,13 +156,13 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
       }),
 
     /** Agent changes content. `rev` = what it last read; a newer one means someone changed it meanwhile. */
-    update: (threadId: string, id: string, rev: number, patch: { title?: string; content?: string }, previousImage?: string) =>
+    update: (threadId: string, id: string, rev: number, patch: { title?: string; content?: string }, previousFile?: string) =>
       change(threadId, () => {
         const r = liveRow(threadId, id);
         if (r.rev !== rev) throw new CanvasError(`Artifact ${id} changed meanwhile (rev ${r.rev}, you have ${rev}). Read it with canvas_mode_read and redo the change.`);
         setContent(id, patch.title ?? r.title, patch.content ?? r.content);
         if (patch.content !== undefined && patch.content !== r.content) {
-          comments.contentChanged(id, true, previousImage);
+          comments.contentChanged(id, true, previousFile);
           db.prepare("UPDATE artifacts SET agent_rev = coalesce(agent_rev, rev), changes = json_insert(changes, '$[#]', ?) WHERE id = ?").run(Date.now(), id);
         }
         setWorking(threadId, [id]);
