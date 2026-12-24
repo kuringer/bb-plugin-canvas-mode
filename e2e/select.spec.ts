@@ -219,31 +219,36 @@ test.describe("touch", () => {
   });
 });
 
-test("a marked card is seen at any zoom; the card is tinted only next to other marked cards", async ({ page }) => {
+test("marks are seen at any zoom: a line around 1 card, a check on more of them and the others step back", async ({ page }) => {
   await start(page, [
     { name: "Page", html: "<body style='background:#fff'><h1>White page</h1></body>", x: 0, y: 0, w: 260, h: 170 },
     text("Two", 320), text("Three", 640), { name: "Note", note: "A note", x: 0, y: 220, w: 260, h: 120 }, { name: "Folder", folder: true, x: 320, y: 220 }, text("Far", 4000),
   ]);
-  const ring = node(page, "Two").locator(".p-ring");
-  const thick = async () => (await box(ring)).width - (await box(card(page, "Two").locator(".p-card"))).width;
-  const tint = () => ring.evaluate((e) => getComputedStyle(e).backgroundColor);
-  await card(page, "Two").locator(".p-head").click();
-  await expect(page.locator(".p-ring")).toHaveCount(1);
-  expect(await tint()).toBe("rgba(0, 0, 0, 0)");
-  expect(await thick()).toBeCloseTo(6, 0);
+  const checks = page.locator(".p-check"), ring = page.locator(".p-ring");
+  const back = (name: string) => node(page, name).evaluate((e) => getComputedStyle(e, "::after").content !== "none");
+  await node(page, "Two").locator(".p-head").click();
+  await expect(ring).toHaveCount(1);
+  await expect(checks).toHaveCount(0);
+  expect((await box(ring)).width - (await box(node(page, "Two").locator(".p-card"))).width).toBeCloseTo(3, 0);
+  expect(await back("Three")).toBe(false);
   await shot(page, "mark-one");
   await page.keyboard.down("Shift");
-  await card(page, "Page").locator(".p-head").click();
+  await node(page, "Page").locator(".p-head").click();
   await page.keyboard.up("Shift");
-  await expect(page.locator(".p-ring")).toHaveCount(2);
-  expect(await tint()).not.toBe("rgba(0, 0, 0, 0)");
-  await page.keyboard.press("ControlOrMeta+a");
-  await expect(page.locator(".p-ring")).toHaveCount(6);
-  await shot(page, "mark-far");
+  await expect(checks).toHaveCount(2);
+  await expect(ring).toHaveCount(0);
+  expect([await back("Two"), await back("Page"), await back("Three"), await back("Note"), await back("Folder")]).toEqual([false, false, true, true, true]);
+  await shot(page, "mark-two");
   await page.evaluate(() => document.documentElement.classList.add("dark"));
-  await shot(page, "mark-far-dark");
+  await shot(page, "mark-two-dark");
+  expect((await box(checks.first())).width).toBeCloseTo(18, 0);
   await page.getByRole("button", { name: "Zoom to 100%" }).click();
   await settled(page);
-  expect(await thick()).toBeCloseTo(6, 0);
-  await shot(page, "mark-near-dark");
+  expect((await box(checks.first())).width).toBeCloseTo(18, 0);
+  await page.keyboard.press("ControlOrMeta+a");
+  await expect(checks).toHaveCount(6);
+  await page.getByRole("button", { name: "Select S" }).click();
+  await page.keyboard.press("Escape");
+  await expect(checks).toHaveCount(0);
+  expect(await back("Three")).toBe(false);
 });

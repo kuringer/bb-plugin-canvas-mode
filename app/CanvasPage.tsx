@@ -255,6 +255,7 @@ function Canvas({ threadId }: { threadId: string }) {
       className="p-canvas"
       data-commenting={comments.mode || undefined}
       data-selecting={selecting || undefined}
+      data-marked={(many && selected.length > 0 && !comments.mode) || undefined}
       data-over={drop.target ? "" : undefined}
       ref={root}
       tabIndex={-1}
