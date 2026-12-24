@@ -251,3 +251,29 @@ test("a selected card does not cover the words of an arrow next to it", async ({
   expect(w.x + w.width).toBeGreaterThan(two.x + 4);
   expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest(".p-link-words"), [w.x + w.width - 3, w.y + w.height / 2] as const)).toBe(true);
 });
+
+test("between close cards neither the words nor a dot lie on the tip of an arrow", async ({ page }) => {
+  const agent = await start(page, [text("One", 0), text("Two", 340)]);
+  await agent.tool("canvas_mode_link", { items: [{ from: await idOf(page, "One"), to: await idOf(page, "Two"), label: "watch this first" }] });
+  const two = await box(node(page, "Two"));
+  await page.mouse.click(two.x + two.width / 2, two.y + 12);
+  await expect(page.locator(".p-link-dot")).toHaveCount(4);
+  const tip = await box(arrow(page).locator(".p-link-tip"));
+  const apart = (b: typeof tip) => b.x >= tip.x + tip.width || tip.x >= b.x + b.width || b.y >= tip.y + tip.height || tip.y >= b.y + b.height;
+  expect(apart(await box(words(page)))).toBe(true);
+  const d = await box(page.locator('.p-link-dot[data-side="left"]'));
+  // What is seen of the dot, not the room to grab it.
+  expect(apart({ x: d.x + d.width / 2 - 6, y: d.y + d.height / 2 - 6, width: 12, height: 12 })).toBe(true);
+});
+
+test("2 arrows between close cards: the words of one do not cover the other", async ({ page }) => {
+  const agent = await start(page, [text("One", 0), text("Two", 340)]);
+  const [one, two] = [await idOf(page, "One"), await idOf(page, "Two")];
+  await agent.tool("canvas_mode_link", { items: [{ from: one, to: two, label: "there" }, { from: two, to: one, label: "back" }] });
+  await expect(words(page)).toHaveCount(2);
+  for (const tip of await page.locator(".p-link-tip").all()) for (const word of await words(page).all()) {
+    const a = await box(tip), b = await box(word);
+    expect(b.y >= a.y + a.height || a.y >= b.y + b.height).toBe(true);
+  }
+  await page.screenshot({ path: "/tmp/tips-two.png" });
+});

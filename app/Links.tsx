@@ -5,7 +5,7 @@ import { type CSSProperties, type ReactNode, type RefObject, useEffect, useRef, 
 import { type Box, LABEL_MAX } from "../shared/model";
 import { nameOf } from "./Content";
 import { useHost } from "./host";
-import { keyOf, pathOf, type Shown } from "./linkPath";
+import { keyOf, type Path, pathOf, type Shown } from "./linkPath";
 import type { ArtifactNode } from "./nodes";
 import type { LinkActions } from "./useLinks";
 import { edgePan } from "./useSelect";
@@ -13,6 +13,8 @@ import { edgePan } from "./useSelect";
 const SIDES = ["top", "right", "bottom", "left"] as const;
 /** So far from a card (px on the screen) its dots stay: the pointer is on the way to them. */
 const NEAR = 34;
+/** The tip of an arrow and a dot need so much between them. */
+const TIP_ROOM = 30;
 const boxOf = (n: ArtifactNode): Box => ({ ...n.position, w: n.width ?? 0, h: n.height ?? 0 });
 /** Less than this (px on the screen) is a click. */
 const MOVED = 5;
@@ -24,11 +26,11 @@ function Scale({ children }: { children: ReactNode }) {
   return <div className="p-links" style={{ "--p-px": 1 / zoom } as CSSProperties}>{children}</div>;
 }
 
-function Line({ path, dashed }: { path: ReturnType<typeof pathOf>; dashed?: boolean }) {
+function Line({ path, dashed }: { path: Path; dashed?: boolean }) {
   return (
     <>
       <path className="p-link-line" data-dashed={dashed || undefined} d={path.d} />
-      <path className="p-link-tip" d="M-9 -5.5 L0 0 L-9 5.5" style={{ transform: `translate(${path.tip.x}px,${path.tip.y}px) rotate(${path.tip.angle}deg) scale(var(--p-k))` }} />
+      <path className="p-link-tip" d="M-9 -5.5 L0 0 L-9 5.5" style={{ transform: `translate(${path.tip.x}px,${path.tip.y}px) rotate(${path.tip.angle}deg) scale(min(var(--p-k), ${path.tip.fit}))` }} />
     </>
   );
 }
@@ -129,7 +131,7 @@ function Pull({ pulled, box, root, handsOn, onEnd }: { pulled: Pulled; box(id: s
 }
 
 /** The words on an arrow. Selected: what can be done with it. */
-function Words({ shown, at, actions }: { shown: Shown; at: XYPosition; actions: LinkActions }) {
+function Words({ shown, path, actions }: { shown: Shown; path: Path; actions: LinkActions }) {
   const { Icon } = useHost();
   const on = actions.selected?.key === shown.key;
   const [first] = shown.links;
@@ -145,7 +147,7 @@ function Words({ shown, at, actions }: { shown: Shown; at: XYPosition; actions: 
     if (text !== null) actions.write(shown, text);
   };
   return (
-    <div className="p-link-words nopan nodrag" data-selected={on || undefined} style={{ left: at.x, top: at.y }}>
+    <div className="p-link-words nopan nodrag" data-selected={on || undefined} data-place={path.words} style={{ left: path.mid.x, top: path.mid.y }}>
       {editing ? (
         <input
           // biome-ignore lint/a11y/noAutofocus: the user asked to write here
@@ -193,13 +195,22 @@ export function Links({ root, nodes, actions, handsOn, busy, off }: Props) {
   const box = (id: string) => { const n = byId.get(id); return n ? boxOf(n) : null; };
   const name = (id: string) => { const n = byId.get(id); return n ? nameOf(n.data.artifact) : id; };
   const keys = new Set(actions.list.map((l) => l.key));
+  const boxes = new Map(nodes.map((n) => [n.id, boxOf(n)]));
+  const cards = [...boxes.values()];
   const lines = actions.list.flatMap((shown) => {
-    const from = box(shown.from), to = box(shown.to);
-    return from && to ? [{ shown, path: pathOf(from, to, keys.has(keyOf(shown.to, shown.from))) }] : [];
+    const from = boxes.get(shown.from), to = boxes.get(shown.to);
+    return from && to ? [{ shown, path: pathOf(from, to, keys.has(keyOf(shown.to, shown.from)), cards) }] : [];
   });
   const [one, second] = nodes.filter((n) => n.selected);
   const source = busy || pulled ? undefined : byId.get(near ?? "") ?? (second ? undefined : one);
   const at = source && boxOf(source);
+  /** An arrow ends where the dot would be: the dot makes room for its tip. */
+  const aside = (side: typeof SIDES[number]) => {
+    if (!source || !at) return false;
+    const x = side === "left" ? at.x : side === "right" ? at.x + at.w : at.x + at.w / 2;
+    const y = side === "top" ? at.y : side === "bottom" ? at.y + at.h : at.y + at.h / 2;
+    return lines.some((l) => l.shown.to === source.id && Math.hypot(l.path.tip.x - x, l.path.tip.y - y) < TIP_ROOM);
+  };
   const end = (to: string | null, under?: string | null) => {
     setPulled(null);
     actions.setPulling(false);
@@ -232,7 +243,7 @@ export function Links({ root, nodes, actions, handsOn, busy, off }: Props) {
           ))}
         </svg>
         <div className="p-link-over" data-off={off || undefined}>
-          {lines.map(({ shown, path }) => <Words key={shown.key} shown={shown} at={path.mid} actions={actions} />)}
+          {lines.map(({ shown, path }) => <Words key={shown.key} shown={shown} path={path} actions={actions} />)}
           {source && at ? (
             <div className="p-link-dots" style={{ left: at.x, top: at.y, width: at.w, height: at.h }}>
               {SIDES.map((side) => (
@@ -240,6 +251,7 @@ export function Links({ root, nodes, actions, handsOn, busy, off }: Props) {
                   key={side}
                   className="p-link-dot nopan nodrag"
                   data-side={side}
+                  data-aside={aside(side) || undefined}
                   title="Pull an arrow to another card"
                   onPointerDown={(e) => {
                     if (e.button !== 0 || !e.isPrimary || e.shiftKey || root.current?.dataset.hand) return;
