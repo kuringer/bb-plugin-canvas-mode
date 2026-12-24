@@ -4,6 +4,7 @@ import { createContext, memo, useContext, useEffect, useRef, useState } from "re
 import { TITLE_MAX } from "../shared/model";
 import { useCard } from "./ArtifactCard";
 import { Thumb } from "./Content";
+import { MarkRing } from "./MarkRing";
 import type { ArtifactNode } from "./nodes";
 
 /** The folder under the dragged cards; `opening` = it opens when the user stays. */
@@ -80,6 +81,7 @@ export const FolderCard = memo(function FolderCard({ id, data, selected }: NodeP
           <span title={artifact.title} onDoubleClick={(e) => { e.stopPropagation(); card.setEditing(id); }}>{artifact.title}</span>
         )}
       </div>
+      {selected ? <MarkRing many={card.many} /> : null}
     </article>
   );
 });

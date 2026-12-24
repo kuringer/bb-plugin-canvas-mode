@@ -4,6 +4,7 @@ import { createContext, memo, useContext, useEffect, useRef, useState } from "re
 import { type Artifact, type Box, HEAD_H, MIN_H, MIN_W, NOTE_MAX } from "../shared/model";
 import { CommentMarks, useParts } from "./CommentMarks";
 import { Body } from "./Content";
+import { MarkRing } from "./MarkRing";
 import type { ArtifactNode } from "./nodes";
 
 type CardActions = {
@@ -151,6 +152,7 @@ export const ArtifactCard = memo(function ArtifactCard({ id, data, selected, wid
         )}
         {note && working ? <span className="p-note-working">agent is working</span> : null}
       </article>
+      {selected && !editing ? <MarkRing many={card.many} /> : null}
       {!editing && card.full !== id && <CommentMarks artifact={artifact} card={parts.card} hover={parts.hover} />}
     </>
   );

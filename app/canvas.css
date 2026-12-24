@@ -3,12 +3,14 @@
   --p-bg: color-mix(in srgb, var(--ds-sec) 55%, var(--ds-bg));
   --p-dot: color-mix(in srgb, var(--ds-mfg) 32%, transparent);
   --p-line: var(--ds-border);
+  --p-mark: #1f6feb;
   --p-work: #c8631a; --p-work-fg: #a44c0c;
   --p-note: #fbeaa6; --p-note-fg: #3a3110;
   --p-c1: #2f5fb3; --p-c2: #c8631a; --p-c3: #2f7d49; --p-c4: #7a55bd; --p-c5: #25827a;
   position: relative; width: 100%; height: 100%; min-height: 0; overflow: hidden; background: var(--p-bg);
 }
 .dark .p-app {
+  --p-mark: #4c9dff;
   --p-work: #e08a45; --p-work-fg: #f0a566;
   --p-note: #4a401b; --p-note-fg: #f6e9b8;
   --p-c1: #7ea6ec; --p-c2: #e08a45; --p-c3: #6dbb84; --p-c4: #b499ea; --p-c5: #6cc2b9;
@@ -24,7 +26,7 @@
 .p-app .react-flow { background: none; --xy-background-pattern-color: var(--p-dot); color-scheme: inherit; }
 .p-app .react-flow__node { font: inherit; text-align: left; cursor: default; }
 .p-app .react-flow__node:focus-visible { outline: 2px solid var(--ds-ring); outline-offset: 3px; border-radius: 10px; }
-.p-select-box { position: absolute; left: 0; top: 0; z-index: 4; box-sizing: border-box; border: 1px solid var(--ds-ring); border-radius: 2px; background: color-mix(in srgb, var(--ds-ring) 10%, transparent); pointer-events: none; }
+.p-select-box { position: absolute; left: 0; top: 0; z-index: 4; box-sizing: border-box; border: 1px solid var(--p-mark); border-radius: 2px; background: color-mix(in srgb, var(--p-mark) 10%, transparent); pointer-events: none; }
 .p-canvas[data-selecting] :is(.react-flow, .p-scroll) { touch-action: none; }
 .p-canvas[data-selecting]:not([data-hand]) .react-flow :is(.react-flow__pane, .react-flow__node, .p-head) { cursor: crosshair; }
 .p-canvas[data-selecting]:not([data-hand]) .react-flow__node.selected, .p-canvas[data-selecting]:not([data-hand]) .selected .p-head { cursor: grab; }
@@ -32,10 +34,12 @@
 /* Cards */
 .p-card, .p-note { position: relative; box-sizing: border-box; width: 100%; height: 100%; overflow: hidden; }
 .p-card { display: flex; flex-direction: column; border-radius: 10px; background: var(--ds-raised); box-shadow: 0 0 0 1px var(--p-line); }
-/* Ink, not the ring color: the ring can be orange like "agent is working". */
-.p-card[data-selected], .p-note[data-selected] { box-shadow: 0 0 0 2px var(--ds-fg); }
+/* A color of its own, not the ring color: the ring can be orange like "agent is working". --p-px = 1 px of the screen. */
+.p-ring { position: absolute; inset: calc(var(--p-px) * -3); z-index: 1; box-sizing: border-box; border: calc(var(--p-px) * 3) solid var(--p-mark); border-radius: calc(10px + var(--p-px) * 3); pointer-events: none; }
+.p-note + .p-ring { border-radius: calc(var(--ds-r-sm) + var(--p-px) * 3); }
+.p-ring[data-many] { background: color-mix(in srgb, var(--p-mark) 16%, transparent); }
 .p-card[data-working], .p-note[data-working] { box-shadow: 0 0 0 2px var(--p-work); }
-.p-card[data-working][data-selected], .p-note[data-working][data-selected] { box-shadow: 0 0 0 2px var(--p-work), 0 0 0 4px var(--ds-fg); }
+[data-working] + .p-ring { inset: calc(-2px - var(--p-px) * 3); }
 .p-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 36px; padding: 0 12px; border-bottom: 1px solid var(--p-line); font-size: var(--ds-fs-meta); cursor: grab; }
 .p-head:active { cursor: grabbing; }
 .p-head h3 { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: inherit; font-weight: 600; }
@@ -66,7 +70,7 @@
 .p-note[data-editing] { box-shadow: 0 0 0 2px var(--ds-ring); }
 .p-note-working { position: absolute; right: 8px; bottom: 6px; padding: 1px 5px; border-radius: var(--ds-r-sm); background: var(--p-note); font-size: var(--ds-fs-tag); }
 .p-app .p-resize-line { border-color: transparent; border-width: 4px; }
-.p-app .p-resize-handle { width: 9px; height: 9px; border: 2px solid var(--ds-fg); border-radius: 2px; background: var(--ds-bg); }
+.p-app .p-resize-handle { width: 9px; height: 9px; border: 2px solid var(--p-mark); border-radius: 2px; background: var(--ds-bg); }
 /* Above the card, or its corner takes the pointer and the whole card moves. The hit area is larger than the mark. */
 .p-app .p-resize-handle, .p-app .p-resize-line { z-index: 2; }
 .p-resize-handle::after { content: ""; position: absolute; inset: -7px; }

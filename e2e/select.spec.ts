@@ -218,3 +218,32 @@ test.describe("touch", () => {
     await expect(marked(page)).toHaveCount(2);
   });
 });
+
+test("a marked card is seen at any zoom; the card is tinted only next to other marked cards", async ({ page }) => {
+  await start(page, [
+    { name: "Page", html: "<body style='background:#fff'><h1>White page</h1></body>", x: 0, y: 0, w: 260, h: 170 },
+    text("Two", 320), text("Three", 640), { name: "Note", note: "A note", x: 0, y: 220, w: 260, h: 120 }, { name: "Folder", folder: true, x: 320, y: 220 }, text("Far", 4000),
+  ]);
+  const ring = node(page, "Two").locator(".p-ring");
+  const thick = async () => (await box(ring)).width - (await box(card(page, "Two").locator(".p-card"))).width;
+  const tint = () => ring.evaluate((e) => getComputedStyle(e).backgroundColor);
+  await card(page, "Two").locator(".p-head").click();
+  await expect(page.locator(".p-ring")).toHaveCount(1);
+  expect(await tint()).toBe("rgba(0, 0, 0, 0)");
+  expect(await thick()).toBeCloseTo(6, 0);
+  await shot(page, "mark-one");
+  await page.keyboard.down("Shift");
+  await card(page, "Page").locator(".p-head").click();
+  await page.keyboard.up("Shift");
+  await expect(page.locator(".p-ring")).toHaveCount(2);
+  expect(await tint()).not.toBe("rgba(0, 0, 0, 0)");
+  await page.keyboard.press("ControlOrMeta+a");
+  await expect(page.locator(".p-ring")).toHaveCount(6);
+  await shot(page, "mark-far");
+  await page.evaluate(() => document.documentElement.classList.add("dark"));
+  await shot(page, "mark-far-dark");
+  await page.getByRole("button", { name: "Zoom to 100%" }).click();
+  await settled(page);
+  expect(await thick()).toBeCloseTo(6, 0);
+  await shot(page, "mark-near-dark");
+});
