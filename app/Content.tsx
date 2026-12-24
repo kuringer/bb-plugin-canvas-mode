@@ -3,7 +3,7 @@ import { memo, useEffect, useMemo, useRef } from "react";
 import { type Artifact, type ChartContent, HEAD_H, type ImageContent, type TableContent } from "../shared/model";
 import { sandboxDoc, stillDoc } from "../shared/sandbox";
 import { Chart } from "./Chart";
-import { useHost } from "./host";
+import { useLook } from "./host";
 import { innerWindow } from "./pageBridge";
 
 /** How to call a card in a list: a note has no title of its own, its first words are the name. */
@@ -54,7 +54,7 @@ function Page({ html, title, active, onEscape }: { html: string; title: string; 
 type BodyProps = { artifact: Artifact; width: number; height: number; /** The page takes the pointer and the keyboard. */ active?: boolean; onEscape?(): void };
 /** Everything but a note, which is only its text. `height` without the head. */
 export const Body = memo(function Body({ artifact, width, height, active = false, onEscape }: BodyProps) {
-  const { Markdown, imageUrl } = useHost();
+  const { Markdown, imageUrl } = useLook();
   const json = useMemo(() => (["table", "chart", "image"].includes(artifact.kind) ? JSON.parse(artifact.content) : null), [artifact]);
   // A probe for a new revision must never use the previous srcdoc while the next document loads.
   if (artifact.kind === "page") return <Page key={artifact.rev} html={artifact.content} title={artifact.title} active={active} onEscape={onEscape} />;
@@ -65,7 +65,7 @@ export const Body = memo(function Body({ artifact, width, height, active = false
 
 /** A still picture `w` x `h` px of a card: its top, scaled to the width. */
 export const Thumb = memo(function Thumb({ artifact, w, h }: { artifact: Artifact; w: number; h: number }) {
-  const { Icon } = useHost();
+  const { Icon } = useLook();
   const { kind } = artifact;
   const still = useMemo(() => (kind === "page" ? stillDoc(artifact.content) : ""), [kind, artifact.content]);
   if (kind === "folder") return <div className="p-thumb p-thumb-folder" style={{ width: w, height: h }}><Icon name="canvas-mode/folder" className="ds-ic" /></div>;

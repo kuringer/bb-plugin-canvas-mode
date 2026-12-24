@@ -1,6 +1,6 @@
 // What the view shows: the free part of the canvas ends above the dock.
 import { useReactFlow } from "@xyflow/react";
-import { type RefObject, useCallback, useEffect } from "react";
+import { type RefObject, useCallback, useEffect, useRef } from "react";
 import type { Box } from "../shared/model";
 import { motion } from "./motion";
 import type { ArtifactNode } from "./nodes";
@@ -15,7 +15,10 @@ type Options = {
 
 export function useFraming({ root, dock, handsOn, adapts }: Options) {
   const flow = useReactFlow<ArtifactNode>();
+  /** What the view was framed on last: a change of the size keeps it there. */
+  const framed = useRef<string[] | undefined>(undefined);
   const frame = useCallback((ids?: string[], duration = 300) => {
+    framed.current = ids;
     // Reserve two chip rows before the first pick. Once visible, they are part of the measured dock.
     const bottom = (dock.current?.offsetHeight ?? 160) + (dock.current?.querySelector(".p-chips") ? 28 : 100);
     void flow.fitView({ ...(ids ? { nodes: ids.map((id) => ({ id })) } : {}), padding: { top: "64px", left: "32px", right: "32px", bottom: `${bottom}px` }, maxZoom: 1, minZoom: 0.15, duration: motion(duration) });
@@ -25,7 +28,7 @@ export function useFraming({ root, dock, handsOn, adapts }: Options) {
     if (!dock.current || !root.current) return;
     const size = new ResizeObserver(() => {
       root.current?.style.setProperty("--p-dock-h", `${dock.current?.offsetHeight ?? 0}px`);
-      if (handsOn.current === 0 && adapts()) frame();
+      if (handsOn.current === 0 && adapts()) frame(framed.current);
     });
     size.observe(dock.current);
     size.observe(root.current);

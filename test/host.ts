@@ -7,13 +7,13 @@ export const T = "thr_test";
 export const PNG = Buffer.from("89504e470d0a1a0a", "hex");
 export async function canvasHost(opts: { status?: "idle" | "active"; files?: Record<string, Buffer>; stop?(): Promise<void> } = {}) {
   const state: { status: "idle" | "active" | "error"; stopped: number } = { status: opts.status ?? "idle", stopped: 0 };
-  const turns = { status: "completed", /** Place of the last ended turn in bb's events. */ seq: 0, queue: [] as { id: string }[], background: [] as { taskStatus: string }[] };
+  const turns = { status: "completed", /** Place of the last ended turn in bb's events. */ seq: 0, queue: [] as { id: string }[], /** Turns that ended, oldest first. */ ends: [] as { seq: number; createdAt: number }[], background: [] as { taskStatus: string }[] };
   const { bb, harness } = createFakePluginHost({
     pluginId: "canvas-mode",
     sdk: {
       threads: {
         get: async ({ threadId }: { threadId: string }) => makeThreadResponse({ id: threadId, status: state.status, environmentId: null }),
-        events: { list: async ({ afterSeq }: { afterSeq?: number }) => (afterSeq !== undefined && turns.seq <= afterSeq ? [] : [{ type: "turn/completed", seq: turns.seq, data: { status: turns.status } }]) },
+        events: { list: async ({ afterSeq, order, limit = 100 }: { afterSeq?: number; order?: string; limit?: number }) => order === "asc" ? turns.ends.filter((e) => e.seq > (afterSeq ?? 0)).slice(0, limit) : (afterSeq !== undefined && turns.seq <= afterSeq ? [] : [{ type: "turn/completed", seq: turns.seq, data: { status: turns.status } }]) },
         experimental_backgroundTasks: { list: async () => ({ backgroundTasks: turns.background }) },
         queuedMessages: { list: async () => turns.queue },
         stop: async () => {

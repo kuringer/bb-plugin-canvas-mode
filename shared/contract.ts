@@ -2,7 +2,7 @@
 import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { COMMENT_COUNT, commentSchema, draftSchema } from "./comments";
-import { KINDS, NOTE_MAX, type Snapshot, TITLE_MAX, type Trashed } from "./model";
+import { KINDS, NOTE_MAX, type Snapshot, TITLE_MAX, type Trashed, type Turn } from "./model";
 
 const threadId = z.string().min(1).max(64);
 /** Cards in 1 call: "Select all" and "Empty trash" send everything at once. */
@@ -23,10 +23,18 @@ const at = z.number().finite();
 const cardId = z.string().min(1).max(12);
 const trashed = z.object({ artifact, count: z.number(), from: z.string().nullable() }) satisfies z.ZodType<Trashed>;
 
+const turn = z.object({ after: z.number(), until: z.number().nullable(), cards: z.array(z.object({ id: z.string(), title: z.string(), isNew: z.boolean() })) }) satisfies z.ZodType<Turn>;
+/** The chat reads the canvas of a thread again when it changes or a turn ends. */
+export const chatTag = (thread: string) => `chat:${thread}`;
+
 export const contract = defineRpcContract({
   /** The user opened the canvas: like `canvas`, but first compares the waiting messages with bb. */
   open: { input: z.object({ threadId }), output: snapshot },
   canvas: { input: z.object({ threadId }), output: snapshot },
+  /** For the chat: what each turn made or changed. */
+  turns: { input: z.object({ threadId }), output: z.array(turn), tags: (input) => [chatTag(input.threadId)] },
+  /** For the chat: the content of the cards it shows; a deleted one is left out. */
+  cards: { input: z.object({ threadId, ids: ids.max(4) }), output: z.array(artifact), tags: (input) => [chatTag(input.threadId)] },
   layout: { input: z.object({ threadId, items: z.array(z.object({ id: z.string(), x: at.optional(), y: at.optional(), w: at.optional(), h: at.optional() })).max(MANY) }), output: version },
   addNote: { input: z.object({ threadId, text: z.string().max(NOTE_MAX), x: at, y: at, parent: cardId.nullable().optional() }), output: artifact },
   saveNote: { input: z.object({ threadId, id: z.string(), baseRev: z.number(), text: z.string().max(NOTE_MAX) }), output: artifact },

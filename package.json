@@ -58,12 +58,12 @@
     ]
   },
   "dependencies": {
+    "@get-bb/plugin-sdk": "0.6.255",
     "@xyflow/react": "^13.1.0",
     "zod": "^4.6.5"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.2",
-    "@get-bb/plugin-sdk": "0.6.255",
     "@playwright/test": "^1.64.1",
     "@types/better-sqlite3": "^7.6.12",
     "@types/node": "^22.0.0",

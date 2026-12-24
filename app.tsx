@@ -2,7 +2,10 @@
 // timeline and data through Host (e2e/harness gives it stand-ins). The canvas itself loads only when it is opened.
 import {
   definePluginApp,
+  type ExperimentalMessageMetadataProps,
   experimental_lazy,
+  experimental_useConversationOutline,
+  experimental_useRpcQuery,
   experimental_useSidebarThreads,
   experimental_useThread,
   experimental_FollowUpComposer as FollowUpComposer,
@@ -18,14 +21,24 @@ import {
   useRpc,
   useSdk,
 } from "@get-bb/plugin-sdk/app";
-import { type ComponentProps, useEffect, useMemo, useState } from "react";
-import type { ComposerProps, Host, SendRequest } from "./app/host";
-import type { Contract } from "./shared/contract";
+import { type ComponentProps, useContext, useEffect, useMemo, useState } from "react";
+import { inRow } from "./app/chatRow";
+import { type ComposerProps, type Host, type Look, type SendRequest, ShowContext } from "./app/host";
+import { type Contract, contract } from "./shared/contract";
+import type { Turn } from "./shared/model";
 import "./app/bb-ds.css";
 import "./app/head.css";
 
 type FollowUp = Parameters<ComponentProps<typeof FollowUpComposer>["onSubmit"]>[0];
 const CanvasPage = experimental_lazy(() => import("./app/CanvasPage").then((m) => ({ default: m.CanvasPage })));
+
+const ChatCards = experimental_lazy(() => import("./app/ChatCards").then((m) => ({ default: m.ChatCards })));
+
+const look: Look = {
+  imageUrl: (file) => `/api/v1/plugins/canvas-mode/http/image?f=${encodeURIComponent(file)}`,
+  Markdown,
+  Icon,
+};
 
 /** Canvas is for the Mac: on a phone the thread stays a normal chat. */
 const COMPACT = "(max-width: 767px)";
@@ -40,7 +53,9 @@ function useCompact(): boolean {
   return compact;
 }
 
+/** `<thread>` or `<thread>/<card>,<card>`: the cards to bring into view. */
 const threadOf = (subPath: string) => decodeURIComponent(subPath.split("/")[0] ?? "");
+const cardsOf = (subPath: string) => decodeURIComponent(subPath.split("/")[1] ?? "").split(",").filter(Boolean);
 
 function HostComposer({ threadId, thread, destination, onSubmit }: ComposerProps) {
   // The host refuses empty drafts. Never offer the shortcut alongside typed text, mentions or attachments.
@@ -80,6 +95,7 @@ function CanvasRoute({ subPath }: { subPath: string }) {
     if (connection === "connected") setChanged((n) => n + 1);
   }, [connection]);
 
+  const show = useMemo(() => cardsOf(subPath), [subPath]);
   const { thread } = state;
   const status = thread?.runtime.displayStatus;
   const host = useMemo<Host>(
@@ -91,11 +107,9 @@ function CanvasRoute({ subPath }: { subPath: string }) {
       changed,
       send: (id, request) => sdk.threads.send({ threadId: id, ...(request as SendRequest & FollowUp) }),
       toChat: () => navigate.toThread(threadId),
-      imageUrl: (file) => `/api/v1/plugins/canvas-mode/http/image?f=${encodeURIComponent(file)}`,
+      ...look,
       Composer: HostComposer,
       Timeline: HostTimeline,
-      Markdown,
-      Icon,
     }),
     [client, sdk, navigate, threadId, thread, status, waiting, changed],
   );
@@ -111,7 +125,7 @@ function CanvasRoute({ subPath }: { subPath: string }) {
       </div>
     );
   }
-  return <CanvasPage key={threadId} threadId={threadId} host={host} />;
+  return <CanvasPage key={threadId} threadId={threadId} host={host} show={show.length ? show : undefined} />;
 }
 
 function HeadTitle({ subPath }: { subPath: string }) {
@@ -136,7 +150,30 @@ function HeadSwitch({ subPath }: { subPath: string }) {
   );
 }
 
+type Message = ExperimentalMessageMetadataProps["message"];
+/** The cards of a turn, at its last reply. */
+function TurnCards({ message, turn }: { message: Message; turn: Turn }) {
+  const { threadId } = message;
+  const navigate = useBbNavigate();
+  const showHere = useContext(ShowContext);
+  const { items } = experimental_useConversationOutline(threadId, "assistant");
+  const at = items.findIndex((m) => m.id === message.id);
+  const next = items[at + 1];
+  const last = at >= 0 && (!next || (turn.until !== null && next.messageSeq > turn.until));
+  const contents = experimental_useRpcQuery({ contract, method: "cards", input: { threadId, ids: inRow(turn).map((c) => c.id) }, enabled: last }).data;
+  if (!last) return null;
+  return <ChatCards turn={turn} contents={contents} look={look} show={showHere ?? ((ids) => navigate.toPluginPanel("t", { subPath: `${threadId}/${ids.join(",")}` }))} />;
+}
+function MessageCards({ message }: ExperimentalMessageMetadataProps) {
+  const compact = useCompact();
+  const { threadId, messageSeq } = message;
+  const turns = experimental_useRpcQuery({ contract, method: "turns", input: { threadId }, enabled: message.role === "assistant" && !compact }).data;
+  const turn = message.role === "assistant" && !compact ? turns?.find((t) => messageSeq > t.after && (t.until === null || messageSeq <= t.until)) : undefined;
+  return turn ? <TurnCards message={message} turn={turn} /> : null;
+}
+
 export default definePluginApp((app) => {
+  app.slots.experimental_messageMetadata({ id: "cards", component: MessageCards });
   app.slots.navPanel({
     id: "canvas",
     title: "Canvas",

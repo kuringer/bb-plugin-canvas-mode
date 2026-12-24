@@ -10,6 +10,7 @@ A thread in Canvas Mode: the agent has the tools `canvas_mode_*`, the user sees 
 - Input: `app/useWheel.ts` (wheel, trackpad pinch, gesture ownership and frame batching), `useHand` in `app/useCanvasKeys.ts` (Space and middle drag). React Flow handles pointer drag and touchscreen gestures.
 - Marking many cards: `app/useSelect.ts` (frame, click, Select mode). It takes the press before React Flow hears `mousedown`; React Flow's own selection frame stays off (`selectionKeyCode={null}`).
 - Keys: `app/useCanvasKeys.ts` (the canvas, also when the focus is on `body`), `app/useKeyMoves.ts` (arrows), `app/FullView.tsx`, `app/Comments.tsx` (C, Escape), `app/useDrop.tsx` (Escape in a drag), `app/ContextMenu.tsx`, `app/TrashPanel.tsx`.
+- From the chat to a card: `server/turns.ts` (which turn wrote which card, by the ends of turns in bb's events), `app/ChatCards.tsx` (drawn above the last reply of the turn by `app.tsx`), then the address `<thread>/<card>,<card>` and `show` of `CanvasPage`. Coming for a card never selects it: a selection changes the next message.
 - `app/FullView.tsx` - 1 card on the whole canvas; only there a page is live.
 - Right click: `app/canvasMenu.tsx` (what it offers), `app/ContextMenu.tsx` (place, keys, closing). After a delete the focus must stay on the canvas, otherwise Cmd+Z does not work.
 - `shared/pageProbe.ts` runs in the untrusted page, `app/pageBridge.ts` checks its answers.

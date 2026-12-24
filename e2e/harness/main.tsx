@@ -1,13 +1,17 @@
-// The real canvas page with stand-ins for what bb provides (composer, timeline, icons). ?t=<thread id>.
+// The real canvas page with stand-ins for what bb provides (composer, timeline, icons). ?t=<thread id>, &chat = come from the chat.
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import "../../app/bb-ds.css";
 import { CanvasPage } from "../../app/CanvasPage";
+import { ChatCards } from "../../app/ChatCards";
+import { inRow } from "../../app/chatRow";
 import type { Client, ComposerProps, Host } from "../../app/host";
 import "../../app/head.css";
+import type { Artifact, Turn } from "../../shared/model";
 
 const threadId = new URLSearchParams(location.search).get("t") ?? "thr_e2e";
+const chat = new URLSearchParams(location.search).has("chat");
 
 async function post<R>(path: string, body: object): Promise<R> {
   const res = await fetch(`/api/${path}`, { method: "POST", body: JSON.stringify(body) });
@@ -75,7 +79,20 @@ function App() {
     }),
     [state.busy, changed],
   );
-  return <CanvasPage threadId={threadId} host={host} />;
+  const [show, setShow] = useState<string[]>();
+  return chat && !show ? <Chat look={host} show={setShow} /> : <CanvasPage threadId={threadId} host={host} show={show} />;
+}
+
+/** The chat with the cards of the last turn. */
+function Chat({ look, show }: { look: Host; show(ids: string[]): void }) {
+  const [turn, setTurn] = useState<Turn>();
+  const [contents, setContents] = useState<Artifact[]>();
+  useEffect(() => void client.call("turns", { threadId }).then(async (turns) => {
+    const last = turns.at(-1);
+    setTurn(last);
+    if (last) setContents(await client.call("cards", { threadId, ids: inRow(last).map((c) => c.id) }));
+  }), []);
+  return <main style={{ width: 760, margin: "40px auto" }}>{turn ? <ChatCards turn={turn} contents={contents} look={look} show={show} /> : null}<p>Reply</p></main>;
 }
 
 const root = document.getElementById("root");

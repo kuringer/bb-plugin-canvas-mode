@@ -5,13 +5,19 @@ import { registerImages } from "./server/images";
 import { canvasContext } from "./server/message";
 import { openStore } from "./server/store";
 import { registerTools } from "./server/tools";
-import { contract } from "./shared/contract";
+import { turnsOf } from "./server/turns";
+import { chatTag, contract } from "./shared/contract";
 
 /** bb refuses the message when a hook takes 10 seconds. */
 const RELEASE_MS = 8000;
 
 export default function plugin(bb: BbPluginApi) {
-  const store = openStore(bb, (threadId) => bb.realtime.publish("changed", { threadId }));
+  const refreshChat = (threadId: string) => bb.rpc.experimental_invalidate([chatTag(threadId)]);
+  const store = openStore(bb, (threadId) => {
+    bb.realtime.publish("changed", { threadId });
+    refreshChat(threadId);
+  });
+  const turns = turnsOf(bb, store);
   const images = registerImages(bb);
   store.clearAllWorking();
   const messages = delivery(bb, store);
@@ -29,6 +35,8 @@ export default function plugin(bb: BbPluginApi) {
       return store.snapshot(threadId);
     },
     canvas: ({ threadId }) => store.snapshot(threadId),
+    turns: ({ threadId }) => turns.list(threadId),
+    cards: ({ threadId, ids }) => store.live(threadId).filter((a) => ids.includes(a.id)),
     layout: ({ threadId, items }) => ({ version: store.layout(threadId, items, "user") }),
     addNote({ threadId, text, x, y, parent }) {
       store.enable(threadId);
@@ -112,10 +120,13 @@ export default function plugin(bb: BbPluginApi) {
   const turnEnded = (failed: boolean) => async ({ thread }: { thread: { id: string; failedTurn: { turnRequestId: string } | null } }) => {
     await messages.end(thread.id, failed, thread.failedTurn?.turnRequestId);
     await messages.reconcile(thread.id);
+    // What comes next belongs to another reply.
+    refreshChat(thread.id);
   };
   bb.events.on("thread.idle", turnEnded(false));
   bb.events.on("thread.failed", turnEnded(true));
   bb.events.on("thread.deleted", async ({ thread }) => {
+    turns.forget(thread.id);
     const files = store.forget(thread.id);
     await images.drop(files);
   });

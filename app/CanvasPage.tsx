@@ -11,7 +11,7 @@ import { Dock } from "./Dock";
 import { EmptySurface } from "./EmptySurface";
 import { DropContext, FolderCard } from "./Folder";
 import { FullView } from "./FullView";
-import { type Host, HostContext, type SendRequest, useHost } from "./host";
+import { type Host, HostContext, LookContext, type SendRequest, ShowContext, useHost } from "./host";
 import { afterPaint } from "./motion";
 import { type ArtifactNode, keepSame, NONE } from "./nodes";
 import { TopBar, ViewControls } from "./TopBar";
@@ -36,7 +36,7 @@ const nodeTypes: NodeTypes = { artifact: ArtifactCard, folder: FolderCard };
 /** The user touched the view this recently: a new artifact must not move it away from them. */
 const HANDS_ON_MS = 4000;
 
-function Canvas({ threadId }: { threadId: string }) {
+function Canvas({ threadId, show }: { threadId: string; show?: readonly string[] }) {
   const { client, changed, thread, send } = useHost();
   const flow = useReactFlow<ArtifactNode>();
   const [nodes, setNodes, onNodesChange] = useNodesState<ArtifactNode>([]);
@@ -119,6 +119,16 @@ function Canvas({ threadId }: { threadId: string }) {
     else void flow.setViewport({ x: 120, y: 120, zoom: 1 });
   }, [flow, frame, carried, setNodes, settle]);
   goRef.current = go;
+  /** Goes to these cards, wherever they lie; when they lie on more surfaces, to those next to the first one. */
+  const showCards = useCallback((ids: readonly string[]) => {
+    const cards = (snapshotRef.current?.artifacts ?? []).filter((a) => ids.includes(a.id));
+    const [first] = cards;
+    if (first) goRef.current(first.parent, cards.filter((a) => a.parent === first.parent).map((a) => a.id));
+  }, []);
+  const showRef = useRef(show);
+  showRef.current = show;
+  // The first load shows them itself, before it there is nothing to go to.
+  useEffect(() => { if (show) showCards(show); }, [show, showCards]);
 
   const apply = useCallback((got: Snapshot) => {
     const before = snapshotRef.current;
@@ -134,7 +144,13 @@ function Canvas({ threadId }: { threadId: string }) {
     if (surface !== null && gone(surface)) goRef.current(null);
     else settle();
     if (!before) {
-      if (next.artifacts.length > 0) afterPaint(() => { if (!handsOn.current) frame(); });
+      if (next.artifacts.length > 0) afterPaint(() => {
+        if (handsOn.current) return;
+        const to = showRef.current;
+        frame(undefined, to ? 0 : undefined);
+        // From the whole canvas to the cards: the user sees where they lie.
+        if (to) showCards(to);
+      });
       return;
     }
     const seen = new Set(before.artifacts.map((a) => a.id));
@@ -155,7 +171,7 @@ function Canvas({ threadId }: { threadId: string }) {
     if (!first) return;
     const together = news.filter((a) => a.parent === first.parent).map((a) => a.id);
     say(addedText(first, folderRef.current, next.artifacts), "Show", () => goRef.current(first.parent, together));
-  }, [frame, visible, say, settle]);
+  }, [frame, visible, say, settle, showCards]);
   applyRef.current = apply;
 
   // The first load also compares the queue with bb, so it repeats until it succeeds; every later signal only reads.
@@ -319,15 +335,17 @@ function Canvas({ threadId }: { threadId: string }) {
         onGo={(to) => (to === folder ? setFull(null) : go(to))}
       />
       {fullCard ? null : <ViewControls selecting={selecting} onSelect={() => { stopComments(); setSelecting(!selecting); }} onFit={() => frame()} onNote={() => { stopComments(); void addNote(middle()); }} />}
-      <Dock
-        ref={dock}
-        threadId={threadId}
-        selected={fullCard ? [fullCard] : selected.map((n) => n.data.artifact)}
-        full={!!fullCard}
-        notice={notice}
-        onUnselect={(id) => mark((n) => id !== undefined && n.id !== id && !!n.selected)}
-        onSubmit={submit}
-      />
+      <ShowContext.Provider value={showCards}>
+        <Dock
+          ref={dock}
+          threadId={threadId}
+          selected={fullCard ? [fullCard] : selected.map((n) => n.data.artifact)}
+          full={!!fullCard}
+          notice={notice}
+          onUnselect={(id) => mark((n) => id !== undefined && n.id !== id && !!n.selected)}
+          onSubmit={submit}
+        />
+      </ShowContext.Provider>
       {fullCard || drop.drag ? null : (
         <TrashPanel
           count={snapshot?.trashed ?? 0}
@@ -346,14 +364,17 @@ function Canvas({ threadId }: { threadId: string }) {
   );
 }
 
-export function CanvasPage({ threadId, host }: { threadId: string; host: Host }) {
+/** `show` = cards to bring into view, the user comes for them from the chat. */
+export function CanvasPage({ threadId, host, show }: { threadId: string; host: Host; show?: readonly string[] }) {
   return (
     <HostContext.Provider value={host}>
-      <div className="ds ds-container p-app">
-        <ReactFlowProvider>
-          <Canvas threadId={threadId} />
-        </ReactFlowProvider>
-      </div>
+      <LookContext.Provider value={host}>
+        <div className="ds ds-container p-app">
+          <ReactFlowProvider>
+            <Canvas threadId={threadId} show={show} />
+          </ReactFlowProvider>
+        </div>
+      </LookContext.Provider>
     </HostContext.Provider>
   );
 }

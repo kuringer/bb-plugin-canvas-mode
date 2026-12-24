@@ -35,6 +35,7 @@ const MIGRATIONS = [
   "ALTER TABLE artifacts ADD COLUMN home_x REAL",
   "ALTER TABLE artifacts ADD COLUMN home_y REAL",
   "CREATE INDEX artifacts_parent ON artifacts (parent, deleted_at) WHERE parent IS NOT NULL",
+  "ALTER TABLE artifacts ADD COLUMN changes TEXT NOT NULL DEFAULT '[]'",
 ];
 
 /** Lowercase without look-alikes, first char is a letter: easy for the agent to repeat. */
@@ -143,6 +144,15 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
     dropComment(threadId: string, id: number, seq: number) {
       change(threadId, () => comments.drop(threadId, id, seq));
     },
+    /** Every time the agent made or changed a card that is still there, oldest first. */
+    written(threadId: string) {
+      const rows = db.prepare(`SELECT id, title, created_by, created_at, changes FROM artifacts a WHERE thread_id = ? AND (created_by = 'agent' OR changes <> '[]') AND ${LIVE} ORDER BY rowid`)
+        .all(threadId) as (Pick<Row, "id" | "title" | "created_by" | "changes"> & { created_at: number })[];
+      return rows.flatMap(({ id, title, created_by, created_at, changes }) => {
+        const later = (JSON.parse(changes) as number[]).map((at) => ({ at, isNew: false, card: { id, title } }));
+        return created_by === "agent" ? [{ at: created_at, isNew: true, card: { id, title } }, ...later] : later;
+      }).sort((a, b) => a.at - b.at);
+    },
     get: (threadId: string, id: string) => toArtifact(liveRow(threadId, id)),
 
     /** Canvas mode of the thread: decides whether its agent gets the canvas_mode_* tools. On since the first note or message from the canvas, a look at an empty one costs the thread nothing. */
@@ -168,8 +178,10 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
         const r = liveRow(threadId, id);
         if (r.rev !== rev) throw new CanvasError(`Artifact ${id} changed meanwhile (rev ${r.rev}, you have ${rev}). Read it with canvas_mode_read and redo the change.`);
         setContent(id, patch.title ?? r.title, patch.content ?? r.content);
-        if (patch.content !== undefined && patch.content !== r.content) comments.contentChanged(id, true, previousImage);
-        if (r.agent_rev === null && patch.content !== undefined && patch.content !== r.content) db.prepare("UPDATE artifacts SET agent_rev = rev WHERE id = ?").run(id);
+        if (patch.content !== undefined && patch.content !== r.content) {
+          comments.contentChanged(id, true, previousImage);
+          db.prepare("UPDATE artifacts SET agent_rev = coalesce(agent_rev, rev), changes = json_insert(changes, '$[#]', ?) WHERE id = ?").run(Date.now(), id);
+        }
         setWorking(threadId, [id]);
         return toArtifact(row(threadId, id));
       }),
