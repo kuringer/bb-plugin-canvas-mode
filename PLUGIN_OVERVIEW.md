@@ -4,6 +4,8 @@ Every thread gets a **Canvas** switch in its header. The canvas is an infinite s
 
 It stays the same thread. Switch back to **Chat** at any time and the whole conversation is there.
 
+In the chat, small pictures above each reply show the cards it made or changed. Click one and the canvas opens right at that card.
+
 ## Point at what you mean
 
 - Click a card and write. Your message is about that card, and the agent changes that same card.
