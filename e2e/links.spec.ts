@@ -240,3 +240,14 @@ test("words of the agent put back by undo are not told as the user's", async ({ 
   await expect.poll(async () => (await links(agent))[0]?.label).toBe("agent words");
   expect((await agent.say("Two")).context).toContain('on it, words of the agent: "agent words"');
 });
+
+test("a selected card does not cover the words of an arrow next to it", async ({ page }) => {
+  const agent = await start(page, [text("One", 0), text("Two", 340)]);
+  await agent.tool("canvas_mode_link", { items: [{ from: await idOf(page, "One"), to: await idOf(page, "Two"), label: "watch this first" }] });
+  const two = await box(node(page, "Two"));
+  await page.mouse.click(two.x + two.width / 2, two.y + 12);
+  await expect(node(page, "Two")).toHaveClass(/selected/);
+  const w = await box(words(page));
+  expect(w.x + w.width).toBeGreaterThan(two.x + 4);
+  expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest(".p-link-words"), [w.x + w.width - 3, w.y + w.height / 2] as const)).toBe(true);
+});

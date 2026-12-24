@@ -2,7 +2,8 @@
 .p-links { --p-k: min(var(--p-px), 4); }
 .p-links svg { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; }
 .p-link-lines { z-index: -1; }
-.p-link-over { position: absolute; z-index: 12; left: 0; top: 0; }
+/* Above a selected card, which React Flow lifts by 1000: between close cards the words lie partly on it. */
+.p-link-over { position: absolute; z-index: 1100; left: 0; top: 0; }
 .p-link-line, .p-link-tip { fill: none; stroke: color-mix(in srgb, var(--ds-fg) 58%, var(--p-bg)); stroke-width: calc(var(--p-k) * 1.75px); stroke-linecap: round; stroke-linejoin: round; }
 .p-link-tip { stroke-width: 1.75px; }
 .p-link-line[data-dashed] { stroke-dasharray: calc(var(--p-k) * 5px) calc(var(--p-k) * 5px); }
