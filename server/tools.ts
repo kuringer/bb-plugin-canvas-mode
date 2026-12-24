@@ -108,17 +108,19 @@ export function registerTools(bb: BbPluginApi, store: Store, media: MediaFiles) 
     presentation: present("Reading the canvas", "Read the canvas"),
     execute: ({ ids, offset }, { threadId }) =>
       run(() => {
+        // Not all of them have to fit in.
+        const seen = (text: string) => { store.links.seen(arrows.filter((l) => text.includes(arrow(l)))); return text; };
         const arrows = store.links.list(threadId).filter((l) => !ids?.length || ids.includes(l.from) || ids.includes(l.to));
         const related = (max = arrows.length) => arrows.length
           ? `\n\nArrows (from -> to | the words on it):\n${arrows.slice(0, max).map(arrow).join("\n")}${arrows.length > max ? `\nand ${arrows.length - max} more, all are in the list without ids.` : ""}` : "";
         if (!ids?.length) {
           const all = store.live(threadId);
-          return all.length ? pageOf(all.map((a) => line(a) + (a.kind === "note" ? quote(a.content) : "")).join("\n") + related(), offset) : "The canvas is empty.";
+          return all.length ? seen(pageOf(all.map((a) => line(a) + (a.kind === "note" ? quote(a.content) : "")).join("\n") + related(), offset)) : "The canvas is empty.";
         }
         if (offset && ids.length > 1) throw new CanvasError("offset works with 1 id.");
         const found = ids.map((i) => store.get(threadId, i));
         store.setWorking(threadId, ids);
-        return contents(found.map((a) => ({ id: a.id, head: line(a), content: a.content })), offset, related(ARROWS));
+        return seen(contents(found.map((a) => ({ id: a.id, head: line(a), content: a.content })), offset, related(ARROWS)));
       }),
   });
   bb.agents.registerTool({

@@ -151,3 +151,63 @@ it("changes more arrows at once, or none", async () => {
   await h.rpc("unlink", { links: [{ from: a, to: b }, { from: a, to: c }] });
   expect(await links(h)).toEqual([]);
 });
+
+it("a message tells what it says, not what is true when it arrives", async () => {
+  const h = await host();
+  const [a, b, c] = await cards(h);
+  await h.tool("canvas_mode_link", { items: [{ from: b, to: c, label: "x" }] });
+  await h.rpc("link", { links: [{ from: a, to: b, label: "mine" }] });
+  await h.rpc("unlink", { links: [{ from: b, to: c }] });
+  await h.rpc("remove", { ids: [b] });
+  // While the message waits, the card comes back with its arrows, and another arrow comes and goes.
+  const { text, version } = await h.compose();
+  expect(text).not.toContain("Arrows");
+  await h.rpc("restore", { ids: [b] });
+  await h.rpc("link", { links: [{ from: c, to: a, label: "" }] });
+  await h.rpc("unlink", { links: [{ from: c, to: a }] });
+  await h.rpc("sent", { version, selected: [] });
+  const next = await told(h);
+  expect(next).toContain(`- ${a} -> ${b}, on it: "mine"`);
+  expect(next).toContain(`- ${b} -> ${c}, on it, words of the agent: "x"`);
+  expect(next.join()).not.toContain(`- ${c} -> ${a}`);
+  expect((await h.tool("canvas_mode_link", { items: [{ from: b, to: c }] })).text).toContain("Not drawn");
+});
+
+it("a message on its way does not undo what the agent learnt since", async () => {
+  const h = await host();
+  const [a, b] = await cards(h);
+  await h.rpc("link", { links: [{ from: a, to: b, label: "mine" }] });
+  const first = await h.compose(), second = await h.compose();
+  await h.tool("canvas_mode_link", { items: [{ from: a, to: b, label: "agent" }] });
+  await h.rpc("sent", { version: first.version, selected: [] });
+  expect(await told(h)).toEqual([]);
+  await h.rpc("link", { links: [{ from: a, to: b, label: "new" }] });
+  const third = await h.compose();
+  await h.rpc("sent", { version: third.version, selected: [] });
+  // The older one arrives last.
+  await h.rpc("sent", { version: second.version, selected: [] });
+  expect(await told(h)).toEqual([]);
+});
+
+it("an arrow is refused in the whole call, and drawn again it is the agent's", async () => {
+  const h = await host();
+  const [a, b] = await cards(h);
+  await h.tool("canvas_mode_link", { items: [{ from: a, to: b, label: "x" }] });
+  await h.rpc("unlink", { links: [{ from: a, to: b }] });
+  await h.tool("canvas_mode_link", { items: [{ from: a, to: b }, { from: a, to: b, label: "x" }] });
+  expect(await links(h)).toEqual([]);
+  await h.rpc("link", { links: [{ from: b, to: a, label: "" }] });
+  await h.rpc("unlink", { links: [{ from: b, to: a }] });
+  await h.tool("canvas_mode_link", { items: [{ from: b, to: a }] });
+  expect(await links(h)).toMatchObject([{ from: b, to: a, madeBy: "agent" }]);
+});
+
+it("an arrow the agent has read is refused after the user removes it", async () => {
+  const h = await host();
+  const [a, b] = await cards(h);
+  await h.rpc("link", { links: [{ from: a, to: b, label: "mine" }] });
+  await h.tool("canvas_mode_read", {});
+  await h.rpc("unlink", { links: [{ from: a, to: b }] });
+  expect(await told(h)).toContain(`- ${a} -> ${b}, on it: "mine"`);
+  expect((await h.tool("canvas_mode_link", { items: [{ from: a, to: b }] })).text).toContain("Not drawn");
+});

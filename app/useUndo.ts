@@ -61,5 +61,5 @@ export function useUndo({ say, fail, show }: {
     steps.current = steps.current.filter((s) => !s.ids.some((id) => ids.includes(id)));
   }, []);
   // Always the same object: a new one would end the move of a held arrow key at every repeat.
-  return useMemo(() => ({ push, undo, forget, any: () => steps.current.length > 0 }), [push, undo, forget]);
+  return useMemo(() => ({ push, undo, forget, any: () => steps.current.length > 0, /** Those already asked for have run. */ settled: () => queue.current }), [push, undo, forget]);
 }

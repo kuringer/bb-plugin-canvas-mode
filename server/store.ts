@@ -140,6 +140,11 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
       }).sort((a, b) => a.at - b.at);
     },
     get: (threadId: string, id: string) => toArtifact(liveRow(threadId, id)),
+    /** Also those in the trash. */
+    cards: (threadId: string, ids: readonly string[]) => ids.flatMap((id) => {
+      const r = db.prepare("SELECT * FROM artifacts WHERE thread_id = ? AND id = ?").get(threadId, id) as Row | undefined;
+      return r ? [toArtifact(r)] : [];
+    }),
 
     /** Canvas mode of the thread: decides whether its agent gets the canvas_mode_* tools. On since the first note or message from the canvas, a look at an empty one costs the thread nothing. */
     enabled: (threadId: string) => canvas(threadId)?.enabled === 1,

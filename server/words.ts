@@ -4,8 +4,10 @@ import { randomUUID } from "node:crypto";
 
 const BREAKS = /\r\n|[\r\n\u0085\u2028\u2029]/;
 
-/** One line in quotes. JSON.stringify alone leaves Unicode line separators and direction marks intact. */
-export const oneLine = (value: unknown) => JSON.stringify(value).replace(/[\u0085\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, " ");
+/** Characters that say nothing and that JSON would write with 6 each. */
+const SILENT = /(?![\n\r\t])[\p{Cc}\p{Cs}]/gu;
+/** One line in quotes, at most twice as long as the text. JSON.stringify alone leaves Unicode line separators and direction marks intact. */
+export const oneLine = (value: unknown) => JSON.stringify(value, (_, v) => typeof v === "string" ? v.replace(SILENT, " ") : v).replace(/[\u0085\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, " ");
 export const quote = (text: string) => `\n${text.split(BREAKS).map((l) => `  > ${l}`).join("\n")}`;
 
 /** What one call puts into the agent's context at most. */

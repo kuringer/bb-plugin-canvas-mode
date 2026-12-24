@@ -53,8 +53,12 @@ export function useLinks({ root, client, threadId, folder, snapshot, nodes, mark
     void work.catch(() => {}).then(() => saving.current.delete(work));
     return work;
   }, []);
-  /** A message about an arrow waits for it. False = one was not saved. */
-  const flush = useCallback(async () => !(await Promise.allSettled(saving.current)).some((r) => r.status === "rejected" || !r.value), []);
+  /** A message about an arrow waits for it, and for an undo, which starts its save only when its turn comes. False = one was not saved. */
+  const flush = useCallback(async () => {
+    const before = [...saving.current];
+    await undo.settled();
+    return !(await Promise.allSettled([...before, ...saving.current])).some((r) => r.status === "rejected" || !r.value);
+  }, [undo]);
   const now = (l: Ends) => {
     const newer = ahead.current.get(keyOf(l.from, l.to));
     return newer ? newer.link : snapshot?.links.find((s) => s.from === l.from && s.to === l.to) ?? null;

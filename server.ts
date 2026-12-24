@@ -36,7 +36,7 @@ export default function plugin(bb: BbPluginApi) {
     },
     canvas: ({ threadId, known }) => store.snapshot(threadId, known),
     turns: ({ threadId }) => turns.list(threadId),
-    cards: ({ threadId, cards }) => store.live(threadId).filter((a) => cards.some((c) => c.id === a.id)),
+    cards: ({ threadId, cards }) => store.cards(threadId, cards.map((c) => c.id)),
     layout: ({ threadId, items }) => ({ version: store.layout(threadId, items, "user") }),
     addNote({ threadId, text, x, y, parent }) {
       store.enable(threadId);
@@ -67,6 +67,7 @@ export default function plugin(bb: BbPluginApi) {
       store.enable(threadId);
       const all = store.live(threadId);
       const changes = store.userChanges(threadId);
+      store.links.offer(threadId, changes.version, changes.links);
       // Only refresh the address. Text, target card and original quote always come from the stored draft.
       const drafts = store.drafts(threadId).map((c) => {
         const at = locations?.find((p) => p.id === c.id && p.seq === c.seq)?.anchor;

@@ -27,7 +27,7 @@ bb plugin install git:https://github.com/kuringer/bb-plugin-canvas-mode
 | Make a folder | select cards, then drag them to the other corner, or `Cmd/Ctrl+G` |
 | Put a card into a folder | drop it on the folder; stay over the folder and it opens |
 | Open a folder, go back | double-click it, `Esc` |
-| Join two cards with an arrow | drag a dot on the side of a card to another card, then write a few words or press `Enter` |
+| Join two cards with an arrow | drag a dot on the side of a card to another card; `Enter` then writes a few words on it |
 | Change the words on an arrow, remove it | double-click it, `Backspace` |
 | Take a folder apart, rename it | `Shift+Cmd/Ctrl+G`, `F2` |
 | One card on the whole canvas | double-click it or `Enter`; arrows go to the next card, `Esc` back |
@@ -45,7 +45,7 @@ If the card cannot scroll in that direction, the canvas moves instead. Once a ge
 
 Kinds of cards: page (HTML), text, table, chart, image, video (mp4 or webm, up to 500 MB), note. A video plays on the card and in the full view, one at a time.
 
-An arrow follows its cards. When a card lies in a folder, the canvas shows a dashed arrow to the folder. The agent sees the arrows, and can draw and remove them.
+An arrow follows its cards. When a card lies in a folder, the canvas shows a dashed arrow to the folder. An arrow between two cards of one folder is seen only in the folder. The agent sees the arrows, and can draw and remove them.
 
 ## Limits
 

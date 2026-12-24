@@ -35,7 +35,7 @@ export const contract = defineRpcContract({
   canvas: { input: canvas, output: snapshot },
   /** For the chat: what each turn made or changed. */
   turns: { input: z.object({ threadId }), output: z.array(turn), tags: (input) => [chatTag(input.threadId)] },
-  /** For the chat: the content of the cards it shows; a deleted one is left out. No tag: a new `rev` is a new question, a move of a card is not. */
+  /** For the chat: the content of the cards it shows, also from the trash: a card that comes back from there has the same `rev`. No tag: a new `rev` is a new question, a move of a card is not. */
   cards: { input: z.object({ threadId, cards: z.array(z.object({ id: cardId, rev: z.number() })).max(4) }), output: z.array(artifact) },
   layout: { input: z.object({ threadId, items: z.array(z.object({ id: z.string(), x: at.optional(), y: at.optional(), w: at.optional(), h: at.optional() })).max(MANY) }), output: version },
   addNote: { input: z.object({ threadId, text: z.string().max(NOTE_MAX), x: at, y: at, parent: cardId.nullable().optional() }), output: artifact },

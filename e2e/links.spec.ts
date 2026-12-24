@@ -173,6 +173,20 @@ test("a click into the message ends the words and keeps the keyboard there", asy
   await expect(message(page)).toHaveValue("change this");
 });
 
+test("a message waits for the undo of an arrow that is still being saved", async ({ page }) => {
+  const agent = await start(page, [text("One", 0), text("Two", 500)]);
+  const save = await slow(page, "link");
+  await page.route("**/api/rpc/unlink", async (r) => { await new Promise((d) => setTimeout(d, 100)); await r.continue(); });
+  await pull(page, "One", "Two");
+  await expect.poll(save.calls).toBe(1);
+  await undo(page);
+  const sent = agent.say("Look");
+  await page.waitForTimeout(150);
+  save.release();
+  expect((await sent).context).not.toContain("Arrows the user drew");
+  expect(await links(agent)).toEqual([]);
+});
+
 test("a message waits for the words written just before it", async ({ page }) => {
   const agent = await start(page, [text("One", 0), text("Two", 500)]);
   await agent.tool("canvas_mode_link", { items: [{ from: await idOf(page, "One"), to: await idOf(page, "Two"), label: "old" }] });

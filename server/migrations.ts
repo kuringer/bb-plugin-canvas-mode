@@ -37,4 +37,6 @@ export const MIGRATIONS = [
   "CREATE INDEX links_thread ON links (thread_id)",
   // The agents of canvases in use get the new tool with their next turn.
   "UPDATE canvases SET reload = 1 WHERE enabled = 1",
+  // JSON [version, words or null = removed][]: what messages on their way to the agent say about the arrow.
+  "ALTER TABLE links ADD COLUMN offered TEXT NOT NULL DEFAULT '[]'",
 ];
