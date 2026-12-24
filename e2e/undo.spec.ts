@@ -89,9 +89,14 @@ test("a broken connection keeps the order of the steps", async ({ page }) => {
   const first = (await saved(a, "Alpha")).y;
   await drag(page, "Alpha", 0, 60);
   await expect.poll(async () => (await saved(a, "Alpha")).y).toBeGreaterThan(first);
-  await page.route("**/api/rpc/layout", (r) => r.abort(), { times: 1 });
+  // Both undos must be in flight before the connection breaks. Otherwise the second
+  // keystroke is a legitimate retry and dismisses the notice before we can read it.
+  let disconnect!: () => void;
+  const pending = new Promise<void>((resolve) => { disconnect = resolve; });
+  await page.route("**/api/rpc/layout", async (r) => { await pending; await r.abort(); }, { times: 1 });
   await undo(page);
   await undo(page);
+  disconnect();
   await expect(page.getByRole("button", { name: "Try again" }).last()).toBeVisible();
   await undo(page);
   await expect.poll(async () => (await saved(a, "Alpha")).y).toBe(first);
