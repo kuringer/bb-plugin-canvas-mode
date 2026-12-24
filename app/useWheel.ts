@@ -16,15 +16,16 @@ export const inputProps = {
   maxZoom: MAX_ZOOM,
 };
 type Delta = { x: number; y: number };
-type Wheel = Pick<WheelEvent, "deltaMode" | "deltaX" | "deltaY" | "shiftKey" | "ctrlKey" | "metaKey">;
+type Wheel = Pick<WheelEvent, "deltaMode" | "deltaX" | "deltaY" | "shiftKey" | "ctrlKey">;
 type Scroll = Pick<Element, "scrollTop" | "scrollLeft" | "scrollHeight" | "scrollWidth" | "clientHeight" | "clientWidth">;
 
-export function wheelDelta(e: Wheel, area: { width: number; height: number }): Delta | { scale: number } {
+/** `cmd` = Cmd was down when the gesture began. A pinch always has `ctrlKey`. */
+export function wheelDelta(e: Wheel, area: { width: number; height: number }, cmd = false): Delta | { scale: number } {
   // Read deltaMode first: Firefox can change the units when it is accessed.
   const mode = e.deltaMode;
   const x = e.deltaX * (mode === 2 ? area.width : mode === 1 ? 16 : 1);
   const y = e.deltaY * (mode === 2 ? area.height : mode === 1 ? 16 : 1);
-  if (e.ctrlKey || e.metaKey) {
+  if (e.ctrlKey || cmd) {
     // Keep fine pinch deltas continuous, but bound even a page-sized wheel notch.
     return { scale: 2 ** Math.max(-0.25, Math.min(0.25, -y * 0.02)) };
   }
@@ -73,11 +74,13 @@ function localScroll(root: HTMLElement, target: Element, delta: Delta) {
 type Options = {
   root: RefObject<HTMLElement | null>;
   handsOn: RefObject<number>;
+  /** The surface on screen. It changes at once, before React draws it. */
+  surface: RefObject<string | null>;
   full: boolean;
   dragging: boolean;
 };
 
-export function useWheel({ root, handsOn, full, dragging }: Options) {
+export function useWheel({ root, handsOn, surface, full, dragging }: Options) {
   const flow = useReactFlow();
   useEffect(() => {
     const el = root.current;
@@ -86,13 +89,19 @@ export function useWheel({ root, handsOn, full, dragging }: Options) {
     const capture = { capture: true, passive: false, signal: controller.signal };
     let last = -Infinity, timer = 0, frame = 0;
     let owner: Element | null = null;
-    let pending: Viewport | undefined;
+    let cmd = false;
+    let pinched = -Infinity;
+    let pending: { view: Viewport; on: string | null } | undefined;
+    // A move that waits for its frame belongs to its surface: opening another one has already set a new view.
+    const queued = () => (pending?.on === surface.current ? pending.view : undefined);
+    const now = () => queued() ?? flow.getViewport();
     function move(view: Viewport) {
-      pending = view;
+      pending = { view, on: surface.current };
       if (!frame) frame = requestAnimationFrame(() => {
         frame = 0;
-        if (pending) void flow.setViewport(pending);
+        const next = queued();
         pending = undefined;
+        if (next) void flow.setViewport(next);
       });
     }
     function pinch(e: MouseEvent, scale: number, rect: DOMRect) {
@@ -101,13 +110,24 @@ export function useWheel({ root, handsOn, full, dragging }: Options) {
       if (!timer) el.dataset.zooming = "";
       window.clearTimeout(timer);
       timer = window.setTimeout(() => { timer = 0; delete el.dataset.zooming; }, PAUSE);
-      move(zoomAt(pending ?? flow.getViewport(), { x: e.clientX - rect.left, y: e.clientY - rect.top }, scale));
+      move(zoomAt(now(), { x: e.clientX - rect.left, y: e.clientY - rect.top }, scale));
     }
     el.addEventListener("wheel", (e) => {
       handsOn.current = Date.now();
-      if (full && !e.ctrlKey && !e.metaKey) return;
+      if (full) {
+        if (e.ctrlKey || e.metaKey) e.preventDefault();
+        return;
+      }
+      // WebKit may report the same pinch in both formats.
+      if (e.ctrlKey && e.timeStamp - pinched < PAUSE) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      // Cmd pressed in the middle of a pan or in its momentum does not turn it into a zoom.
+      cmd = e.metaKey && (cmd || e.timeStamp - last >= PAUSE);
       const area = el.getBoundingClientRect();
-      const delta = wheelDelta(e, area);
+      const delta = wheelDelta(e, area, cmd);
       const route = wheelOwner(delta, e.timeStamp - last, dragging);
       if (route === "ignore") return;
       last = e.timeStamp;
@@ -128,10 +148,14 @@ export function useWheel({ root, handsOn, full, dragging }: Options) {
       e.stopPropagation();
       if ("scale" in delta) pinch(e, delta.scale, area);
       else {
-        const v = pending ?? flow.getViewport();
+        const v = now();
         move({ x: v.x - delta.x, y: v.y - delta.y, zoom: v.zoom });
       }
     }, capture);
+    // Whatever follows a switch of the window is a new gesture.
+    window.addEventListener("blur", (e) => {
+      if (e.target === window) { last = -Infinity; owner = null; }
+    }, { signal: controller.signal });
 
     // Safari trackpads report a cumulative scale. React Flow already handles touchscreen pinches.
     let touches = 0, scale = 1;
@@ -143,6 +167,7 @@ export function useWheel({ root, handsOn, full, dragging }: Options) {
         event.preventDefault();
         if (touches) return;
         handsOn.current = Date.now();
+        pinched = event.timeStamp;
         const e = event as MouseEvent & { scale: number };
         if (name === "gesturechange") pinch(e, e.scale / scale, el.getBoundingClientRect());
         scale = name === "gestureend" ? 1 : e.scale;
@@ -154,5 +179,5 @@ export function useWheel({ root, handsOn, full, dragging }: Options) {
       window.clearTimeout(timer);
       delete el.dataset.zooming;
     };
-  }, [root, handsOn, full, dragging, flow]);
+  }, [root, handsOn, surface, full, dragging, flow]);
 }

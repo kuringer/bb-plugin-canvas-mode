@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MAX_ZOOM, MIN_ZOOM, scrollCard, wheelDelta, wheelOwner, zoomAt } from "../app/useWheel";
 
 const area = { width: 900, height: 600 };
-const event = { deltaMode: 0, deltaX: 0, deltaY: 3, shiftKey: false, ctrlKey: false, metaKey: false };
+const event = { deltaMode: 0, deltaX: 0, deltaY: 3, shiftKey: false, ctrlKey: false };
 const scroll = { scrollTop: 0, scrollLeft: 0, scrollWidth: 200, clientWidth: 200, scrollHeight: 350, clientHeight: 100 };
 
 describe("wheel input", () => {
@@ -37,6 +37,7 @@ describe("wheel input", () => {
     expect(scale(1, 2) * scale(-100)).toBeCloseTo(1);
     expect(scale(-0.25)).toBeGreaterThan(1);
     expect(scale(-0.25)).toBeLessThan(scale(-1));
+    expect(wheelDelta({ ...event, deltaY: -100 }, area, true)).toEqual({ scale: scale(-100) });
   });
 
   it("only lets the sole selected card take the dominant axis when there is room", () => {

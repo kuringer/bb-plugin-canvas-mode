@@ -194,7 +194,7 @@ function Canvas({ threadId }: { threadId: string }) {
   const keys = useKeyMoves({ onNodesChange, save, hold: useCallback((ids: string[]) => { remember(ids); hold(ids); }, [remember, hold]) });
   const drop = useDrop({ root, folder: folderRef, open: useCallback((to: string | null, carry: readonly string[]) => go(to, undefined, carry), [go]) });
   useHand(root, !!full);
-  useWheel({ root, handsOn, full: !!full, dragging: !!drop.drag });
+  useWheel({ root, handsOn, surface: folderRef, full: !!full, dragging: !!drop.drag });
   const { startDrag, stopDrag } = useCardDrag({ drop, places, organize, folder: folderRef, go });
 
   const addNote = useCallback(async (at: { x: number; y: number }) => {

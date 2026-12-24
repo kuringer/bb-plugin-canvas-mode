@@ -53,7 +53,14 @@ export function useHand(root: React.RefObject<HTMLElement | null>, full: boolean
     const release = () => { down = false; cursor(); };
     window.addEventListener("pointerup", release, options);
     window.addEventListener("pointercancel", release, options);
-    window.addEventListener("blur", () => { space = false; release(); }, options);
+    // The button may come up outside the window. React Flow then never hears of it and keeps panning.
+    const lost = () => {
+      if (down) window.dispatchEvent(new MouseEvent("mouseup", { view: window }));
+      release();
+    };
+    window.addEventListener("pointermove", (e) => { if (down && !e.buttons) lost(); }, options);
+    // Captured, a blur of any element passes here too.
+    window.addEventListener("blur", (e) => { if (e.target === window) { space = false; lost(); } }, options);
     return () => { controller.abort(); delete el.dataset.hand; };
   }, [root, full]);
 }
