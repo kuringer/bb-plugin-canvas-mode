@@ -351,10 +351,11 @@ test("WebKit gesture scales are cumulative, not multipliers, and do not reach th
 });
 
 test("full view keeps live page scrolling and cancels pinch locally", async ({ page }) => {
-  await start(page, [{ name: "Live", html: "<div style='height:3000px'>Scroll</div>" }]);
+  await start(page, [{ name: "Live", html: "<!doctype html><html style='--page:live'><body><div style='height:3000px'>Scroll</div></body></html>" }]);
   await page.locator(".p-head").dblclick();
   const body = page.locator(".p-full").frameLocator("iframe").frameLocator("iframe").locator("body");
   await expect(body).toBeVisible();
+  expect(await body.evaluate(() => document.documentElement.style.getPropertyValue("--page"))).toBe("live");
   const before = await view(page);
   await page.mouse.move(640, 320);
   await page.mouse.wheel(0, 100);

@@ -31,6 +31,13 @@ export function wheelDelta(e: Wheel, area: { width: number; height: number }): D
   return e.shiftKey && !x ? { x: mode === 2 ? e.deltaY * area.width : y, y: 0 } : { x, y };
 }
 
+/** Only a fresh pan needs a hit test. Pinches always take the canvas. */
+export function wheelOwner(delta: Delta | { scale: number }, elapsed: number, dragging: boolean) {
+  if ("scale" in delta || dragging) return "canvas";
+  if (!delta.x && !delta.y) return "ignore";
+  return elapsed >= PAUSE ? "pick" : "keep";
+}
+
 export function scrollCard(el: Scroll, delta: Delta, onlySelected: boolean) {
   if (!onlySelected) return false;
   const horizontal = Math.abs(delta.x) > Math.abs(delta.y);
@@ -101,10 +108,11 @@ export function useWheel({ root, handsOn, full, dragging }: Options) {
       if (full && !e.ctrlKey && !e.metaKey) return;
       const area = el.getBoundingClientRect();
       const delta = wheelDelta(e, area);
-      const fresh = e.timeStamp - last >= PAUSE;
+      const route = wheelOwner(delta, e.timeStamp - last, dragging);
+      if (route === "ignore") return;
       last = e.timeStamp;
-      if ("scale" in delta) owner = null;
-      else if (fresh && e.target instanceof Element) owner = dragging ? null : localScroll(el, e.target, delta);
+      if (route === "canvas") owner = null;
+      if (route === "pick" && !("scale" in delta) && e.target instanceof Element) owner = localScroll(el, e.target, delta);
       if (owner) {
         if (e.target instanceof Element && owner.contains(e.target)) {
           if (owner.closest(".react-flow")) e.stopPropagation();

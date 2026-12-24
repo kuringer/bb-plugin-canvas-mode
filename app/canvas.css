@@ -13,7 +13,8 @@
   --p-note: #4a401b; --p-note-fg: #f6e9b8;
   --p-c1: #7ea6ec; --p-c2: #e08a45; --p-c3: #6dbb84; --p-c4: #b499ea; --p-c5: #6cc2b9;
 }
-.p-canvas { position: absolute; inset: 0; overflow: hidden; overscroll-behavior: none; touch-action: pan-x pan-y; }
+/* Contain history swipes only. Containing the vertical axis also eats End in Chromium textareas. */
+.p-canvas { position: absolute; inset: 0; overflow: hidden; overscroll-behavior-x: none; touch-action: pan-x pan-y; }
 .p-canvas[data-zooming] .react-flow__viewport { will-change: transform; }
 /* Make the pane itself the hit target for Space + drag, even above a shield or a resize handle. */
 .p-canvas[data-hand] .react-flow__pane::after { content: ""; position: absolute; inset: 0; z-index: 5; cursor: inherit; }

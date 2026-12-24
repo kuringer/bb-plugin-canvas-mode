@@ -2,11 +2,9 @@
 // The host sends only coordinates or an address previously supplied by this page, never a comment or other card data.
 import { QUOTE_MAX } from "./comments";
 
-export const PAGE_PROBE = `<script>(()=>{
+export const PAGE_PROBE = `<style>html{overscroll-behavior-x:none;touch-action:pan-x pan-y}</style><script>(()=>{
   const host = parent.parent;
   // A live page scrolls locally. Do not forward wheel or gesture data across the sandbox.
-  document.documentElement.style.overscrollBehavior = "none";
-  document.documentElement.style.touchAction = "pan-x pan-y";
   for (const name of ["wheel", "gesturestart", "gesturechange", "gestureend"]) {
     addEventListener(name, e => {
       if (name !== "wheel" || e.ctrlKey || e.metaKey) e.preventDefault();

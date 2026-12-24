@@ -1,11 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { MAX_ZOOM, MIN_ZOOM, scrollCard, wheelDelta, zoomAt } from "../app/useWheel";
+import { MAX_ZOOM, MIN_ZOOM, scrollCard, wheelDelta, wheelOwner, zoomAt } from "../app/useWheel";
 
 const area = { width: 900, height: 600 };
 const event = { deltaMode: 0, deltaX: 0, deltaY: 3, shiftKey: false, ctrlKey: false, metaKey: false };
 const scroll = { scrollTop: 0, scrollLeft: 0, scrollWidth: 200, clientWidth: 200, scrollHeight: 350, clientHeight: 100 };
 
 describe("wheel input", () => {
+  it("only picks a scroll owner on the first non-empty event after a pause", () => {
+    const pan = { x: 0, y: 1 };
+    expect(wheelOwner({ x: 0, y: 0 }, Infinity, false)).toBe("ignore");
+    expect(wheelOwner(pan, Infinity, false)).toBe("pick");
+    expect(wheelOwner(pan, 149, false)).toBe("keep");
+    expect(wheelOwner(pan, 150, false)).toBe("pick");
+    expect(wheelOwner(pan, 500, true)).toBe("canvas");
+    expect(wheelOwner({ scale: 1.1 }, 10, false)).toBe("canvas");
+  });
+
   it("uses screen pixels, lines or pages, including diagonals and already shifted events", () => {
     expect(wheelDelta({ ...event, deltaX: -0.5 }, area)).toEqual({ x: -0.5, y: 3 });
     expect(wheelDelta({ ...event, deltaMode: 1, deltaX: 1 }, area)).toEqual({ x: 16, y: 48 });

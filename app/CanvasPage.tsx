@@ -310,7 +310,7 @@ function Canvas({ threadId }: { threadId: string }) {
           elementsSelectable={!comments.mode}
           selectionKeyCode={comments.mode ? null : "Shift"}
           deleteKeyCode={editing || full || comments.mode ? null : ["Delete", "Backspace"]}
-          onMoveStart={(e) => { if (e) handsOn.current = Date.now(); }}
+          onMove={(e) => { if (e) handsOn.current = Date.now(); }}
           onMoveEnd={(e) => { if (e) handsOn.current = Date.now(); }}
           onPaneClick={() => setEditing(null)}
           onNodeContextMenu={(e, node) => menu.open(e, [node])}
