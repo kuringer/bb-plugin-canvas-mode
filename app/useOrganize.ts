@@ -66,18 +66,18 @@ export function useOrganize({ client, threadId, folder, snapshot, setNodes, setE
     const ids = (snapshot.current?.artifacts ?? []).filter((a) => a.parent === id).map((a) => a.id);
     const before = wasAt(ids);
     const done = change([id], () => client.call("ungroup", { threadId, id }), "The folder was not taken apart");
-    undo.push({ ids: [id, ...ids], done, surface: null, back: () => run(async () => {
-      const s = await client.call("restore", { threadId, ids: [id] });
-      return before.length ? client.call("arrange", { threadId, items: before }) : s;
-    }) }, `Taken apart: ${label([id])}`);
+    undo.push({ ids: [id, ...ids], done, surface: null, back: () => run(() => client.call("regroup", { threadId, id, items: before })) }, `Taken apart: ${label([id])}`);
   }, [client, threadId, snapshot, change, wasAt, run, label, undo]);
 
   const rename = useCallback((id: string, title: string) => {
-    const was = card(id)?.title;
-    if (was === undefined) return;
-    const set = (name: string) => run(() => client.call("rename", { threadId, id, title: name }));
-    const done = set(title).then(() => true, fail("The folder was not renamed"));
-    undo.push({ ids: [id], done, surface: null, back: () => set(was) });
+    const set = (name: string) => client.call("rename", { threadId, id, title: name });
+    let was = title;
+    const done = run(async () => {
+      // The editor may still show the name from before an earlier rename.
+      was = card(id)?.title ?? title;
+      return was === title ? null : set(title);
+    }).then(() => was !== title, fail("The folder was not renamed"));
+    undo.push({ ids: [id], done, surface: null, back: () => run(() => set(was)) });
   }, [client, threadId, card, run, fail, undo]);
 
   const moveTo = useCallback((ids: readonly string[], parent: string | null) => {

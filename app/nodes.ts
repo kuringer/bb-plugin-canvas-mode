@@ -21,7 +21,10 @@ export function keepSame(before: Snapshot, now: Snapshot): Snapshot {
   return { ...now, working: kept(before.working, now.working), comments: kept(before.comments, now.comments) };
 }
 
-const sameCards = (a: readonly Artifact[] = [], b: readonly Artifact[] = []) => a.length === b.length && a.every((c, i) => c.id === b[i]?.id && c.rev === b[i]?.rev);
+const sameCards = (a: readonly Artifact[] = [], b: readonly Artifact[] = []) => a.length === b.length && a.every((c, i) => {
+  const other = b[i];
+  return c.id === other?.id && c.rev === other.rev && c.w === other.w && c.h === other.h;
+});
 
 export function mergeNodes(prev: readonly ArtifactNode[], snapshot: Snapshot, held: ReadonlySet<string>, { folder = null, carried = NONE, away = NONE }: Surface = {}): ArtifactNode[] {
   const before = new Map(prev.map((n) => [n.id, n]));
@@ -32,7 +35,7 @@ export function mergeNodes(prev: readonly ArtifactNode[], snapshot: Snapshot, he
     const inside = isFolder ? snapshot.artifacts.filter((a) => a.parent === artifact.id) : undefined;
     // Same content = the same data object, so a move of one card does not re-render (and reload) the others.
     const data = old && old.data.artifact.rev === artifact.rev && sameCards(old.data.inside, inside) ? old.data : { artifact, ...(inside && { inside }) };
-    if (old && held.has(artifact.id)) return old.data === data ? old : { ...old, data };
+    if (old && held.has(artifact.id)) return old.data === data ? old : { ...old, data, ariaLabel: artifact.title };
     if (old && old.data === data && old.position.x === artifact.x && old.position.y === artifact.y && old.width === artifact.w && old.height === artifact.h) return old;
     return {
       ...old,

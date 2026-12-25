@@ -48,6 +48,8 @@ export const contract = defineRpcContract({
   group: { input: canvas.extend({ ids: ids.max(PLACED), x: at.optional(), y: at.optional() }), output: z.object({ id: z.string(), snapshot }) },
   /** Puts the cards of a folder back on the canvas and deletes the folder. */
   ungroup: { input: canvas.extend({ id: cardId }), output: snapshot },
+  /** Undo Take apart, including the former positions of the surviving cards. */
+  regroup: { input: canvas.extend({ id: cardId, items: z.array(z.object({ id: cardId, x: at, y: at })).max(MANY) }), output: snapshot },
   rename: { input: canvas.extend({ id: cardId, title: z.string().trim().min(1).max(TITLE_MAX) }), output: snapshot },
   /** Draws an arrow or changes the words on it. */
   link: { input: canvas.extend({ links: z.array(z.object({ from: cardId, to: cardId, label: z.string().max(LABEL_MAX) })).max(MANY) }), output: snapshot },

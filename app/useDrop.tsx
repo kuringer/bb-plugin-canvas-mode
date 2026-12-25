@@ -67,6 +67,21 @@ export function useDrop({ root, folder, open }: {
     return d ? { target: d.target, cancelled: d.cancelled, from: d.drag.from } : null;
   }, []);
 
+  // Escape ends the drag, but the physical release can still click the card or the pane.
+  const cancelledPress = useRef(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    const capture = { capture: true, signal: controller.signal };
+    window.addEventListener("pointerdown", () => { cancelledPress.current = false; }, capture);
+    window.addEventListener("click", (e) => {
+      if (!cancelledPress.current || e.detail === 0) return;
+      cancelledPress.current = false;
+      e.preventDefault();
+      e.stopPropagation();
+    }, capture);
+    return () => controller.abort();
+  }, []);
+
   const active = drag !== null;
   useEffect(() => {
     if (!active) return;
@@ -80,6 +95,7 @@ export function useDrop({ root, folder, open }: {
       e.preventDefault();
       e.stopPropagation();
       dragging.current.cancelled = true;
+      cancelledPress.current = true;
       // React Flow has no way to give up a drag: it ends like any other and the canvas puts the cards back.
       window.dispatchEvent(new MouseEvent("mouseup", { view: window, clientX: dragging.current.at.x, clientY: dragging.current.at.y }));
     };

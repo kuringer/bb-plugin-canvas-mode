@@ -51,6 +51,7 @@ export default function plugin(bb: BbPluginApi) {
       return { id, snapshot: store.snapshot(threadId, known) };
     },
     ungroup: shown(({ threadId, id }) => store.folders.ungroup(threadId, id)),
+    regroup: shown(({ threadId, id, items }) => store.regroup(threadId, id, items)),
     rename: shown(({ threadId, id, title }) => store.folders.rename(threadId, id, title)),
     link: shown(({ threadId, links }) => store.links.put(threadId, links, "user")),
     unlink: shown(({ threadId, links }) => store.links.drop(threadId, links, "user")),

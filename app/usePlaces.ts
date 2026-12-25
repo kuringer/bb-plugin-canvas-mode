@@ -99,7 +99,10 @@ export function usePlaces({ root, client, threadId, folder, snapshot, setNodes, 
     return next;
   }, []);
   /** In the queue, then draws the snapshot it answers with. */
-  const run = useCallback(async (work: () => Promise<Snapshot>) => apply.current(await inOrder(work)), [apply, inOrder]);
+  const run = useCallback((work: () => Promise<Snapshot | null>) => inOrder(async () => {
+    const next = await work();
+    if (next) apply.current(next);
+  }), [apply, inOrder]);
   const send = useCallback((moved: readonly Moved[]) => {
     const release = hold(moved.map((m) => m.id));
     return inOrder(() => client.call("layout", { threadId, items: [...moved] })).then((r) => release(r.version), (e) => {
@@ -138,16 +141,19 @@ export function usePlaces({ root, client, threadId, folder, snapshot, setNodes, 
   /** Runs a change that answers with a snapshot. `seen` = the cards stay on the screen where the user dropped them. */
   const change = useCallback(async (ids: readonly string[], work: () => Promise<Snapshot>, what: string, seen = false) => {
     const release = seen ? hold(ids) : hide(ids);
+    const mine = carried.current;
+    let version = 0;
     try {
       const next = await inOrder(work);
-      carried.current = new Set();
       apply.current(next);
-      release(next.version);
+      version = next.version;
       return true;
     } catch (e) {
-      carried.current = new Set();
-      release(0);
       return fail(what)(e);
+    } finally {
+      // A later drag may already have crossed to another surface.
+      if (carried.current === mine) carried.current = new Set();
+      release(version);
     }
   }, [hold, hide, inOrder, apply, fail]);
   /** Puts cards on another surface: at the given places, or without them where the server finds room. */
