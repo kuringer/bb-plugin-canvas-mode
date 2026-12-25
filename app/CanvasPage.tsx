@@ -77,7 +77,10 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
 
   const applyRef = useRef<(s: Snapshot) => void>(() => {});
   const goRef = useRef<(to: string | null, focus?: string[]) => void>(() => {});
-  const undo = useUndo({ say, fail, show: useCallback((surface: string | null) => { if (surface !== folderRef.current || view.current.full) goRef.current(surface); }, []) });
+  const undo = useUndo({ say, fail, show: useCallback((surface: string | null) => {
+    if (surface !== null && !snapshotRef.current?.artifacts.some((a) => a.id === surface && a.kind === "folder")) return;
+    if (surface !== folderRef.current || view.current.full) goRef.current(surface);
+  }, []) });
   const places = usePlaces({ root, client, threadId, folder: folderRef, snapshot: snapshotRef, setNodes, apply: applyRef, fail, undo });
   const { settle, carried, gesture, save, hold, remember, run } = places;
 
@@ -136,6 +139,8 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
   // The first load shows them itself, before it there is nothing to go to.
   useEffect(() => { if (show) showCards(show); }, [show, showCards]);
 
+  // A card that returns from the trash is not news.
+  const seen = useRef(new Set<string>());
   const apply = useCallback((got: Snapshot) => {
     const before = snapshotRef.current;
     if (before && got.version < before.version) return;
@@ -149,6 +154,8 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
     if (view.current.full && gone(view.current.full.id)) setFullCard(null);
     if (surface !== null && gone(surface)) goRef.current(null);
     else settle();
+    const added = next.artifacts.filter((a) => a.createdBy === "agent" && !seen.current.has(a.id));
+    for (const a of added) seen.current.add(a.id);
     if (!before) {
       if (next.artifacts.length > 0) afterPaint(() => {
         if (handsOn.current) return;
@@ -159,8 +166,6 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
       });
       return;
     }
-    const seen = new Set(before.artifacts.map((a) => a.id));
-    const added = next.artifacts.filter((a) => !seen.has(a.id) && a.createdBy === "agent");
     const wasEmpty = !before.artifacts.some((a) => a.parent === surface);
     const here = added.filter((a) => a.parent === folderRef.current);
     const inFull = view.current.full !== null;

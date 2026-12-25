@@ -22,7 +22,8 @@ export function useCardDrag({ drop, places, organize, folder, go }: Options) {
   const startDrag = (e: Point | { touches: { item(i: number): Point | null } }, moved: ArtifactNode[]) => {
     gesture(moved.map((n) => n.id));
     const at = "touches" in e ? e.touches.item(0) : e;
-    drop.start(moved.map((n) => n.data.artifact), { x: at?.clientX ?? 0, y: at?.clientY ?? 0 });
+    const cards = moved.map(({ data: { artifact }, width, height }) => ({ ...artifact, w: width ?? artifact.w, h: height ?? artifact.h }));
+    drop.start(cards, { x: at?.clientX ?? 0, y: at?.clientY ?? 0 });
   };
   const stopDrag = (moved: ArtifactNode[]) => {
     const end = drop.end();
