@@ -1,6 +1,6 @@
 # Canvas Mode
 
-A [bb](https://getbb.app) plugin that turns a thread into a canvas. The agent lays out pages, texts, tables, charts, images and videos on an infinite surface, and what you write below the canvas goes to the same thread.
+A [bb](https://getbb.app) plugin that turns a thread into a canvas. The agent lays out pages, texts, tables, charts, images, sounds and videos on an infinite surface, and what you write below the canvas goes to the same thread.
 
 ![A thread in Canvas Mode](./screenshots/canvas.png)
 
@@ -35,6 +35,9 @@ bb plugin install git:https://github.com/kuringer/bb-plugin-canvas-mode
 | Undo | `Cmd/Ctrl+Z`: moves, sizes, folders, names, arrows, new notes, deletes |
 | Give up a drag | `Esc` |
 | Menu of a card or of the canvas | right click |
+| Play or pause a sound | click its round button, or press `Space` or `Enter` on it |
+| Jump in a sound | click or drag on the waveform, or focus it and use the arrow keys |
+| Comment on a sound | press `C` to pause, then click a time on the waveform or click beside it for the paused time |
 | Use a page | open it in the full view |
 | Pan | slide two fingers, turn the wheel, or drag with the middle button or `Space` held down |
 | Pan sideways with a mouse | `Shift` + wheel |
@@ -44,7 +47,9 @@ bb plugin install git:https://github.com/kuringer/bb-plugin-canvas-mode
 
 If the card cannot scroll in that direction, the canvas moves instead. Once a gesture starts, it stays with the card or the canvas until you pause. A note you are editing and the message list keep their own scroll.
 
-Kinds of cards: page (HTML), text, table, chart, image, video (mp4 or webm, up to 500 MB), note. A video plays on the card and in the full view, one at a time.
+Kinds of cards: page (HTML), text, table, chart, image, audio (wav, mp3, m4a, ogg or opus, up to 50 MB), video (mp4 or webm, up to 500 MB), note. Sounds and videos play on the card and in full view. Starting one pauses the other.
+
+To compare sounds, ask the agent to put each file on a separate card. The agent gives `canvas_mode_create` the absolute path in `audio`. The canvas keeps a copy. To replace it, the agent gives `canvas_mode_update` the new path, the card's id and its revision.
 
 An arrow follows its cards. When a card lies in a folder, the canvas shows a dashed arrow to the folder. An arrow between two cards of one folder is seen only in the folder. The agent sees the arrows, and can draw and remove them.
 
@@ -65,7 +70,8 @@ Each browser remembers its own places, for the last 200 threads. A click on a ca
 - A page runs in the same browser tab as bb. A page with an endless loop freezes the tab, also when you open that canvas again: reload, stay in **Chat** and ask the agent to delete the card.
 - A page in the full view can take the keyboard while the pointer rests on it and you do not type. While you type, the message box keeps it.
 - Older versions of a card are not kept. Undo covers what you do with cards (moves, folders, deletes), not what the agent writes. It forgets when you leave the canvas; the trash stays.
-- A video plays only if your browser knows its format. An mp4 with H.264 plays everywhere.
+- Sound and video playback depends on the codecs in your browser. For audio, try a PCM wav; for video, an mp4 with H.264.
+- A sound over 90 seconds or 12 MB shows a progress line instead of a waveform. You can still seek and comment on it.
 - Folders have one level: a folder cannot lie in another folder.
 - Everything stays in bb's data folder on your machine. The plugin itself sends nothing anywhere. A text card is drawn like a chat message: a web image in it is loaded from its address.
 

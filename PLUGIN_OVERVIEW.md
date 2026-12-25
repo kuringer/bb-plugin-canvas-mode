@@ -1,6 +1,6 @@
 ## What you get
 
-Every thread gets a **Chat | Canvas** switch in front of its title, with the number of cards on its canvas. The canvas is an infinite surface with a message box below it. The agent puts its results there as separate cards: HTML pages, texts, tables, charts, images and videos. Variants stand side by side, so you compare them instead of scrolling a chat.
+Every thread gets a **Chat | Canvas** switch in front of its title, with the number of cards on its canvas. The canvas is an infinite surface with a message box below it. The agent puts its results there as separate cards: HTML pages, texts, tables, charts, images, sounds and videos. Variants stand side by side, so you compare them instead of scrolling a chat.
 
 It stays the same thread. Switch back to **Chat** at any time and the whole conversation is there.
 
@@ -8,8 +8,9 @@ In the chat, small pictures above each reply show the cards it made or changed. 
 
 ## Point at what you mean
 
+- Compare sounds side by side. Click Play on one card and the previous sound or video pauses. Click or drag on the waveform to jump.
 - Click a card and write. Your message is about that card, and the agent changes that same card.
-- Press `C` to comment on one part: a heading or a button in a page, a few words in a text, a table cell, a bar in a chart, a spot in an image or in a moment of a video. Collect several comments and send them together.
+- Press `C` to comment on one part: a heading or a button in a page, a few words in a text, a table cell, a bar in a chart, a spot in an image, a time on a waveform or a moment in a video. Collect several comments and send them together.
 - Each comment is a pin on the canvas. It shows whether the agent works on it and whether the card changed.
 - Double-click the canvas to leave a note. The agent reads new notes with your next message.
 
