@@ -2,8 +2,9 @@
 .canvas-mode-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
 /* bb draws the title of a page bigger than the title of a thread. */
 .canvas-mode-title { min-width: 0; font-size: 13px; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.canvas-mode-switch { display: flex; flex: none; gap: 2px; margin: 0; padding: 2px; border: 0; border-radius: var(--ds-r-col); background: var(--ds-sec); font-size: var(--ds-fs-head); }
-.canvas-mode-switch .ds-tab { height: 26px; }
+/* .ds twice: other plugins bring their own .ds rules, and the last one loaded would win. */
+.ds.canvas-mode-switch { display: flex; flex: none; gap: 2px; margin: 0; padding: 2px; border: 0; border-radius: var(--ds-r-col); background: var(--ds-sec); font-size: var(--ds-fs-head); }
+.ds.canvas-mode-switch .ds-tab { height: 26px; }
 .canvas-mode-n { padding: 0 6px; border-radius: 9px; background: var(--ds-violet-bg); color: var(--ds-violet); font-size: var(--ds-fs-kbd); line-height: 17px; font-variant-numeric: tabular-nums; }
 .canvas-mode-count { display: inline-flex; flex: none; align-items: center; gap: 4px; }
-.canvas-mode-count svg { width: 12px; height: 12px; }
+.canvas-mode-count > .canvas-mode-ic { width: 12px; height: 12px; }

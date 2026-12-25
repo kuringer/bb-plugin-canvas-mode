@@ -166,7 +166,7 @@ const CanvasHead = ({ subPath }: { subPath: string }) => <Head threadId={threadO
 
 function RowCount({ thread, data }: ExperimentalThreadRowMetadataProps<Record<string, number>>) {
   const count = data[thread.id];
-  return count ? <span className="canvas-mode-count" title="On the canvas of this thread"><Icon name="canvas-mode/canvas" />{cardsText(count)}</span> : null;
+  return count ? <span className="canvas-mode-count" title="On the canvas of this thread"><Icon name="canvas-mode/canvas" className="canvas-mode-ic" />{cardsText(count)}</span> : null;
 }
 
 type Message = ExperimentalMessageMetadataProps["message"];
