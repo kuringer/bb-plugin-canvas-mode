@@ -36,6 +36,7 @@ it.each([
   ["mp3", "ID3....", "audio/mpeg"],
   ["mp3", "\xff\xfb\x90\x64", "audio/mpeg"],
   ["m4a", "....ftypM4A ", "audio/mp4"],
+  ["m4a", "....ftypiso5", "audio/mp4"],
   ["ogg", "OggS.......................\x01vorbis", "audio/ogg"],
   ["opus", "OggS.......................OpusHead", "audio/ogg"],
 ])("creates, reads, streams and replaces a %s sound", async (ext, magic, mime) => {

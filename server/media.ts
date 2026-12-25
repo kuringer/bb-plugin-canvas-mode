@@ -27,7 +27,7 @@ const isReal: Record<Media, (head: Buffer, ext: string) => boolean> = {
   audio: (b, ext) => {
     const tag = b.toString("latin1");
     if (ext === ".wav") return tag.startsWith("RIFF") && tag.startsWith("WAVE", 8);
-    if (ext === ".m4a") return tag.startsWith("ftyp", 4) && /^(M4A |isom|iso2|mp4[12])/.test(tag.slice(8));
+    if (ext === ".m4a") return tag.startsWith("ftyp", 4) && /^(M4A |iso[m2-9]|mp4[12]|dash)/.test(tag.slice(8));
     if (ext === ".mp3") {
       // ID3 tag or a Layer III frame with a valid MPEG version and sample rate.
       const [, header = 0, rate = 0] = b;
