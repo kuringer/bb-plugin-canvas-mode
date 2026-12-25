@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { READ_MAX } from "../server/words";
-import { type CanvasHost, host } from "./fixture";
+import { type CanvasHost, card, host } from "./fixture";
 
 const read = async (h: CanvasHost, input: Record<string, unknown>) => (await h.tool("canvas_mode_read", input)).text;
 
@@ -65,6 +65,9 @@ it("the list keeps the limit too and goes on where it ended", async () => {
   expect(parts).toHaveLength(3);
   for (const [i, id] of ids.entries()) for (const once of [`${id} | note`, `> start ${i} `]) expect(parts.filter((p) => p.includes(once))).toHaveLength(1);
   expect(parts[2]).toContain('| "last"');
+  const offset = Number(/with offset (\d+)/.exec(parts[0] ?? "")?.[1]);
+  await h.rpc("remove", { ids: ids.slice(1) });
+  expect(await read(h, { offset })).toContain("offset 0");
 });
 
 it("many arrows of a card do not take the place of its content", async () => {
@@ -72,7 +75,7 @@ it("many arrows of a card do not take the place of its content", async () => {
   await h.tool("canvas_mode_create", { name: "Hub", text: "word ".repeat(30_000) });
   const hub = (await h.only()).id;
   const links = [];
-  for (let i = 0; i < 120; i++) links.push({ from: hub, to: /Created: (\w+)/.exec((await h.tool("canvas_mode_create", { name: `n${i}`, note: "x" })).text)?.[1] ?? "", label: "l".repeat(120) });
+  for (let i = 0; i < 120; i++) links.push({ from: hub, to: await card(h, `n${i}`, { note: "x" }), label: "l".repeat(120) });
   await h.rpc("link", { links });
   const text = await read(h, { ids: [hub] });
   expect(text.length).toBeLessThanOrEqual(READ_MAX);
@@ -105,7 +108,7 @@ it("names and words full of characters that JSON writes long do not fill the lim
   const h = await host();
   for (const odd of ["\u0001", '"']) {
     const ids: string[] = [];
-    for (let i = 0; i < 20; i++) ids.push(/Created: (\w+)/.exec((await h.tool("canvas_mode_create", { name: odd.repeat(120), text: "real text" })).text)?.[1] ?? "");
+    for (let i = 0; i < 20; i++) ids.push(await card(h, odd.repeat(120), { text: "real text" }));
     await h.rpc("link", { links: ids.flatMap((from, i) => [1, 2, 3, 4, 5].map((n) => ({ from, to: ids[(i + n) % 20], label: odd.repeat(120) }))) });
     const { text } = await h.tool("canvas_mode_read", { ids });
     expect(text.length).toBeLessThanOrEqual(80_000);
@@ -113,9 +116,11 @@ it("names and words full of characters that JSON writes long do not fill the lim
   }
 });
 
-it("the chat gets a card that is in the trash just now: when it comes back, nobody asks again", async () => {
+it("the chat gets only requested cards, including trashed but not purged cards", async () => {
   const h = await host();
-  const id = /Created: (\w+)/.exec((await h.tool("canvas_mode_create", { name: "One", text: "one" })).text)?.[1] ?? "";
+  const id = await card(h, "One", { text: "one" });
+  await card(h, "Two");
+  expect(await h.rpc("cards", { cards: [{ id, rev: 1 }, { id: "gone", rev: 1 }] })).toMatchObject([{ id, content: "one" }]);
   await h.rpc("remove", { ids: [id] });
   expect(await h.rpc("cards", { cards: [{ id, rev: 1 }] })).toMatchObject([{ id, content: "one" }]);
   await h.rpc("purge", { ids: [id] });

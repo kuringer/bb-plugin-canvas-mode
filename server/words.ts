@@ -50,6 +50,7 @@ export function contents(cards: readonly { id: string; head: string; content: st
 
 /** Our own list, in parts that end with a line: what a user quotes keeps its `>`. */
 export function pageOf(list: string, offset = 0): string {
+  if (offset > 0 && offset >= list.length) return "End of list. If the canvas changed, start again with offset 0.";
   const max = offset + READ_MAX - AROUND;
   if (list.length <= max) return list.slice(offset);
   const end = list.lastIndexOf("\n", max);

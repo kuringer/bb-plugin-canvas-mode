@@ -45,7 +45,7 @@ export default function plugin(bb: BbPluginApi) {
     saveNote: ({ threadId, id, baseRev, text }) => store.saveNote(threadId, id, baseRev, text),
     remove: shown(({ threadId, ids }) => store.remove(threadId, ids, "user")),
     restore: shown(({ threadId, ids }) => store.restore(threadId, ids)),
-    arrange: shown(({ threadId, items }) => store.folders.arrange(threadId, items, "user")),
+    arrange: shown(({ threadId, items }) => store.layout(threadId, items, "user")),
     group({ threadId, ids, x, y, known }) {
       const id = store.folders.group(threadId, ids, "user", x === undefined || y === undefined ? undefined : { x, y });
       return { id, snapshot: store.snapshot(threadId, known) };

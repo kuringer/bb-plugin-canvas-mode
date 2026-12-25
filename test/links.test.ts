@@ -1,8 +1,7 @@
 import { expect, it } from "vitest";
 import type { Link, Snapshot } from "../shared/model";
-import { type CanvasHost, host } from "./fixture";
+import { type CanvasHost, card, host } from "./fixture";
 
-const card = async (h: CanvasHost, name: string) => /Created: (\w+)/.exec((await h.tool("canvas_mode_create", { name, text: name })).text)?.[1] ?? "";
 const links = async (h: CanvasHost) => (await h.canvas()).links;
 const cards = async (h: CanvasHost) => [await card(h, "A"), await card(h, "B"), await card(h, "C")] as const;
 
@@ -200,6 +199,17 @@ it("an arrow is refused in the whole call, and drawn again it is the agent's", a
   await h.rpc("unlink", { links: [{ from: b, to: a }] });
   await h.tool("canvas_mode_link", { items: [{ from: b, to: a }] });
   expect(await links(h)).toMatchObject([{ from: b, to: a, madeBy: "agent" }]);
+});
+
+it("only the owning thread can acknowledge the removal of an arrow", async () => {
+  const h = await host();
+  const [from, to] = await cards(h);
+  const items = [{ from, to }];
+  await h.tool("canvas_mode_link", { items });
+  await h.rpc("unlink", { links: items });
+  const other = await h.tool("canvas_mode_link", { items }, "thr_other");
+  expect.soft(other).toMatchObject({ error: true, text: expect.stringContaining("not on this thread") });
+  expect(await told(h)).toContain(`- ${from} -> ${to}`);
 });
 
 it("an arrow the agent has read is refused after the user removes it", async () => {

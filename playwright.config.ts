@@ -5,7 +5,6 @@ const PORT = Number(process.env.E2E_PORT ?? 5201);
 
 export default defineConfig({
   testDir: "e2e",
-  outputDir: "test-results",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   reporter: [["list"]],
@@ -14,7 +13,6 @@ export default defineConfig({
   webServer: {
     command: `vite --config e2e/vite.config.ts --port ${PORT} --host 127.0.0.1`,
     url: `http://127.0.0.1:${PORT}`,
-    reuseExistingServer: false,
     timeout: 30_000,
   },
 });

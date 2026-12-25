@@ -38,11 +38,15 @@ export const PAGE_PROBE = `<style>html{overscroll-behavior-x:none;touch-action:p
     a.setEnd(b.startContainer,b.startOffset);
     if (!a.collapsed && a.toString().trim()) return a;
   }
-  function locate(el, start, length) {
-    const w = document.createTreeWalker(el,NodeFilter.SHOW_TEXT), r = document.createRange();
+  function* texts(el) {
+    const w = document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) yield w.currentNode;
+  }
+  function locate(nodes, start, length) {
+    const r = document.createRange();
     let at = 0;
-    while (w.nextNode()) {
-      const t = w.currentNode, end = at + t.length;
+    for (const t of nodes) {
+      const end = at + t.length;
       if (at <= start && end > start) r.setStart(t,start-at);
       if (end >= start + length) { r.setEnd(t,start+length-at); return r; }
       at = end;
@@ -60,12 +64,14 @@ export const PAGE_PROBE = `<style>html{overscroll-behavior-x:none;touch-action:p
       // After a revision, even a quote still at its old address may belong to a different part.
       if (q.changed && !q.quote.trim()) return missing();
       if (q.start !== undefined) {
-        if (!q.changed && matches) r = locate(el,q.start,q.quote.length);
+        // Saved offsets include every text node. A new search must not match source code.
+        if (!q.changed && matches) r = locate(texts(el),q.start,q.quote.length);
         if (!r || r.toString() !== q.quote) {
-          const text = document.body.textContent, i = text.indexOf(q.quote);
+          const nodes = [...texts(document.body)].filter(t => !t.parentElement.closest("script,style"));
+          const text = nodes.map(t => t.data).join(""), i = text.indexOf(q.quote);
           if (i < 0 || text.lastIndexOf(q.quote) !== i) return missing();
-          r = locate(document.body,i,q.quote.length);
-          if (!r) return missing();
+          r = locate(nodes,i,q.quote.length);
+          if (!r || r.toString() !== q.quote) return missing();
           el = r.commonAncestorContainer;
           if (el.nodeType !== 1) el = el.parentElement;
         }

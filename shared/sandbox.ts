@@ -26,7 +26,7 @@ const attr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
  */
 const NO_RTC = "<script>for (const k of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel']) delete window[k];</script>";
 /**
- * After the doctype: in front of it the script would switch the page to quirks mode.
+ * Keep the doctype in the DOM: the parser ignores it after the injected script even in srcdoc.
  * A comment must not match past its own end: rows of comments (WordPress) would take exponential time and freeze the canvas.
  */
 const DOCTYPE = /^(?:\s|<!--(?:(?!-->)[\s\S])*-->)*<!doctype[^>]*>/i;

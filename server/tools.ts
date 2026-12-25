@@ -125,7 +125,7 @@ export function registerTools(bb: BbPluginApi, store: Store, media: MediaFiles) 
   });
   bb.agents.registerTool({
     name: "canvas_mode_create",
-    description: "A new artifact on the canvas. Its kind follows from the one content field you give: html, text, table, chart, image, video, note or folder. Place and size are optional. For html, w and h are the page's viewport (e.g. 1200 x 800, phone 390 x 760); the card is taller by its header.",
+    description: "A new artifact on the canvas. Its kind follows from the one content field you give: html, text, table, chart, image, video, note or folder. Give both x and y or neither. Size is optional. For html, w and h are the page's viewport (e.g. 1200 x 800, phone 390 x 760); the card is taller by its header.",
     parameters: z.object({
       name: cardName, ...contentFields,
       folder: z.literal(true).optional().describe("An empty folder. Put cards into it with canvas_mode_move or with `in`."),
@@ -135,6 +135,7 @@ export function registerTools(bb: BbPluginApi, store: Store, media: MediaFiles) 
     presentation: present("Creating an artifact", "Added an artifact to the canvas"),
     execute: ({ name: title, x, y, w, h, folder, in: parent, ...input }, { threadId, signal }) =>
       run(async () => {
+        if ((x === undefined) !== (y === undefined)) throw new CanvasError("Give both x and y or neither.");
         const field = onlyField(input);
         if (folder) {
           if (field || parent) throw new CanvasError("A folder has no content and cannot lie in another folder.");
@@ -184,11 +185,7 @@ export function registerTools(bb: BbPluginApi, store: Store, media: MediaFiles) 
     presentation: present("Moving artifacts", "Moved artifacts"),
     execute: ({ items }, { threadId }) =>
       run(() => {
-        // Nothing moves when one id is wrong.
-        for (const i of items) store.get(threadId, i.id);
-        const moved = items.flatMap(({ id: card, in: to, x, y }) => (to === undefined ? [] : [{ id: card, parent: to === "canvas" ? null : to, x, y }]));
-        if (moved.length) store.folders.arrange(threadId, moved, "agent");
-        store.layout(threadId, items, "agent");
+        store.layout(threadId, items.map(({ in: to, ...item }) => ({ ...item, parent: to === "canvas" ? null : to })), "agent");
         return items.map((i) => line(store.get(threadId, i.id))).join("\n");
       }),
   });
