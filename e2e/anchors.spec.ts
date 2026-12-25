@@ -56,6 +56,21 @@ for (const kind of ["block", "words", "page words"]) {
   });
 }
 
+for (const visible of [true, false]) {
+  test(`page words in source code do not count as a match: visible=${visible}`, async ({ page }) => {
+    const scene = await start(page, [{ name: "Sales", html: "<p>Total sales</p>" }]);
+    await page.keyboard.press("c");
+    await select(page, inner(page).locator("p"), "Total", page.locator(".p-shield"));
+    await add(page, "Total", "Clarify the label");
+    const source = '<body><script>const label = "Total"</script>';
+    if (!visible) return ambiguous(page, scene, { html: source });
+    await scene.update(0, { html: `${source}<style>/* Total */</style><p>New Total sales</p>` });
+    await expect(inner(page).locator("p")).toHaveText("New Total sales");
+    await expect(page.locator(".p-word-mark[data-mark]")).toBeVisible();
+    expect((await scene.say("Change")).context).toContain('"rev":2');
+  });
+}
+
 test("duplicate chart labels and values require verification after a revision", async ({ page }) => {
   const chart = { type: "bar", labels: ["A", "A"], series: [{ name: "S", values: [1, 1] }] };
   const scene = await start(page, [{ name: "Chart", chart }]);
