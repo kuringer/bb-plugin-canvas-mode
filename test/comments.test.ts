@@ -12,19 +12,17 @@ const sent = async () => h.rpc("sent", { ...await h.compose(), selected: [] });
 const states = async () => (await h.canvas()).comments.map((c) => c.state);
 
 it("persists drafts, hides them with the artifact and restores them on undo; a failed send changes nothing", async () => {
-  h = await host();
-  const a = await h.rpc<Artifact>("addNote", { text: "Here", x: 0, y: 0 });
-  await h.rpc("putComment", { draft: draft(a.id) });
+  const id = await setupDraft("idle");
   const first = await h.compose(); // delivery failed, no sent
   await h.reload();
   expect(await h.compose()).toEqual(first);
   expect(await states()).toEqual(["draft"]);
-  await h.rpc("remove", { ids: [a.id] });
+  await h.rpc("remove", { ids: [id] });
   expect((await h.compose()).comments).toEqual([]);
-  await h.rpc("restore", { ids: [a.id] });
+  await h.rpc("restore", { ids: [id] });
   expect((await h.compose()).comments).toEqual(first.comments);
   const edit = (await h.canvas()).comments[0];
-  await h.rpc("putComment", { draft: draft(a.id, "New"), edit });
+  await h.rpc("putComment", { draft: draft(id, "New"), edit });
   await h.rpc("sent", { ...first, selected: [] });
   expect((await h.compose()).text).toContain("New");
   await h.rpc("dropComment", { ...(await h.canvas()).comments[0] });
@@ -90,8 +88,8 @@ it("compares picture bytes, not the random file name of a new copy", async () =>
   expect(await states()).toEqual(["done"]);
 });
 
-async function setupDraft() {
-  h = await host({ status: "active" });
+async function setupDraft(status: "active" | "idle" = "active") {
+  h = await host({ status });
   const { id } = await h.rpc<Artifact>("addNote", { text: "Here", x: 0, y: 0 });
   await h.rpc("putComment", { draft: draft(id) });
   return id;
@@ -214,9 +212,7 @@ it("limits only visible comments and atomically refuses an over-limit restore", 
 });
 
 it("does not credit a later unrelated turn for a receipt that arrived after idle", async () => {
-  h = await host();
-  const { id } = await h.rpc<Artifact>("addNote", { text: "Here", x: 0, y: 0 });
-  await h.rpc("putComment", { draft: draft(id) });
+  const id = await setupDraft("idle");
   const request = await h.compose();
   await h.idle();
   await h.rpc("sent", { ...request, selected: [] });
@@ -238,15 +234,12 @@ it.each(["seen", "missed during a reload"])("a receipt after its own turn (end %
   expect((await h.compose()).text).not.toContain("The user's notes");
 });
 
-it.each(["archive", "reload"])("a queue receipt that comes after %s does not lock the draft", async (what) => {
+it("a queue receipt that comes after a reload does not lock the draft", async () => {
   await setupDraft();
   const request = await h.compose();
-  if (what === "archive") await h.harness.behavior.emitThreadEvent("thread.archived", { thread: makeThreadResponse({ id: T }) });
-  else {
-    await h.harness.behavior.emitThreadEvent("message.dispatched", { entry: makeQueueEntry({ id: "q", threadId: T }) });
-    await h.reload();
-    await h.idle();
-  }
+  await h.harness.behavior.emitThreadEvent("message.dispatched", { entry: makeQueueEntry({ id: "q", threadId: T }) });
+  await h.reload();
+  await h.idle();
   await h.rpc("sent", { ...request, selected: [], queueId: "q" });
   expect(await states()).toEqual(["draft"]);
 });

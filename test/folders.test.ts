@@ -1,13 +1,9 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import * as db from "../server/db";
 import { type Artifact, overlaps, type Snapshot, type Trashed } from "../shared/model";
-import { type CanvasHost, host } from "./fixture";
+import { type CanvasHost, card as createCard, host } from "./fixture";
 
-const card = async (h: CanvasHost, name: string, over: Record<string, unknown> = {}) => {
-  const r = await h.tool("canvas_mode_create", { name, text: name, w: 300, h: 200, ...over });
-  expect(r.error, r.text).toBe(false);
-  return /Created: (\w+)/.exec(r.text)?.[1] ?? "";
-};
+const card = (h: CanvasHost, name: string, over = {}) => createCard(h, name, { text: name, w: 300, h: 200, ...over });
 const find = (s: Snapshot, id: string): Artifact => {
   const a = s.artifacts.find((x) => x.id === id);
   if (!a) throw new Error(`no ${id}`);

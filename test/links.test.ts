@@ -1,8 +1,7 @@
 import { expect, it } from "vitest";
 import type { Link, Snapshot } from "../shared/model";
-import { type CanvasHost, host } from "./fixture";
+import { type CanvasHost, card, host } from "./fixture";
 
-const card = async (h: CanvasHost, name: string) => /Created: (\w+)/.exec((await h.tool("canvas_mode_create", { name, text: name })).text)?.[1] ?? "";
 const links = async (h: CanvasHost) => (await h.canvas()).links;
 const cards = async (h: CanvasHost) => [await card(h, "A"), await card(h, "B"), await card(h, "C")] as const;
 
