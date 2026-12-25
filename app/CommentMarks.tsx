@@ -101,12 +101,14 @@ function Pin({ card, artifact, comment, index }: Props & { comment: Annotation; 
     const inner = node.querySelector(".p-text,.p-table,.p-note-text,.p-frame");
     if (inner) observer.observe(inner);
     node.addEventListener("load", measure, true);
+    node.addEventListener("loadedmetadata", measure, true);
     node.addEventListener("scroll", measure, true);
     return () => {
       request++;
       locations.current.delete(id);
       observer.disconnect();
       node.removeEventListener("load", measure, true);
+      node.removeEventListener("loadedmetadata", measure, true);
       node.removeEventListener("scroll", measure, true);
     };
   }, [card, artifact, anchor, state, id, comment.seq, locations]);
@@ -120,7 +122,7 @@ function Pin({ card, artifact, comment, index }: Props & { comment: Annotation; 
   const top = first ? (words ? first.y + first.h / 2 - 12 / zoom : first.y - 16 / zoom) : -8 / zoom;
   return <>
     {!done && boxes && <Outline pin={id} hit={{ anchor, boxes }} />}
-    <button type="button" className="p-pin nodrag nopan" data-pin={id} data-state={state} data-missing={boxes === null || undefined}
+    <button type="button" className="p-pin nodrag nopan" data-pin={id} data-state={state}
       aria-label={`Comment ${n}: ${title}`} title={title} disabled={state === "working" || state === "queued"}
       style={{ left, top, transform: `scale(${1 / zoom})` }}
       onClick={(e) => {

@@ -1,9 +1,8 @@
 // The place of a comment: what lies under the pointer, its address and quote, and finding it again after a change.
 import { type Anchor, QUOTE_MAX } from "../shared/comments";
 import type { Artifact, Box } from "../shared/model";
-import { probe } from "./pageBridge";
+import { type Point, probe } from "./pageBridge";
 
-type Point = { x: number; y: number };
 export type Hit = { anchor: Anchor; boxes: Box[] };
 export type Location = { card: HTMLElement; artifact: Artifact };
 const blocks = "li,h1,h2,h3,h4,h5,h6,p,pre";
@@ -76,8 +75,12 @@ function describe(card: HTMLElement, target: Element) {
   if (el.dataset.plot) return { el, kind: "chart", key: el.dataset.plot, label: el.dataset.label ?? "Chart" } as const;
   if (el instanceof HTMLTableCellElement && el.parentElement instanceof HTMLTableRowElement) {
     const row = el.parentElement.rowIndex, column = el.cellIndex;
-    const title = card.querySelector(".p-table thead tr")?.children[column]?.textContent;
-    return { el, kind: "cell", key: `${row}:${column}`, label: `Column ${title || column + 1}${row ? `, row ${row}` : ""}` } as const;
+    const table = el.closest("table");
+    if (!table) return;
+    const title = table.tHead?.rows[0]?.cells[column]?.textContent;
+    const index = Array.from(card.querySelectorAll("table")).indexOf(table);
+    const key = table.matches(".p-table") ? `${row}:${column}` : `${row}:${column}:${index}`;
+    return { el, kind: "cell", key, label: `Column ${title || column + 1}${row ? `, row ${row}` : ""}` } as const;
   }
   if (!el.closest(".p-text")) return;
   const block = el.closest("li") ?? el;
@@ -149,6 +152,7 @@ export async function locate({ card, artifact }: Location, anchor: Anchor): Prom
     ? { anchor: { ...anchor, rev }, boxes: g.boxes(card) } : null;
 
   // Ordinal addresses shift on insertion. Never silently pick the first of several equal quotes.
+  let byQuote = changed;
   let items: Element[];
   let item: Element | undefined;
   if (anchor.kind === "block") {
@@ -156,16 +160,18 @@ export async function locate({ card, artifact }: Location, anchor: Anchor): Prom
     items = Array.from(root?.querySelectorAll(blocks) ?? []).filter((el) => el.localName === tag);
     item = items[Number(index) - 1];
   } else if (anchor.kind === "cell") {
-    const [row, col] = anchor.key.split(":").map(Number);
-    const table = card.querySelector<HTMLTableElement>(".p-table");
-    if (!table || row === undefined || col === undefined) return null;
-    items = Array.from(table.querySelectorAll(row ? "td" : "th"));
-    item = table.rows[row]?.cells[col];
+    const [row, col, index] = anchor.key.split(":").map(Number);
+    if (row === undefined || col === undefined) return null;
+    // Older Markdown addresses omit the table number. Only a unique quote can recover it.
+    byQuote ||= index === undefined && artifact.kind === "text";
+    items = byQuote ? Array.from(card.querySelectorAll(row ? "table td" : "table th")) : [];
+    item = card.querySelectorAll("table")[index ?? 0]?.rows[row]?.cells[col];
   } else {
     items = Array.from(card.querySelectorAll<SVGElement>("[data-plot]"));
     item = items.find((el) => el.getAttribute("data-plot") === anchor.key);
   }
-  if (changed) {
+  if (byQuote) {
+    if (!anchor.quote.trim()) return null;
     const matches = items.filter((el) => excerpt(el) === anchor.quote);
     item = matches.length === 1 ? matches[0] : undefined;
   }
