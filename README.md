@@ -30,7 +30,7 @@ bb plugin install git:https://github.com/kuringer/bb-plugin-canvas-mode
 | Join two cards with an arrow | drag a dot on the side of a card to another card; `Enter` then writes a few words on it |
 | Change the words on an arrow, remove it | double-click it, `Backspace` |
 | Take a folder apart, rename it | `Shift+Cmd/Ctrl+G`, `F2` |
-| One card on the whole canvas | double-click it or `Enter`; arrows go to the next card, `Esc` back |
+| One card on the whole canvas | double-click it or `Enter` (for a note, right-click and choose **Full view**); arrows go to the next card, `Esc` back |
 | Select all, move with the keyboard | `Cmd/Ctrl+A`, arrow keys |
 | Undo | `Cmd/Ctrl+Z`: moves, sizes, folders, names, arrows, new notes, deletes |
 | Give up a drag | `Esc` |

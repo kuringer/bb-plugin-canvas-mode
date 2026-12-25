@@ -19,7 +19,7 @@ Slide two fingers or turn the wheel to pan. With a mouse, use `Shift` + wheel to
 
 ## Focus on one card
 
-Double-click a card and it fills the canvas. Pages are live there. Your message is about that card only, and you watch the agent change it.
+Double-click a card and it fills the canvas. Double-clicking a note starts editing instead. To see the whole note, right-click it and choose **Full view**. Pages are live in full view. Your message is about that card only, and you watch the agent change it.
 
 ## Keep it tidy
 

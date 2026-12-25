@@ -8,13 +8,7 @@
     "jsx": "react-jsx",
     "lib": ["ES2022", "DOM"],
     "types": ["node"],
-    "paths": {
-      "react": ["./node_modules/@types/react"],
-      "react/*": ["./node_modules/@types/react/*"]
-    },
-    "noEmit": true,
-    "resolveJsonModule": true,
-    "skipLibCheck": false
+    "noEmit": true
   },
   "include": ["server.ts", "app.tsx", "vitest.config.ts", "server", "app", "test", "e2e"]
 }

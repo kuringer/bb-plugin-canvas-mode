@@ -30,7 +30,7 @@ A thread in Canvas Mode: the agent has the tools `canvas_mode_*`, the user sees 
 - One wheel gesture has one owner until the events pause. Only a sole selected card with room in the requested direction takes a scroll. Never forward input from a page frame to the canvas.
 - React Flow cannot cancel a drag and does not notice a change of the surface under the pointer: `useDrop` sends it a synthetic mouse event.
 - Migrations in `server/migrations.ts`: only append. `...commentMigrations` has a fixed position too.
-- `compose` changes no card and no comment. It only turns the tools on.
+- `compose` changes no card, no comment and no arrow the user sees. It turns the tools on and notes what the message says about arrows (`links.offered`).
 - `sent`, after bb confirms, takes over the exact ids of drafts that did not change since.
 - Queue: a draft is bound to the message id, not to its text. `message.dispatched` starts the comparison, `message.cancelled` releases the draft. Reconcile with bb on open and at the end of a turn.
 - A row missing in bb's queue may be in flight (claimed): release the draft, keep the binding until its seq changes.
@@ -45,4 +45,4 @@ A thread in Canvas Mode: the agent has the tools `canvas_mode_*`, the user sees 
 ## Checks
 - `npm run gate`, then `npm run e2e -- --workers=2`.
 - Input profile: `FRAME_PROFILE=1 npm run e2e -- inputFrames --workers=1`. Compare on the same host, not with physical trackpad timings.
-- Screenshots of the comment scenario: `SHOTS=/absolute/path npm run e2e -- comments.spec --workers=2`. The harness replaces the composer, icons and Markdown of bb.
+- Screenshots of the comment scenario: `SHOTS=/absolute/path npm run e2e -- comments.spec --workers=2`. The harness replaces the composer, timeline, icons and Markdown of bb.
