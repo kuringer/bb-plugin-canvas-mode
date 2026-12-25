@@ -3,9 +3,10 @@ import { memo } from "react";
 import type { ChartContent } from "../shared/model";
 
 const COLORS = ["var(--p-c1)", "var(--p-c2)", "var(--p-c3)", "var(--p-c4)", "var(--p-c5)"];
-const nf = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 12 });
+const nf = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+const small = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 3 });
 const tiny = new Intl.NumberFormat(undefined, { notation: "scientific", maximumSignificantDigits: 6 });
-const number = (n: number) => (n && Math.abs(n) < 0.0001 ? tiny : nf).format(n);
+const number = (n: number) => (n && Math.abs(n) < 0.0001 ? tiny : Math.abs(n) < 1 ? small : nf).format(n);
 
 /** Round ticks that cover the values and always contain 0. */
 export function ticksFor(values: readonly number[]): number[] {

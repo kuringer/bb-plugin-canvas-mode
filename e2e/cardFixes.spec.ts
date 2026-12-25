@@ -37,6 +37,14 @@ test("numbers on a chart distinguish small nonzero values and steps", async ({ p
   expect(await ticks(step)).toEqual(["0", "0.025", "0.05", "0.075", "0.1"]);
 });
 
+test("averages on a chart stay short enough for the labels over the bars", async ({ page }) => {
+  const labels = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+  await start(page, [{ name: "Averages", chart: { type: "bar", unit: "%", labels, series: [{ name: "Avg", values: [100 / 3, 200 / 3, 41.23456, 2 / 3, 60] }] }, x: 0, y: 0, w: 410, h: 230 }]);
+  const svg = card(page, "Averages").getByRole("img");
+  await expect(svg.locator(".p-value")).toHaveText(["33.33", "66.67", "41.23", "0.667", "60"]);
+  await expect(svg.locator("title").first()).toHaveText("Mon, Avg: 33.33 %");
+});
+
 test("a revision removes all polylines it drops", async ({ page }) => {
   const chart = (series: ReturnType<typeof line>[]) => ({ type: "line", labels: ["First", "Second"], series });
   const a = await start(page, [{ name: "Trends", chart: chart([line("B", 9), line("A", 3), line("A", 5)]) }]);
