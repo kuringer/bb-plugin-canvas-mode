@@ -56,7 +56,6 @@ export const FolderCard = memo(function FolderCard({ id, data, selected }: NodeP
       ref={box}
       className="p-folder"
       data-testid={`artifact-${id}`}
-      data-kind="folder"
       data-selected={selected || undefined}
       data-over={over}
       onDoubleClick={() => card.enter(id)}

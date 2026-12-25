@@ -1,4 +1,4 @@
-/* Design tokens and base controls. Colors come from the bb theme, the fallbacks are for the e2e harness. */
+/* Design tokens and base controls. Base colors come from the bb theme with fallbacks for the e2e harness. Status colors are local. */
 .ds {
   --ds-bg: var(--background, #fff);
   --ds-fg: var(--foreground, #1c1c1a);
@@ -58,7 +58,6 @@
 .ds .ds-btn:hover:not(:disabled) { background: var(--ds-muted); }
 .ds .ds-btn-primary { background: var(--ds-fg); color: var(--ds-bg); box-shadow: none; }
 .ds .ds-btn-primary:hover:not(:disabled) { background: var(--ds-fg); opacity: .88; }
-.ds .ds-btn .ds-kbd { background: color-mix(in srgb, currentColor 14%, transparent); color: inherit; }
 .ds .ds-icon-btn {
   display: inline-grid; place-items: center; width: var(--ds-h-control); height: var(--ds-h-control); padding: 0;
   border-radius: var(--ds-radius); background: none; color: var(--ds-mfg);
@@ -69,14 +68,13 @@
   border-radius: var(--ds-radius); background: none; color: var(--ds-mfg); font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer;
 }
 .ds .ds-tab:hover { color: var(--ds-fg); background: color-mix(in srgb, var(--ds-sec) 60%, transparent); }
-.ds .ds-tab[aria-pressed="true"], .ds .ds-tab[aria-selected="true"] { background: var(--ds-raised); color: var(--ds-fg); box-shadow: 0 0 0 1px var(--ds-border); }
+.ds .ds-tab[aria-pressed="true"] { background: var(--ds-raised); color: var(--ds-fg); box-shadow: 0 0 0 1px var(--ds-border); }
 .ds .ds-empty { padding: 72px 24px; max-width: 460px; margin: 0 auto; text-align: center; color: var(--ds-mfg); }
 .ds .ds-empty h2 { margin: 0 0 6px; font-size: var(--ds-fs-display); font-weight: 600; color: var(--ds-fg); }
 .ds .ds-empty p { margin: 0; text-wrap: balance; }
 .ds .ds-banner { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: var(--ds-radius); background: var(--ds-danger-bg); color: var(--ds-danger); font-size: var(--ds-fs-head); }
 @container ds (max-width: 680px) {
   .ds .ds-btn { height: var(--ds-tap); padding: 0 14px; }
-  .ds .ds-btn .ds-kbd { display: none; }
   .ds .ds-icon-btn { width: var(--ds-tap); height: var(--ds-tap); }
   .ds .ds-tab { height: var(--ds-tap); }
 }

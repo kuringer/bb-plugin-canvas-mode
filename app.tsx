@@ -1,4 +1,4 @@
-// bb-plugin-canvas-mode frontend entry: the only file that imports the SDK. It gives app/CanvasPage.tsx bb's composer,
+// bb-plugin-canvas-mode frontend entry: the only file that uses bb's app SDK at runtime. It gives app/CanvasPage.tsx bb's composer,
 // timeline and data through Host (e2e/harness gives it stand-ins). The canvas itself loads only when it is opened.
 import {
   definePluginApp,
@@ -40,7 +40,7 @@ const look: Look = {
   Icon,
 };
 
-/** Canvas is for the Mac: on a phone the thread stays a normal chat. */
+/** On narrow screens the thread stays a normal chat. */
 const COMPACT = "(max-width: 767px)";
 function useCompact(): boolean {
   const [compact, setCompact] = useState(() => window.matchMedia(COMPACT).matches);

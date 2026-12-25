@@ -1,9 +1,9 @@
 // Comments: their mode, the editor, the chips and saving. The marks on the cards are in CommentMarks.tsx.
-import { createContext, type RefObject, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createContext, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Annotation, COMMENT_MAX, type Draft } from "../shared/comments";
 import type { Snapshot } from "../shared/model";
 import { geometry, type Hit, type Location, labelOf } from "./anchors";
-import { type SendRequest, useHost } from "./host";
+import { type SendRequest, useHost, useNeeded } from "./host";
 import { takesLetter } from "./useCanvasKeys";
 import "./comments.css";
 
@@ -130,11 +130,7 @@ export function useAnnotations({ root, threadId, snapshot, apply, setEditing, fa
 }
 
 export const CommentContext = createContext<ReturnType<typeof useAnnotations> | null>(null);
-export function useComments() {
-  const c = useContext(CommentContext);
-  if (!c) throw new Error("Missing CommentContext");
-  return c;
-}
+export const useComments = () => useNeeded(CommentContext, "Missing CommentContext");
 
 export function CommentMode() {
   const { mode, toggle } = useComments();

@@ -1,4 +1,4 @@
-// Top of the canvas. Left: where the user is and what they can do with the marked cards. Right: comment, note, view.
+// Top of the canvas. Left: where the user is and what they can do with the marked cards. Right: select, comment, note, view.
 import { useReactFlow, useViewport } from "@xyflow/react";
 import type { Artifact } from "../shared/model";
 import { CommentMode, useComments } from "./Comments";

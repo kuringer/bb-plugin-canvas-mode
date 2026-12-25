@@ -41,7 +41,6 @@ function Sheet({ artifact, working, onClose }: { artifact: Artifact; working: bo
         {...parts.handlers}
         className={`p-full-card ${note ? "p-note" : "p-card"}`}
         data-testid={`full-${artifact.id}`}
-        data-kind={artifact.kind}
         data-live={!parts.mode || undefined}
         data-working={working || undefined}
         onDoubleClick={() => { if (note && !parts.mode) setWriting(true); }}

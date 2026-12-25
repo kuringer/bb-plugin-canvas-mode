@@ -1,9 +1,9 @@
 /* Folders, the full view, the trash and the targets of a drag. */
-.p-app {
+.p-app, .p-chat {
   --p-fold: #d9d2c3; --p-fold-low: #c9c0ad; --p-fold-in: #b8ae99; --p-fold-fg: #4a4334;
   --p-ease: cubic-bezier(.2, .8, .2, 1);
 }
-.dark .p-app { --p-fold: #57503f; --p-fold-low: #4a4435; --p-fold-in: #393427; --p-fold-fg: #ddd5c2; }
+.dark :is(.p-app, .p-chat) { --p-fold: #57503f; --p-fold-low: #4a4435; --p-fold-in: #393427; --p-fold-fg: #ddd5c2; }
 
 /* Path and actions of the marked cards */
 .p-top { position: absolute; top: 12px; left: 12px; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: calc(100% - 480px); min-width: 0; pointer-events: none; }
@@ -35,13 +35,12 @@
 .p-folder { position: relative; width: 100%; height: 100%; border-radius: 12px; }
 .p-folder-back { position: absolute; inset: 12px 0 auto; height: 112px; border-radius: 4px 10px 10px 10px; background: var(--p-fold-in); }
 .p-folder-back::before { content: ""; position: absolute; left: 0; top: -11px; width: 70px; height: 14px; border-radius: 7px 9px 0 0; background: inherit; }
-.p-folder-peek { position: absolute; inset: 0 0 auto; height: 124px; overflow: hidden; border-radius: 0 0 10px 10px; }
+.p-folder-peek { position: absolute; inset: 0 0 auto; height: 124px; overflow: hidden; border-radius: 0 0 10px 10px; transition: translate .24s var(--p-ease); }
 .p-folder-peek > .p-thumb { position: absolute; left: 50%; top: 20px; transform: translateX(-50%); transition: transform .24s var(--p-ease); }
 .p-folder-peek > .p-thumb:nth-last-child(2) { transform: translate(-54%, -7px) rotate(-3.5deg); }
 .p-folder-peek > .p-thumb:nth-last-child(3) { transform: translate(-46%, -12px) rotate(3deg); }
 .p-folder-peek > .p-thumb:only-child { transform: translate(-50%, -4px); }
 .p-folder:hover .p-folder-peek, .p-folder[data-over] .p-folder-peek { translate: 0 -4px; }
-.p-folder-peek { transition: translate .24s var(--p-ease); }
 .p-folder-flap { position: absolute; inset: 62px 0 auto; height: 62px; box-sizing: border-box; display: flex; align-items: flex-end; justify-content: flex-end; padding: 7px 10px; border-radius: 7px 7px 10px 10px; background: linear-gradient(var(--p-fold), var(--p-fold-low)); color: var(--p-fold-fg); font-size: var(--ds-fs-meta); font-variant-numeric: tabular-nums; transform-origin: 50% 100%; transition: transform .24s var(--p-ease); }
 .p-folder[data-over] .p-folder-flap { transform: perspective(420px) rotateX(-38deg); }
 .p-folder[data-over=opening] .p-folder-flap { transition-duration: .65s; transform: perspective(420px) rotateX(-68deg); }
@@ -97,7 +96,6 @@
 .p-canvas:has(> .p-full) > .react-flow { content-visibility: hidden; }
 .p-app .p-full-area { position: absolute; inset: 60px 16px calc(var(--p-dock-h, 120px) + 28px); outline: none; }
 .p-app .p-full-area:focus-visible { outline: none; }
-.p-full-card { width: 100%; height: 100%; }
 .p-app .p-full-card[data-live] { box-shadow: 0 0 0 1px var(--p-line); }
 .p-app .p-full-card[data-working] { box-shadow: 0 0 0 2px var(--p-work); }
 .p-full-card.p-note { padding: clamp(20px, 5%, 56px); font-size: 20px; }

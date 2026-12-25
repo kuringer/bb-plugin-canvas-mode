@@ -1,9 +1,10 @@
 // One card on the canvas: head (title, kind or "agent is working") and the content by kind. A note is only its text.
 import { type NodeProps, NodeResizer } from "@xyflow/react";
-import { createContext, memo, useContext, useEffect, useRef, useState } from "react";
+import { createContext, memo, useEffect, useRef, useState } from "react";
 import { type Artifact, type Box, HEAD_H, MIN_H, MIN_W, NOTE_MAX } from "../shared/model";
 import { CommentMarks, useParts } from "./CommentMarks";
 import { Body } from "./Content";
+import { useNeeded } from "./host";
 import { Mark } from "./Mark";
 import type { ArtifactNode } from "./nodes";
 
@@ -108,11 +109,7 @@ export function Note({ artifact, editing, onClose }: { artifact: Artifact; editi
   );
 }
 
-export function useCard(): CardActions {
-  const actions = useContext(CardContext);
-  if (!actions) throw new Error("CardContext is missing");
-  return actions;
-}
+export const useCard = () => useNeeded(CardContext, "CardContext is missing");
 
 export const ArtifactCard = memo(function ArtifactCard({ id, data, selected, width = 0, height = 0 }: NodeProps<ArtifactNode>) {
   const { artifact } = data;
@@ -137,7 +134,6 @@ export const ArtifactCard = memo(function ArtifactCard({ id, data, selected, wid
         {...parts.handlers}
         className={`${note ? "p-note" : "p-card"}${parts.mode ? " nopan nodrag" : ""}`}
         data-testid={`artifact-${id}`}
-        data-kind={artifact.kind}
         data-selected={selected || undefined}
         data-working={working || undefined}
         data-editing={editing || undefined}

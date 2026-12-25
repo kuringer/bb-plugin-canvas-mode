@@ -1,7 +1,7 @@
 // What the canvas needs from bb. app.tsx fills it from the SDK, e2e/harness fills it with stand-ins.
 
 import type { useRpc } from "@get-bb/plugin-sdk/app";
-import { type ComponentType, createContext, type ReactNode, useContext } from "react";
+import { type ComponentType, type Context, createContext, type ReactNode, useContext } from "react";
 import type { Contract } from "../shared/contract";
 
 export type Client = ReturnType<typeof useRpc<Contract>>;
@@ -28,19 +28,17 @@ export type Host = Look & {
   Timeline: ComponentType<{ threadId: string }>;
 };
 
-export const HostContext = createContext<Host | null>(null);
-export function useHost(): Host {
-  const host = useContext(HostContext);
-  if (!host) throw new Error("HostContext is missing");
-  return host;
+export function useNeeded<T>(context: Context<T | null>, message: string): T {
+  const value = useContext(context);
+  if (value === null) throw new Error(message);
+  return value;
 }
+
+export const HostContext = createContext<Host | null>(null);
+export const useHost = () => useNeeded(HostContext, "HostContext is missing");
 
 /** Cards are drawn in the chat too, where there is no canvas around them. */
 export const LookContext = createContext<Look | null>(null);
-export function useLook(): Look {
-  const look = useContext(LookContext);
-  if (!look) throw new Error("LookContext is missing");
-  return look;
-}
+export const useLook = () => useNeeded(LookContext, "LookContext is missing");
 /** Brings cards into view on the canvas the chat is part of; null in the normal chat. */
 export const ShowContext = createContext<((ids: readonly string[]) => void) | null>(null);
