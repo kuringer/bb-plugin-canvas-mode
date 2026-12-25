@@ -352,7 +352,7 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
           count={snapshot?.trashed ?? 0}
           version={snapshot?.version ?? 0}
           load={() => client.call("trash", { threadId })}
-          onRestore={(item, at) => void organize.putBack(item, at && flow.screenToFlowPosition(at))}
+          onRestore={(item, at) => organize.putBack(item, at && flow.screenToFlowPosition(at))}
           onEmpty={organize.empty}
         />
       )}

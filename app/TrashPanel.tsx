@@ -11,7 +11,7 @@ type Props = {
   version: number;
   load(): Promise<Trashed[]>;
   /** `at` = where the user dropped it on the screen. */
-  onRestore(item: Trashed, at?: { x: number; y: number }): void;
+  onRestore(item: Trashed, at?: { x: number; y: number }): Promise<boolean>;
   onEmpty(ids: string[]): Promise<void>;
 };
 type Pull = { item: Trashed; x: number; y: number; moved: boolean };
@@ -21,19 +21,20 @@ export function TrashPanel({ count, version, load, onRestore, onEmpty }: Props) 
   const { Icon } = useHost();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<Trashed[] | null>(null);
+  const [retry, setRetry] = useState(0);
   const [error, setError] = useState(false);
   const [asking, setAsking] = useState(false);
   const [pull, setPull] = useState<Pull | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const read = useRef(load);
   read.current = load;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `version` is the signal to read again
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a changed version or a failed restore calls for a fresh list
   useEffect(() => {
     if (!open) return;
     let old = false;
     read.current().then((next) => { if (!old) { setItems(next); setError(false); } }, () => { if (!old) setError(true); });
     return () => { old = true; };
-  }, [open, version]);
+  }, [open, version, retry]);
   useEffect(() => {
     if (!open) return;
     const away = (e: Event) => { if (e.target instanceof Node && !box.current?.contains(e.target)) setOpen(false); };
@@ -55,7 +56,8 @@ export function TrashPanel({ count, version, load, onRestore, onEmpty }: Props) 
   }, [open]);
   const restore = (item: Trashed, at?: { x: number; y: number }) => {
     setItems((now) => now?.filter((i) => i !== item) ?? null);
-    onRestore(item, at);
+    // A lost response can mean the restore succeeded. Check the server instead of reinserting the row.
+    void onRestore(item, at).then((ok) => { if (!ok) setRetry((n) => n + 1); });
   };
   const drag = (item: Trashed) => ({
     onPointerDown(e: PointerEvent<HTMLElement>) {

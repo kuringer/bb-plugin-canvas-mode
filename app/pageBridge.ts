@@ -1,7 +1,6 @@
 // Questions to the probe in an untrusted page. An answer counts only from the right frame, for this request and in this shape.
 import { z } from "zod";
-import type { Anchor } from "../shared/comments";
-import { QUOTE_MAX } from "../shared/comments";
+import { type Anchor, QUOTE_MAX } from "../shared/comments";
 import type { Box } from "../shared/model";
 
 const prefix = "canvas-mode:part:";
@@ -13,7 +12,7 @@ const reply = z.object({
 });
 const response = z.union([reply, z.object({ id: z.string().max(64), missing: z.literal(true) })]);
 type Reply = z.infer<typeof reply>;
-type Point = { x: number; y: number };
+export type Point = { x: number; y: number };
 
 export function innerWindow(frame: HTMLIFrameElement) {
   // Cross-origin WindowProxy exposes numbered frames, not their documents.

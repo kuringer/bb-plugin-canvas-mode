@@ -3,7 +3,9 @@ import { memo } from "react";
 import type { ChartContent } from "../shared/model";
 
 const COLORS = ["var(--p-c1)", "var(--p-c2)", "var(--p-c3)", "var(--p-c4)", "var(--p-c5)"];
-const nf = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+const nf = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 12 });
+const tiny = new Intl.NumberFormat(undefined, { notation: "scientific", maximumSignificantDigits: 6 });
+const number = (n: number) => (n && Math.abs(n) < 0.0001 ? tiny : nf).format(n);
 
 /** Round ticks that cover the values and always contain 0. */
 export function ticksFor(values: readonly number[]): number[] {
@@ -20,7 +22,7 @@ export function ticksFor(values: readonly number[]): number[] {
 export const Chart = memo(function Chart({ chart, width, height }: { chart: ChartContent; width: number; height: number }) {
   const { labels, series, type, unit } = chart;
   const ticks = ticksFor(series.flatMap((s) => s.values));
-  const text = (n: number) => `${nf.format(n)}${unit ? ` ${unit}` : ""}`;
+  const text = (n: number) => `${number(n)}${unit ? ` ${unit}` : ""}`;
   const legend = series.length > 1;
   const left = Math.max(...ticks.map((t) => text(t).length)) * 6.6 + 14;
   const box = { x: left, y: legend ? 34 : 18, w: Math.max(40, width - left - 14), h: Math.max(30, height - (legend ? 34 : 18) - 30) };
@@ -30,7 +32,8 @@ export const Chart = memo(function Chart({ chart, width, height }: { chart: Char
   const x = (i: number) => box.x + slot * (i + 0.5);
   const every = Math.ceil((Math.max(...labels.map((l) => Math.min(l.length, 16))) * 6.8 + 8) / slot);
   const bar = Math.min(56, (slot * 0.72) / series.length);
-  const showValues = type === "bar" && series.length === 1 && labels.length <= 10;
+  const showValues = type === "bar" && series.length === 1 && labels.length <= 10 &&
+    series[0]?.values.every((v) => number(v).length * 6.8 + 4 <= slot);
   return (
     <svg className="p-chart" width={width} height={height} role="img" aria-label={series.map((s) => `${s.name}: ${s.values.map((v, i) => `${labels[i]} ${text(v)}`).join(", ")}`).join("; ")}>
       {ticks.map((t) => (
@@ -55,7 +58,7 @@ export const Chart = memo(function Chart({ chart, width, height }: { chart: Char
         if (type === "line") {
           const points = s.values.map((v, i) => [x(i), y(v)] as const);
           return (
-            <g key={s.name}>
+            <g key={color}>
               <polyline points={points.map((p) => p.join(",")).join(" ")} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />
               {points.map(([px, py], i) => (
                 <circle {...part(i)} key={px} cx={px} cy={py} r={3} fill={color}>
@@ -73,25 +76,21 @@ export const Chart = memo(function Chart({ chart, width, height }: { chart: Char
                 <title>{`${labels[i]}, ${s.name}: ${text(v)}`}</title>
               </rect>
               {showValues ? (
-                <text x={bx + bar / 2} y={y(v) + (v < 0 ? 14 : -5)} textAnchor="middle" className="p-value">{nf.format(v)}</text>
+                <text x={bx + bar / 2} y={y(v) + (v < 0 ? 14 : -5)} textAnchor="middle" className="p-value">{number(v)}</text>
               ) : null}
             </g>
           );
         });
       })}
-      {legend ? (
-        <g>
-          {series.map((s, i) => {
-            const lx = box.x + series.slice(0, i).reduce((n, o) => n + o.name.length * 6.8 + 34, 0);
-            return (
-              <g key={s.name}>
-                <rect x={lx} y={8} width={10} height={10} rx={2} fill={COLORS[i]} />
-                <text x={lx + 15} y={17}>{s.name}</text>
-              </g>
-            );
-          })}
-        </g>
-      ) : null}
+      {legend ? series.map((s, i) => {
+        const lx = box.x + series.slice(0, i).reduce((n, o) => n + o.name.length * 6.8 + 34, 0);
+        return (
+          <g key={COLORS[i]}>
+            <rect x={lx} y={8} width={10} height={10} rx={2} fill={COLORS[i]} />
+            <text x={lx + 15} y={17}>{s.name}</text>
+          </g>
+        );
+      }) : null}
     </svg>
   );
 });

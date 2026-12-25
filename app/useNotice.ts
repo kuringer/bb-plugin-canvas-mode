@@ -1,4 +1,4 @@
-// The short notice above the composer with 1 action: undo, or show what was added out of view.
+// The short notice above the composer with 1 action: undo, try the undo again, or show a card.
 import { useCallback, useRef, useState } from "react";
 import type { Artifact } from "../shared/model";
 import type { Notice } from "./Dock";

@@ -1,9 +1,9 @@
 // Comments: their mode, the editor, the chips and saving. The marks on the cards are in CommentMarks.tsx.
-import { createContext, type RefObject, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createContext, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Annotation, COMMENT_MAX, type Draft } from "../shared/comments";
 import type { Snapshot } from "../shared/model";
 import { geometry, type Hit, type Location, labelOf } from "./anchors";
-import { type SendRequest, useHost } from "./host";
+import { type SendRequest, useHost, useNeeded } from "./host";
 import { takesLetter } from "./useCanvasKeys";
 import "./comments.css";
 
@@ -72,34 +72,38 @@ export function useAnnotations({ root, threadId, snapshot, apply, setEditing, fa
       window.getSelection()?.removeAllRanges();
       show({ artifactId: artifact.id, anchor, comment, preview: hit, at });
     }
-    function write(request: Promise<Snapshot>) {
-      setSaving(true);
-      pending.current = request.then((result) => {
-        apply(result);
-        close();
+    // A submit during removal must wait for both the edit and the removal.
+    function flush(remove?: Annotation) {
+      if (pending.current) return pending.current;
+      if (orphan) return !remove;
+      const save = editor && isUnsaved(editor, typed.current) && (!remove || editor.comment?.id !== remove.id) ? editor : null;
+      if (!save && !remove) {
+        if (editor) close();
         return true;
-      }, fail("The comment was not saved")).finally(() => {
+      }
+      async function write() {
+        if (save) {
+          const { artifactId, anchor, comment } = save;
+          const text = typed.current.trim();
+          apply(await client.call("putComment", {
+            threadId, draft: { artifactId, anchor, text }, ...(comment ? { edit: { id: comment.id, seq: comment.seq } } : {}),
+          }));
+          close();
+        }
+        if (remove) {
+          apply(await client.call("dropComment", { threadId, id: remove.id, seq: remove.seq }));
+          if (!save) close();
+        }
+        return true;
+      }
+      setSaving(true);
+      pending.current = write().catch(fail("The comment was not saved")).finally(() => {
         pending.current = null;
         setSaving(false);
       });
       return pending.current;
     }
-    const drop = ({ id, seq }: Annotation) => pending.current ?? write(client.call("dropComment", { threadId, id, seq }));
-    // Pointer-down outside the field and the composer's submit can race. Both await the same write.
-    function flush() {
-      if (pending.current) return pending.current;
-      if (orphan) return true;
-      if (!editor || !isUnsaved(editor, typed.current)) {
-        if (editor) close();
-        return true;
-      }
-      const text = typed.current.trim();
-      const { artifactId, anchor, comment } = editor;
-      return write(client.call("putComment", {
-        threadId, draft: { artifactId, anchor, text }, ...(comment ? { edit: { id: comment.id, seq: comment.seq } } : {}),
-      }));
-    }
-    return { mode, toggle, locations, editor: shown, orphan, typed, title, close, comments, add, edit, drop, flush, saving, field };
+    return { mode, toggle, locations, editor: shown, orphan, typed, title, close, comments, add, edit, drop: flush, flush, saving, field };
   }, [client, threadId, root, apply, setEditing, fail, mode, editor, shown, title, orphan, comments, saving]);
   const { toggle, close, flush } = api;
   useEffect(() => {
@@ -113,7 +117,7 @@ export function useAnnotations({ root, threadId, snapshot, apply, setEditing, fa
       e.preventDefault();
     };
     const away = (e: PointerEvent) => {
-      if (editor && e.target instanceof Element && !e.target.closest(".p-comment-pop,.p-send-comments")) void flush();
+      if (editor && e.target instanceof Element && !e.target.closest(".p-comment-pop,.p-send-comments,.p-chip-remove")) void flush();
     };
     window.addEventListener("keydown", key, true);
     window.addEventListener("pointerdown", away, true);
@@ -126,11 +130,7 @@ export function useAnnotations({ root, threadId, snapshot, apply, setEditing, fa
 }
 
 export const CommentContext = createContext<ReturnType<typeof useAnnotations> | null>(null);
-export function useComments() {
-  const c = useContext(CommentContext);
-  if (!c) throw new Error("Missing CommentContext");
-  return c;
-}
+export const useComments = () => useNeeded(CommentContext, "Missing CommentContext");
 
 export function CommentMode() {
   const { mode, toggle } = useComments();
@@ -196,7 +196,7 @@ export function CommentChips({ send, sending }: { send?(request: SendRequest): P
       const text = `${c.n}  ${labelOf(locations.current.get(c.id)?.anchor ?? c.anchor)}: ${c.text}`;
       return <li key={c.id} className="ds-tag ds-tag-violet p-chip">
         <button type="button" className="p-chip-go" title={text} onClick={(e) => edit(c, e.currentTarget)}>{text}</button>
-        <button type="button" disabled={saving || sending} aria-label={`Remove: ${text}`} onClick={() => void drop(c)}>×</button>
+        <button type="button" className="p-chip-remove" disabled={saving || sending} aria-label={`Remove: ${text}`} onClick={() => void drop(c)}>×</button>
       </li>;
     })}
     {n > 0 && send && <li className="p-send-comments"><button type="button" className="ds-btn ds-btn-primary" disabled={sending} onClick={() => void sendOnly()}>Send {count}</button></li>}

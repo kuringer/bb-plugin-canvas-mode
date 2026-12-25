@@ -15,7 +15,6 @@ export function readingOrder<T extends Box>(cards: readonly T[]): T[] {
 
 /** New places in rows, from the corner where the cards are now. A note that lies on a card goes with it. */
 export function tidy(cards: readonly Artifact[]): { id: string; x: number; y: number }[] {
-  if (cards.length === 0) return [];
   const mates = new Map<string, Artifact[]>();
   const heads: Artifact[] = [];
   for (const c of cards) {

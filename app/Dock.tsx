@@ -100,7 +100,7 @@ export function Dock({ threadId, selected, full, notice, onUnselect, onSubmit, r
           <button type="button" className="ds-btn" onClick={notice.run}>{notice.action}</button>
         </div>
       ) : null}
-      <section className="p-messages" aria-label="Latest messages" data-open={open}>
+      <section className="p-messages" aria-label="Latest messages">
         <header>
           <button type="button" className="p-messages-toggle" aria-expanded={open} onClick={toggle}>
             <Icon name={open ? "ChevronDown" : "ChevronUp"} className="ds-ic" />

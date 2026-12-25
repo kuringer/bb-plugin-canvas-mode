@@ -42,7 +42,6 @@ export function Video({ file, title, place, commenting }: Props) {
       const twin = [...players].find((v) => v.src === me.src);
       if (twin?.currentTime) me.currentTime = twin.currentTime;
       if (interrupted === me.src) play();
-      interrupted = null;
     }
     players.add(me);
     return () => {
@@ -62,9 +61,9 @@ export function Video({ file, title, place, commenting }: Props) {
   }, [covered]);
   // A comment is about the picture on screen.
   useEffect(() => { if (commenting) video.current?.pause(); }, [commenting]);
-  // Its keys are not for the canvas, which moves cards by the arrows and pans with Space.
-  const keep = (e: KeyboardEvent) => { if (!commenting && (e.key.startsWith("Arrow") || e.key === " " || e.key === "Enter")) e.stopPropagation(); };
   const live = started && !commenting;
+  // Only a player with controls owns the keys, even if it stays focused after playback.
+  const keep = (e: KeyboardEvent) => { if (live && (e.key.startsWith("Arrow") || e.key === " " || e.key === "Enter")) e.stopPropagation(); };
   return <>
     {/* biome-ignore lint/a11y/useMediaCaption: the user's own file, it comes without captions */}
     <video ref={video} className={`p-video${live ? " nodrag nopan" : ""}`} src={srcOf(mediaUrl(file))} aria-label={title}
