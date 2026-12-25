@@ -12,7 +12,7 @@ bb plugin install git:https://github.com/kuringer/bb-plugin-canvas-mode
 
 ## Use
 
-1. Open a thread and click **Canvas** in its header. **Chat** takes you back.
+1. Open a thread and click **Canvas** in front of its title. The number there says how many cards the canvas has. **Chat** takes you back.
 2. Say below what the agent should make. Cards appear on the canvas as they are ready.
    In the chat, each reply shows the cards it made or changed. Click one and the canvas opens right at it.
 3. Click a card and write: the message is about that card. Or press `C` and comment on one part of it.

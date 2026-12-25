@@ -33,6 +33,8 @@ export const contract = defineRpcContract({
   /** The user opened the canvas: like `canvas`, but first compares the waiting messages with bb. */
   open: { input: canvas, output: snapshot },
   canvas: { input: canvas, output: snapshot },
+  /** For the switch in the header and the thread list: how many cards each thread has. */
+  counts: { input: z.object({ keys: z.array(threadId).max(MANY) }), output: z.record(z.string(), z.number()), keyTags: (thread) => [chatTag(thread)] },
   /** For the chat: what each turn made or changed. */
   turns: { input: z.object({ threadId }), output: z.array(turn), tags: (input) => [chatTag(input.threadId)] },
   /** For the chat: the content of the cards it shows, also from the trash: a card that comes back from there has the same `rev`. No tag: a new `rev` is a new question, a move of a card is not. */

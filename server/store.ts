@@ -27,6 +27,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
   const canvas = (threadId: string) => db.prepare("SELECT * FROM canvases WHERE thread_id = ?").get(threadId) as CanvasRow | undefined;
   const live = (threadId: string) =>
     (db.prepare(`SELECT * FROM artifacts a WHERE thread_id = ? AND ${LIVE} ORDER BY created_at, rowid`).all(threadId) as Row[]).map(toArtifact);
+  const countLive = db.prepare(`SELECT count(*) AS n FROM artifacts a WHERE thread_id = ? AND kind != 'folder' AND ${LIVE}`);
   const row = (threadId: string, id: string) => {
     const r = db.prepare("SELECT * FROM artifacts WHERE id = ? AND thread_id = ?").get(id, threadId) as Row | undefined;
     if (!r) throw new MissingArtifact(`Artifact ${id} is not on this thread's canvas.`);
@@ -115,6 +116,8 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
 
   return {
     live,
+    /** Cards on the canvas and in its folders; a folder is not a card. */
+    count: (threadId: string) => (countLive.get(threadId) as { n: number }).n,
     folders,
     links,
     snapshot(threadId: string, known: readonly string[] = []): Snapshot {

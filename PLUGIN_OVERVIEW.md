@@ -1,6 +1,6 @@
 ## What you get
 
-Every thread gets a **Canvas** switch in its header. The canvas is an infinite surface with a message box below it. The agent puts its results there as separate cards: HTML pages, texts, tables, charts, images and videos. Variants stand side by side, so you compare them instead of scrolling a chat.
+Every thread gets a **Chat | Canvas** switch in front of its title, with the number of cards on its canvas. The canvas is an infinite surface with a message box below it. The agent puts its results there as separate cards: HTML pages, texts, tables, charts, images and videos. Variants stand side by side, so you compare them instead of scrolling a chat.
 
 It stays the same thread. Switch back to **Chat** at any time and the whole conversation is there.
 

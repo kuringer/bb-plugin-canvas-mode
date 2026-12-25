@@ -3,8 +3,11 @@
 import {
   definePluginApp,
   type ExperimentalMessageMetadataProps,
+  type ExperimentalThreadRowMetadataProps,
   experimental_lazy,
+  experimental_threadDisplayTitle,
   experimental_useConversationOutline,
+  experimental_useRpcKeyedQuery,
   experimental_useRpcQuery,
   experimental_useSidebarThreads,
   experimental_useThread,
@@ -128,26 +131,42 @@ function CanvasRoute({ subPath }: { subPath: string }) {
   return <CanvasPage key={threadId} threadId={threadId} host={host} show={show.length ? show : undefined} />;
 }
 
-function HeadTitle({ subPath }: { subPath: string }) {
-  return <ThreadTitle threadId={threadOf(subPath)} />;
+const useCounts = (threadIds: string[], enabled: boolean): Record<string, number> =>
+  experimental_useRpcKeyedQuery({ contract, method: "counts", keys: threadIds, enabled: enabled && threadIds.length > 0 }).data ?? {};
+const cardsText = (n: number) => `${n} ${n === 1 ? "card" : "cards"}`;
+
+/** bb's title shows only threads of the sidebar: an archived or a side thread would have none. */
+function Title({ threadId }: { threadId: string }) {
+  const listed = experimental_useSidebarThreads().threads.some((t) => t.id === threadId);
+  const { thread } = experimental_useThread(threadId);
+  if (listed) return <ThreadTitle threadId={threadId} />;
+  return thread ? <>{experimental_threadDisplayTitle(thread)}</> : null;
 }
 
-function HeadSwitch({ subPath }: { subPath: string }) {
-  const threadId = threadOf(subPath);
+/** The title of a thread with Chat | Canvas before it: the same place in the chat and on the canvas. */
+function Head({ threadId, view }: { threadId: string; view: "chat" | "canvas" }) {
   const navigate = useBbNavigate();
+  const compact = useCompact();
+  const count = useCounts([threadId], !compact)[threadId] ?? 0;
+  if (compact) return <Title threadId={threadId} />;
   return (
-    <fieldset className="ds canvas-mode-switch" aria-label="Thread view">
-      <button
-        type="button"
-        className="ds-tab"
-        aria-pressed={false}
-        onClick={() => navigate.toThread(threadId)}
-      >
-        Chat
-      </button>
-      <button type="button" className="ds-tab" aria-pressed>Canvas</button>
-    </fieldset>
+    <div className="canvas-mode-head">
+      <fieldset className="ds canvas-mode-switch" aria-label="Thread view">
+        <button type="button" className="ds-tab" aria-pressed={view === "chat"} onClick={() => view === "chat" || navigate.toThread(threadId)}>Chat</button>
+        <button type="button" className="ds-tab" aria-pressed={view === "canvas"} title={count ? cardsText(count) : undefined} onClick={() => view === "canvas" || navigate.toPluginPanel("t", { subPath: threadId })}>
+          Canvas{count ? <span className="canvas-mode-n">{count}</span> : null}
+        </button>
+      </fieldset>
+      <span className="canvas-mode-title"><Title threadId={threadId} /></span>
+    </div>
   );
+}
+const ChatHead = ({ threadId }: { threadId: string }) => <Head threadId={threadId} view="chat" />;
+const CanvasHead = ({ subPath }: { subPath: string }) => <Head threadId={threadOf(subPath)} view="canvas" />;
+
+function RowCount({ thread, data }: ExperimentalThreadRowMetadataProps<Record<string, number>>) {
+  const count = data[thread.id];
+  return count ? <span className="canvas-mode-count" title="On the canvas of this thread"><Icon name="canvas-mode/canvas" />{cardsText(count)}</span> : null;
 }
 
 type Message = ExperimentalMessageMetadataProps["message"];
@@ -184,18 +203,26 @@ export default definePluginApp((app) => {
     icon: "canvas-mode/canvas",
     path: "t",
     component: CanvasRoute,
-    headerContent: HeadSwitch,
-    experimental_headerTitle: HeadTitle,
+    experimental_headerTitle: CanvasHead,
     experimental_hideFromNavigation: true,
   });
+  app.slots.experimental_threadHeaderTitle({ id: "head", component: ChatHead });
+  app.slots.experimental_threadRowMetadata<Record<string, number>>({
+    id: "count",
+    useData: ({ threads }) => {
+      const compact = useCompact();
+      return useCounts(threads.map((t) => t.id), !compact);
+    },
+    component: RowCount,
+  });
+  // Also the way in when another plugin draws the title.
   app.slots.experimental_threadAction({
     id: "open-canvas",
-    title: "Canvas",
+    title: "Open canvas",
     icon: "canvas-mode/canvas",
     group: GROUPS.open,
-    placement: "header",
     useData: useCompact,
     item: ({ thread, data: compact, navigate }) =>
-      compact ? null : { label: "Canvas", detail: "Open the thread as a canvas", icon: "canvas-mode/canvas", run: () => navigate.toPluginPanel("t", { subPath: thread.id }) },
+      compact ? null : { label: "Open canvas", icon: "canvas-mode/canvas", run: () => navigate.toPluginPanel("t", { subPath: thread.id }) },
   });
 });

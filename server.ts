@@ -35,6 +35,7 @@ export default function plugin(bb: BbPluginApi) {
       return store.snapshot(threadId, known);
     },
     canvas: ({ threadId, known }) => store.snapshot(threadId, known),
+    counts: ({ keys }) => Object.fromEntries(keys.map((id) => [id, store.count(id)])),
     turns: ({ threadId }) => turns.list(threadId),
     cards: ({ threadId, cards }) => store.cards(threadId, cards.map((c) => c.id)),
     layout: ({ threadId, items }) => ({ version: store.layout(threadId, items, "user") }),
