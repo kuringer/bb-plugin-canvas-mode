@@ -199,14 +199,16 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
         return toArtifact(row(threadId, id));
       }),
 
-    layout(threadId: string, items: readonly ({ id: string } & Partial<Box>)[], by: Actor): number {
+    layout(threadId: string, items: readonly ({ id: string; parent?: string | null } & Partial<Box>)[], by: Actor): number {
       return change(threadId, (v) => {
-        for (const item of items) {
-          const r = by === "user" ? row(threadId, item.id) : liveRow(threadId, item.id);
-          const size = r.kind === "folder" ? r : sizeOf({ w: item.w ?? r.w, h: item.h ?? r.h });
-          db.prepare("UPDATE artifacts SET x = ?, y = ?, w = ?, h = ?, placed_by = ? WHERE id = ?").run(
-            Math.round(item.x ?? r.x), Math.round(item.y ?? r.y), size.w, size.h, by, item.id,
-          );
+        const returned = new Set<string>();
+        for (const { id, parent, x, y, w, h } of items) {
+          const userLayout = by === "user" && parent === undefined;
+          const r = userLayout ? row(threadId, id) : liveRow(threadId, id);
+          if (parent != null) folder(threadId, parent);
+          const size = r.kind === "folder" ? r : sizeOf({ w: w ?? r.w, h: h ?? r.h });
+          const at = userLayout || x !== undefined || y !== undefined ? { x: x ?? r.x, y: y ?? r.y, by } : undefined;
+          folders.put(threadId, r, parent === undefined ? r.parent : parent, at, returned, size);
         }
         return v;
       });

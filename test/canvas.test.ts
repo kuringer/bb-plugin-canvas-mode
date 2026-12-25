@@ -96,6 +96,14 @@ describe("agent tools", () => {
     expect((await h.canvas()).working).toEqual([]);
   });
 
+  it.each(["x", "y"])("rejects a lone %s before copying media or creating a card", async (axis) => {
+    const h = await host({ files: { "/tmp/a.png": PNG } });
+    const result = await h.tool("canvas_mode_create", { name: "One", image: "/tmp/a.png", [axis]: 3000 });
+    expect(result).toMatchObject({ error: true, text: expect.stringMatching(/x and y/) });
+    expect(h.harness.inspection.sdk.callsTo("files.read")).toHaveLength(0);
+    expect((await h.canvas()).artifacts).toEqual([]);
+  });
+
   it("changes the same artifact by exact edits and refuses a stale rev", async () => {
     const h = await host();
     await h.tool("canvas_mode_create", { name: "Direction A", html: "<h1>Long title</h1>" });

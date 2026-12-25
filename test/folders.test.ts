@@ -55,6 +55,27 @@ describe("folders", () => {
     expect((await h.canvas()).artifacts).toHaveLength(3);
   });
 
+  it("a card created inside a folder cannot be covered by a returning card", async () => {
+    const h = await host();
+    const parent = await group(h, [], { x: 1200, y: 600 });
+    const first = await card(h, "Inside", { in: parent });
+    const second = await card(h, "Returning", { x: 0, y: 0 });
+    await h.rpc("arrange", { items: [{ id: second, parent }] });
+    const out = await h.rpc<Snapshot>("ungroup", { id: parent });
+    expect(overlaps(find(out, first), find(out, second))).toBe(false);
+  });
+
+  it.each(["fallback", "explicit"])("returning cards respect a batch mate's %s position", async (mode) => {
+    const h = await host();
+    const a = await card(h, "A", { x: 0, y: 0 });
+    const b = await card(h, "B", { x: 340, y: 0 });
+    await group(h, [a, b], { x: 1200, y: 600 });
+    await card(h, "Blocker", { x: 0, y: 0 });
+    const at = mode === "fallback" ? {} : { x: 340, y: 0 };
+    const out = await h.rpc<Snapshot>("arrange", { items: [{ id: a, parent: null, ...at }, { id: b, parent: null }] });
+    expect(overlaps(find(out, a), find(out, b))).toBe(false);
+  });
+
   it("cards from one row do not end up on each other in the folder", async () => {
     const h = await host();
     const [a, b, c] = [await card(h, "a", { x: 0, y: 0 }), await card(h, "b", { x: 600, y: 0 }), await card(h, "c", { x: 1200, y: 0 })] as const;
@@ -156,6 +177,36 @@ describe("the agent and folders", () => {
     expect(find(await h.canvas(), b).parent).toBe(f);
     expect((await h.tool("canvas_mode_create", { name: "x", text: "x", in: a })).text).toMatch(/not a folder/);
     expect((await h.tool("canvas_mode_create", { name: "x", folder: true, in: f })).error).toBe(true);
+  });
+
+  it("places cards at their final size and rolls back a move with a bad destination", async () => {
+    const h = await host();
+    const parent = await group(h, [], { x: 1800, y: 0 });
+    const a = await card(h, "A", { x: 0, y: 0 });
+    const b = await card(h, "B", { x: 340, y: 0 });
+    const before = await h.canvas();
+    const move = (to: string) => h.tool("canvas_mode_move", { items: [
+      { id: a, in: parent, w: 800, h: 600 }, { id: b, in: to, w: 800, h: 600 },
+    ] });
+    expect((await move(a)).error).toBe(true);
+    expect(await h.canvas()).toEqual(before);
+    expect((await move(parent)).error).toBe(false);
+    const out = await h.canvas();
+    for (const id of [a, b]) expect(find(out, id)).toMatchObject({ parent, w: 800, h: 600 });
+    expect(overlaps(find(out, a), find(out, b))).toBe(false);
+  });
+
+  it.each(["resize", "transfer"])("an automatic %s keeps the user's placement marker", async (mode) => {
+    const h = await host();
+    const id = await card(h, "A");
+    const parent = await group(h, []);
+    await h.rpc("layout", { items: [{ id, x: 500, y: 60 }] });
+    const item = mode === "resize" ? { id, h: 300 } : { id, in: parent };
+    const result = await h.tool("canvas_mode_move", { items: [item] });
+    expect(result.text).toContain("placed by the user");
+    expect(find(await h.canvas(), id)).toMatchObject(mode === "resize" ? { x: 500, y: 60, h: 300 } : { parent });
+    await h.tool("canvas_mode_move", { items: [{ id, x: 42 }] });
+    expect(find(await h.canvas(), id)).toMatchObject({ x: 42, placedBy: "agent" });
   });
 
   it("learns which folder the user looks into and what a selected one holds", async () => {

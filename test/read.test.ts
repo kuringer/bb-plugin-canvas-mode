@@ -65,6 +65,9 @@ it("the list keeps the limit too and goes on where it ended", async () => {
   expect(parts).toHaveLength(3);
   for (const [i, id] of ids.entries()) for (const once of [`${id} | note`, `> start ${i} `]) expect(parts.filter((p) => p.includes(once))).toHaveLength(1);
   expect(parts[2]).toContain('| "last"');
+  const offset = Number(/with offset (\d+)/.exec(parts[0] ?? "")?.[1]);
+  await h.rpc("remove", { ids: ids.slice(1) });
+  expect(await read(h, { offset })).toContain("offset 0");
 });
 
 it("many arrows of a card do not take the place of its content", async () => {
