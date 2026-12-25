@@ -68,6 +68,9 @@ for (const [name, html] of Object.entries({
   "in a body as big as the window": doc("html,body{height:100%;overflow:hidden}.s{position:relative;width:1700px;height:1100px}", stage),
   "in the middle of a flex body": doc("body{height:100vh;overflow:hidden;display:flex;align-items:center;justify-content:center}.s{position:relative;flex:none;width:1700px;height:1100px}", stage),
   "in the middle by a transform": doc("body{height:100vh;overflow:hidden}.s{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:1700px;height:1100px}", stage),
+  "two windows wide and high": doc("body{width:200vw;height:200vh;position:relative;overflow:hidden}", `Stage${corners}`),
+  "that forces its overflow": `<!doctype html><body style="width:1700px;height:1100px;overflow:hidden!important;position:relative;margin:0">Stage${corners}`,
+  "with its own list of style sheets": doc("body{width:1700px;height:1100px;position:relative;overflow:hidden}", `Stage${corners}<script>const s=new CSSStyleSheet();s.replaceSync("body{color:navy}");document.adoptedStyleSheets=[s]</script>`),
   "in a body with a padding": doc("body{height:100vh;overflow:hidden;padding:30px;box-sizing:content-box}.s{position:relative;width:1700px;height:1100px}", stage),
 })) {
   test(`all of a stage ${name} can be reached`, async ({ page }) => {
@@ -82,9 +85,44 @@ test("a stage that comes in with an animation can be reached after it", async ({
   await reach(page, f);
 });
 
+test("a right-to-left design can be reached to its left edge", async ({ page }) => {
+  const f = await open(page, doc("html{direction:rtl}body{width:1700px;height:300px;position:relative;overflow:hidden}", corners.replace("left:0", "right:0").replace("right:0;bottom", "left:0;bottom")));
+  await over(page);
+  await page.mouse.wheel(-3000, 0);
+  await expect(f.getByText("Last", { exact: true })).toBeInViewport({ ratio: 0.99 });
+  await page.mouse.wheel(3000, 0);
+  await expect(f.getByText("First", { exact: true })).toBeInViewport({ ratio: 0.99 });
+});
+
+test("a design made only of pictures can be reached", async ({ page }) => {
+  const f = await open(page, doc("body{width:1700px;height:1100px;position:relative;overflow:hidden}svg{position:absolute;right:0;bottom:0}", "<svg width=90 height=50><rect width=90 height=50 /></svg>"));
+  await over(page);
+  await page.mouse.wheel(3000, 3000);
+  await expect(f.locator("svg")).toBeInViewport({ ratio: 0.99 });
+});
+
+test("the page's own smallest width stays", async ({ page }) => {
+  const f = await open(page, doc("body{min-width:2000px;height:100vh;position:relative;overflow:hidden}main{width:1700px}", `<main>Design</main>${corners}`));
+  expect(await f.evaluate(() => document.body.offsetWidth)).toBe(2000);
+  await reach(page, f);
+});
+
+test("what the page adds later can be reached, the scroll stays where it was", async ({ page }) => {
+  const f = await open(page, doc("html{scroll-behavior:smooth}body{height:100vh;overflow:hidden}main{width:1700px;position:relative}", "<main>Design</main>"));
+  await over(page);
+  await page.mouse.wheel(200, 0);
+  await expect.poll(async () => (await scrolled(f))[0]).toBe(200);
+  await f.evaluate(() => document.querySelector("main")?.insertAdjacentHTML("beforeend", "<div style='height:1100px;display:flex;align-items:end'>Later</div>"));
+  await expect.poll(async () => (await room(f))[1]).toBeGreaterThan(300);
+  expect(await scrolled(f)).toEqual([200, 0]);
+  await page.mouse.wheel(0, 3000);
+  await expect.poll(async () => { const [, y = 0] = await scrolled(f); return y === (await room(f))[1]; }).toBe(true);
+});
+
 const text = Array.from({ length: 60 }, (_, i) => `<p style="height:40px">Row ${i}</p>`).join("");
 for (const [name, html] of Object.entries({
   "slides beside the window": doc("body{height:100vh;overflow:hidden}.t{display:flex;width:300vw;height:100vh}.t>*{width:100vw}", "<div class=t><h1>One</h1><h1>Two</h1><h1>Three</h1></div>"),
+  "slides with gaps beside the window": doc("body{width:100vw;height:100vh;overflow:hidden}.t{display:flex;gap:24px;width:max-content}.t>*{width:100vw;height:100vh}", "<div class=t><h1>One</h1><h1>Two</h1><h1>Three</h1></div>"),
   "slides moved out of the window": doc("body{height:100vh;overflow:hidden}.t{position:absolute;inset:0}.t+.t{transform:translateX(100%)}", "<div class=t>One</div><div class=t>Two</div>"),
   "slides below the window": doc("html,body{overflow:hidden}section{height:100vh}", "<section>One</section><section>Two</section>"),
   "an app with its own scroller": doc("body{height:100vh;overflow:hidden;display:flex}main{flex:1;overflow:auto}", `<nav>Menu</nav><main>${text}</main>`),
