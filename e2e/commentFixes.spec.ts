@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { expect, type Page, test } from "@playwright/test";
 import type { Snapshot } from "../shared/model";
-import { add, box, field, settled, start, text } from "./actions";
+import { add, box, card, field, saved, settled, start, text } from "./actions";
 
 // The harness Markdown renderer omits tables. Supply the host's native markup at that boundary.
 async function tables(page: Page) {
@@ -103,4 +103,20 @@ test("a failed edit prevents removal of another draft but not deletion of the op
   await expect(page.locator(".p-chip")).toHaveCount(2);
   await page.getByRole("button", { name: /^Remove:.*Keep me$/ }).click();
   await expect(page.locator(".p-chip")).toHaveText([/Remove me/]);
+});
+
+test("another draft can go while the open one is on a deleted card", async ({ page }) => {
+  const a = await start(page, [{ ...text("Keep", 0), text: "First" }, { ...text("Other", 350), text: "Second" }]);
+  await page.locator(".p-comment-mode").click();
+  for (const name of ["Keep", "Other"]) {
+    await card(page, name).locator(".p-text p").click();
+    await add(page, "Paragraph", `About ${name}`);
+  }
+  await page.locator(".p-chip-go").first().click();
+  await field(page).fill("Not saved yet");
+  await a.tool("canvas_mode_delete", { ids: [(await saved(a, "Keep")).id] });
+  await expect(page.getByRole("status").filter({ hasText: "The card was deleted" })).toBeVisible();
+  await page.getByRole("button", { name: /^Remove:.*About Other$/ }).click();
+  await expect(page.locator(".p-chip")).toHaveCount(0);
+  await expect(field(page)).toHaveValue("Not saved yet");
 });

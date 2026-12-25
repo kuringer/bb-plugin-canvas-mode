@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import type { Snapshot } from "../shared/model";
 import { box, drag, flap, node, saved, settled, start, text, undo } from "./actions";
 
 const path = (page: Page) => page.getByRole("navigation", { name: "Path" });
@@ -169,4 +170,23 @@ test("undo Take apart returns the surviving cards but not a later deletion", asy
   await expect(flap(page)).toHaveText("1 card");
   expect((await saved(a, "Beta")).parent).toBe(parent);
   await expect(page.getByRole("button", { name: "Trash, 1" })).toBeVisible();
+});
+
+test("undo of a folder taken apart returns the cards that are left after one was deleted for good", async ({ page }) => {
+  const { a, alpha, parent } = await seeded(page);
+  const beta = await saved(a, "Beta");
+  await a.tool("canvas_mode_move", { items: [{ id: beta.id, in: parent }] });
+  await expect(flap(page)).toHaveText("2 cards");
+  await flap(page).click();
+  await page.keyboard.press("ControlOrMeta+Shift+g");
+  await node(page, "Alpha").locator(".p-head").click();
+  await page.keyboard.press("Backspace");
+  await page.getByRole("button", { name: "Trash, 1" }).click();
+  await page.getByRole("button", { name: "Empty trash" }).click();
+  await page.getByRole("button", { name: "Delete 1", exact: true }).click();
+  await expect(page.locator(".p-trash")).toContainText("The trash is empty.");
+  await page.keyboard.press("Escape");
+  await undo(page);
+  await expect.poll(async () => (await saved(a, "Beta")).parent).toBe(parent);
+  expect((await a.post<Snapshot>("rpc/canvas")).artifacts.map((c) => c.id)).not.toContain(alpha.id);
 });

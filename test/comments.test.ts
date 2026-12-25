@@ -106,7 +106,7 @@ it.each(["failed", "interrupted"])("returns even partly changed cards to draft a
   expect((await h.compose()).text).toContain("Edit this");
 });
 
-it("a late receipt after a failed start cannot mark a selection in the next turn", async () => {
+it.each(["before", "after"])("a receipt after a failed start, %s the next turn starts, cannot mark a selection in it", async (when) => {
   h = await host();
   const { id } = await h.rpc<Artifact>("addNote", { text: "Selected", x: 0, y: 0 });
   const selected = [id];
@@ -115,9 +115,12 @@ it("a late receipt after a failed start cannot mark a selection in the next turn
   await h.harness.behavior.emitThreadEvent("thread.failed", {
     thread: makeThreadResponse({ id: T, status: "error" }), error: "Environment preparation failed",
   });
-  await h.rpc("sent", { version, selected, sequence: 10 });
+  const receipt = () => h.rpc("sent", { version, selected, sequence: 10 });
+  if (when === "before") await receipt();
   h.state.status = "active";
+  h.turns.requests.push(10, 11);
   await h.harness.behavior.emitThreadEvent("thread.active", { thread: makeThreadResponse({ id: T, status: "active" }) });
+  if (when === "after") await receipt();
   expect(await h.rpc("open")).toMatchObject({ working: [] });
 });
 

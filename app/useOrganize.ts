@@ -66,7 +66,8 @@ export function useOrganize({ client, threadId, folder, snapshot, setNodes, setE
     const ids = (snapshot.current?.artifacts ?? []).filter((a) => a.parent === id).map((a) => a.id);
     const before = wasAt(ids);
     const done = change([id], () => client.call("ungroup", { threadId, id }), "The folder was not taken apart");
-    undo.push({ ids: [id, ...ids], done, surface: null, back: () => run(() => client.call("regroup", { threadId, id, items: before })) }, `Taken apart: ${label([id])}`);
+    // Only the folder: without a card deleted for good the others still go back.
+    undo.push({ ids: [id], done, surface: null, back: () => run(() => client.call("regroup", { threadId, id, items: before })) }, `Taken apart: ${label([id])}`);
   }, [client, threadId, snapshot, change, wasAt, run, label, undo]);
 
   const rename = useCallback((id: string, title: string) => {

@@ -78,3 +78,16 @@ test("duplicate chart labels and values require verification after a revision", 
   await add(page, "Bar A", "Change");
   await ambiguous(page, scene, { name: "New name" });
 });
+
+test("source code between the marked words does not cut the quote", async ({ page }) => {
+  const scene = await start(page, [{ name: "Sales", html: "<p>Total sales</p>" }]);
+  const p = inner(page).locator("p");
+  await page.keyboard.press("c");
+  await select(page, p, "Total sales", page.locator(".p-shield"));
+  await add(page, "Total sales", "Clarify the label");
+  await expect(page.locator(".p-word-mark[data-mark]")).toBeVisible();
+  await scene.update(0, { html: "<h1>New</h1><p>Total <script>const label = 1</script>sales</p>" });
+  await expect(p).toHaveJSProperty("innerText", "Total sales");
+  await expect(page.locator(".p-word-mark[data-mark]").first()).toBeVisible();
+  expect((await scene.say("Change")).context).toContain('"rev":2');
+});

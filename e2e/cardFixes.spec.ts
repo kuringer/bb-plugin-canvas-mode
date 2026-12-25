@@ -183,3 +183,22 @@ test("editing from the visible part of an arrow reveals its field", async ({ pag
   await expect(field).toBeFocused();
   await expect(field).toBeInViewport({ ratio: 0.99 });
 });
+
+test("the old text is saved again when only the answer to the last save got lost", async ({ page }) => {
+  const a = await start(page, [{ name: "Scratch", note: "Before" }]);
+  const stored = async () => (await a.post<Snapshot>("rpc/canvas")).artifacts.map((c) => c.content);
+  await page.route("**/api/rpc/saveNote", async (route) => {
+    await route.fetch();
+    await route.abort();
+  }, { times: 1 });
+  const lost = page.waitForEvent("requestfailed", (r) => r.url().endsWith("/rpc/saveNote"));
+  const field = page.getByLabel("Note text");
+  await card(page, "Before").dblclick();
+  await field.fill("Changed");
+  await lost;
+  expect(await stored()).toEqual(["Changed"]);
+  await field.fill("Before");
+  await field.press("ControlOrMeta+Enter");
+  await expect.poll(stored).toEqual(["Before"]);
+  await expect(page.locator(".p-note-error")).toHaveCount(0);
+});

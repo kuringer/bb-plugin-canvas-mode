@@ -22,6 +22,8 @@ type CardActions = {
   enter(id: string): void;
   rename(id: string, title: string): void;
   saveNote(id: string, baseRev: number, text: string): Promise<Artifact>;
+  /** The note as the server has it now. */
+  readNote(id: string): Promise<Artifact | undefined>;
   /** Every note offers to save what is typed in it (false = it failed): a message waits for that. Returns the withdrawal. */
   offerSave(save: () => Promise<boolean>): () => void;
   onResizeStart(id: string, from: Box): void;
@@ -33,11 +35,13 @@ const SAVE_MS = 600;
 
 /** Saves while typing (600 ms pause), on blur and when the card goes away, one save after another. */
 export function Note({ artifact, editing, onClose }: { artifact: Artifact; editing: boolean; onClose(): void }) {
-  const { saveNote, offerSave } = useCard();
+  const { saveNote, readNote, offerSave } = useCard();
   const [text, setText] = useState(artifact.content);
   const [failed, setFailed] = useState(false);
   const base = useRef({ rev: artifact.rev, text: artifact.content, id: artifact.id });
   const latest = useRef(text);
+  /** A text sent without an answer: the server may have it or not. */
+  const lost = useRef<string | null>(null);
   const queue = useRef<Promise<boolean>>(Promise.resolve(true));
   const field = useRef<HTMLTextAreaElement>(null);
   latest.current = text;
@@ -47,15 +51,20 @@ export function Note({ artifact, editing, onClose }: { artifact: Artifact; editi
   const save = useRef(() => queue.current);
   save.current = () => {
     queue.current = queue.current.then(async () => {
-      const now = latest.current;
-      if (now === base.current.text) {
-        setFailed(false);
-        return true;
-      }
       try {
-        const saved = await saveNote(base.current.id, base.current.rev, now);
-        // Another id = the agent rewrote the note meanwhile and this text went on as a new note.
-        base.current = { rev: saved.rev, text: now, id: saved.id };
+        if (lost.current !== null) {
+          const there = await readNote(base.current.id);
+          if (there?.content === lost.current && there.rev > base.current.rev) base.current = { rev: there.rev, text: there.content, id: there.id };
+          lost.current = null;
+        }
+        const now = latest.current;
+        if (now !== base.current.text) {
+          lost.current = now;
+          const saved = await saveNote(base.current.id, base.current.rev, now);
+          lost.current = null;
+          // Another id = the agent rewrote the note meanwhile and this text went on as a new note.
+          base.current = { rev: saved.rev, text: now, id: saved.id };
+        }
         setFailed(false);
         return true;
       } catch {

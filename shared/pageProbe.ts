@@ -36,11 +36,20 @@ export const PAGE_PROBE = `<style>html{overscroll-behavior-x:none;touch-action:p
     if (!a || !b) return;
     if (a.compareBoundaryPoints(Range.START_TO_START,b) > 0) [a,b] = [b,a];
     a.setEnd(b.startContainer,b.startOffset);
-    if (!a.collapsed && a.toString().trim()) return a;
+    if (!a.collapsed && said(a).trim()) return a;
   }
   function* texts(el) {
     const w = document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
-    while (w.nextNode()) yield w.currentNode;
+    while (w.nextNode()) if (!w.currentNode.parentElement.closest("script,style")) yield w.currentNode;
+  }
+  // Like Range.toString, without source code: offsets, search and quote must count the same words.
+  function said(r) {
+    const top = r.commonAncestorContainer;
+    let s = "";
+    for (const t of texts(top.nodeType === 1 ? top : top.parentElement)) {
+      if (r.intersectsNode(t)) s += t.data.slice(t === r.startContainer ? r.startOffset : 0, t === r.endContainer ? r.endOffset : t.length);
+    }
+    return s;
   }
   function locate(nodes, start, length) {
     const r = document.createRange();
@@ -64,14 +73,13 @@ export const PAGE_PROBE = `<style>html{overscroll-behavior-x:none;touch-action:p
       // After a revision, even a quote still at its old address may belong to a different part.
       if (q.changed && !q.quote.trim()) return missing();
       if (q.start !== undefined) {
-        // Saved offsets include every text node. A new search must not match source code.
         if (!q.changed && matches) r = locate(texts(el),q.start,q.quote.length);
-        if (!r || r.toString() !== q.quote) {
-          const nodes = [...texts(document.body)].filter(t => !t.parentElement.closest("script,style"));
+        if (!r || said(r) !== q.quote) {
+          const nodes = [...texts(document.body)];
           const text = nodes.map(t => t.data).join(""), i = text.indexOf(q.quote);
           if (i < 0 || text.lastIndexOf(q.quote) !== i) return missing();
           r = locate(nodes,i,q.quote.length);
-          if (!r || r.toString() !== q.quote) return missing();
+          if (!r || said(r) !== q.quote) return missing();
           el = r.commonAncestorContainer;
           if (el.nodeType !== 1) el = el.parentElement;
         }
@@ -92,7 +100,7 @@ export const PAGE_PROBE = `<style>html{overscroll-behavior-x:none;touch-action:p
         const before = document.createRange();
         before.selectNodeContents(el);
         before.setEnd(r.startContainer,r.startOffset);
-        start = before.toString().length;
+        start = said(before).length;
       } else if (!q.key) {
         el = el.closest("button,a,h1,h2,h3,h4,h5,h6,footer,[role=button]") || el;
       }
@@ -100,7 +108,7 @@ export const PAGE_PROBE = `<style>html{overscroll-behavior-x:none;touch-action:p
       if (!key) return missing();
       const label = ({h1:"Title",h2:"Heading",h3:"Heading",h4:"Heading",h5:"Heading",h6:"Heading",button:"Button",p:"Paragraph",footer:"Footer",a:"Link",img:"Image",li:"Item"})[el.localName]
         || (el.matches(".cta,[role=button]") ? "Button" : el.matches(".foot") ? "Footer" : el.localName);
-      const quote = (r ? r.toString() : el.textContent || "").slice(0,${QUOTE_MAX});
+      const quote = (r ? said(r) : el.textContent || "").slice(0,${QUOTE_MAX});
       const rects = Array.from(r ? r.getClientRects() : [el.getBoundingClientRect()]).filter(b=>b.width && b.height).slice(0,32)
         .map(b=>({x:b.left,y:b.top,w:b.width,h:b.height}));
       host.postMessage("canvas-mode:part:" + JSON.stringify({id:q.id,key,tag:el.localName,label,quote,start,rects}),"*");

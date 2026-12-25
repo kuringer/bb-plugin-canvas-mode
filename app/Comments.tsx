@@ -75,8 +75,8 @@ export function useAnnotations({ root, threadId, snapshot, apply, setEditing, fa
     // A submit during removal must wait for both the edit and the removal.
     function flush(remove?: Annotation) {
       if (pending.current) return pending.current;
-      if (orphan) return !remove;
-      const save = editor && isUnsaved(editor, typed.current) && (!remove || editor.comment?.id !== remove.id) ? editor : null;
+      if (orphan && !remove) return true;
+      const save = editor && !orphan && isUnsaved(editor, typed.current) && (!remove || editor.comment?.id !== remove.id) ? editor : null;
       if (!save && !remove) {
         if (editor) close();
         return true;
@@ -92,7 +92,7 @@ export function useAnnotations({ root, threadId, snapshot, apply, setEditing, fa
         }
         if (remove) {
           apply(await client.call("dropComment", { threadId, id: remove.id, seq: remove.seq }));
-          if (!save) close();
+          if (!save && !orphan) close();
         }
         return true;
       }

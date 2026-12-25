@@ -40,8 +40,11 @@ export function delivery(bb: BbPluginApi, store: Store) {
     if (sequence === undefined) return endedSince;
     const ends = await bb.sdk.threads.events.list({ threadId, types: ["turn/completed", "system/thread/interrupted"], afterSeq: sequence, limit: 1 }).catch(() => null);
     if (ends?.length !== 0) return true;
-    // A turn that failed before it started leaves no end in the events.
-    return endedSince && !["active", "starting", "pending"].includes((await bb.sdk.threads.get({ threadId })).status);
+    if (!endedSince) return false;
+    // A turn that failed before it started leaves no end in the events, and a later message may have started the next one.
+    if (!["active", "starting", "pending"].includes((await bb.sdk.threads.get({ threadId })).status)) return true;
+    const later = await bb.sdk.threads.events.list({ threadId, types: ["client/turn/requested"], afterSeq: sequence, limit: 1 }).catch(() => null);
+    return later?.length !== 0;
   }
   return {
     reconcile,

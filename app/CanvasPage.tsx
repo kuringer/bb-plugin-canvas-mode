@@ -238,6 +238,7 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
     rename,
     offerSave,
     saveNote: (id: string, baseRev: number, text: string) => client.call("saveNote", { threadId, id, baseRev, text }),
+    readNote: async (id: string) => (await client.call("canvas", { threadId })).artifacts?.find((a) => a.id === id),
     onResizeStart: (id: string, from: Box) => {
       resizeFrom.current = from;
       gesture([id]);
