@@ -1,13 +1,9 @@
 // Marking cards next to everything else that wants a click, a key or a finger.
 import { expect, type Page, test } from "@playwright/test";
-import { box, card, node, placeOf, settled, shot, start, text } from "./actions";
+import { beginFrame, box, card, marked, mode, node, painted, placeOf, settled, shot, start, text, three } from "./actions";
 
-const three = [text("One", 0), text("Two", 320), text("Three", 640)];
 const long = { ...text("Long", 0), text: `# Long\n\n${"line\n\n".repeat(80)}` };
-const marked = (page: Page) => page.locator("article[data-selected]");
-const mode = (page: Page) => page.getByRole("button", { name: "Select S" });
 const view = (page: Page) => page.locator(".react-flow__viewport").evaluate((e: HTMLElement) => (e.style.transform.match(/-?[\d.]+/g) ?? []).map(Number));
-const painted = (page: Page) => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
 const click = (page: Page, name: string) => card(page, name).locator(".p-body").click();
 /** A button of bb outside the plugin that counts its clicks. */
 const outside = (page: Page) => page.evaluate(() => {
@@ -60,10 +56,7 @@ test("S in the middle of a frame does not lose the marks", async ({ page }) => {
   await start(page, three);
   await card(page, "Three").locator(".p-head").click();
   await page.keyboard.press("s");
-  const a = await box(node(page, "One")), b = await box(node(page, "Two"));
-  await page.mouse.move(a.x - 20, a.y - 20);
-  await page.mouse.down();
-  await page.mouse.move(b.x + 30, b.y + 30, { steps: 5 });
+  await beginFrame(page, "One", "Two");
   await expect(marked(page)).toHaveCount(3);
   await page.keyboard.press("s");
   await expect(page.locator(".p-select-box")).toBeVisible();
@@ -111,7 +104,6 @@ test("a wheel in a frame moves the canvas, also over a marked long card", async 
   await page.mouse.wheel(0, 60);
   await expect.poll(() => view(page)).not.toEqual(before);
   expect(await card(page, "Long").locator(".p-scroll").evaluate((e) => e.scrollTop)).toBe(0);
-  await page.mouse.up();
 });
 
 test("a key on a button of bb works after a frame ended by a window switch", async ({ page }) => {
@@ -127,7 +119,6 @@ test("a key on a button of bb works after a frame ended by a window switch", asy
   await page.getByText("bb 0").focus();
   await page.keyboard.press("Enter");
   await expect(page.getByText("bb 1")).toBeVisible();
-  await page.mouse.up();
 });
 
 test("a click into the text of an open note keeps the group", async ({ page }) => {

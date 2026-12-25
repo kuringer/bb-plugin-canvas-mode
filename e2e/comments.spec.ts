@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { add, field, select, settled, shot, start } from "./actions";
+import { add, box, field, select, settled, shot, start } from "./actions";
 
 const html = `<!doctype html><style>
 body{display:flex;flex-direction:column;align-items:flex-start;gap:14px;box-sizing:border-box;margin:0;height:100vh;padding:34px 30px;background:#f4e7d3;color:#3a2115;font:14px/1.45 system-ui}
@@ -153,8 +153,7 @@ test("comment mode keeps pan and zoom but not node selection or drag; Escape can
   const place = () => node.evaluate((e) => (e as HTMLElement).style.transform);
   const old = await place();
   const drag = async (target: Locator) => {
-    const b = await target.boundingBox();
-    if (!b) throw new Error("Missing drag target");
+    const b = await box(target);
     await page.mouse.move(b.x + 20, b.y + 15);
     await page.mouse.down();
     await page.mouse.move(b.x + 80, b.y + 15, { steps: 6 });
@@ -183,8 +182,7 @@ test("comment mode keeps pan and zoom but not node selection or drag; Escape can
 
 const inner = (page: Page, where = ".react-flow__node") => page.locator(where).frameLocator("iframe").frameLocator("iframe");
 async function clickInner(page: Page, el: Locator) {
-  const b = await el.boundingBox();
-  if (!b) throw new Error("Missing element");
+  const b = await box(el);
   await page.mouse.click(b.x + 10, b.y + 8);
 }
 async function marked(page: Page, el: Locator) {
@@ -255,7 +253,7 @@ test("review: hide marks in the live page, remeasure when closed", async ({ page
   await page.keyboard.press("Escape");
   await shield.dblclick({ position: { x: 200, y: 200 } });
   await inner(page, ".p-full").locator("body").evaluate(() => window.scrollTo(0, 40));
-  await shot(page, process.env.REVIEW_STAGE ?? "live-page");
+  await shot(page, "live-page");
   await expect(page.locator(".p-full :is(.p-pin,[data-mark])")).toHaveCount(0);
   await page.getByRole("button", { name: "Close full view" }).click();
   await marked(page, inner(page).getByText("Row 1", { exact: true }));

@@ -1,39 +1,15 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import type { Snapshot } from "../shared/model";
-import { box, flap, node, nodes, settled, shot, start } from "./actions";
+import { box, center, flap, folder, hold, makeFolder, mark, node, nodes, saved, settled, shot, start } from "./actions";
 
 const text = (name: string, x: number, y = 0) => ({ name, text: `# ${name}\n\nBody of ${name}`, x, y, w: 260, h: 170 });
 const three = [text("Alpha", 0), text("Beta", 300), text("Gamma", 600)];
-const folder = (page: Page) => page.locator(".react-flow__node-folder");
 const trash = (page: Page) => page.getByRole("button", { name: /^Trash/ });
 const heads = (page: Page) => page.locator(".react-flow__node .p-head");
 const corner = async (page: Page, side: "left" | "right") => {
   const b = await box(page.locator(".p-canvas"));
   return { x: side === "left" ? b.x + 90 : b.x + b.width - 90, y: b.y + b.height - 60 };
 };
-const center = async (el: Locator) => {
-  const b = await box(el);
-  return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
-};
-/** Grabs a card by its head and holds it at a point. */
-async function hold(page: Page, name: string, to: { x: number; y: number }) {
-  const b = await box(node(page, name).locator(".p-head"));
-  await page.mouse.move(b.x + 40, b.y + 8);
-  await page.mouse.down();
-  await page.mouse.move(b.x + 60, b.y + 30, { steps: 3 });
-  await page.mouse.move(to.x, to.y, { steps: 6 });
-}
-async function mark(page: Page, names: string[]) {
-  for (const [i, name] of names.entries()) await node(page, name).locator(".p-head").click(i ? { modifiers: ["ControlOrMeta"] } : {});
-}
-async function makeFolder(page: Page, names: string[], title: string) {
-  await mark(page, names);
-  await page.keyboard.press("ControlOrMeta+g");
-  await page.getByLabel("Folder name").fill(title);
-  await page.keyboard.press("Enter");
-  await expect(folder(page)).toContainText(title);
-  await settled(page);
-}
 
 test("a card dragged to the trash is gone, undo and the panel bring it back, emptying is for good", async ({ page }) => {
   const a = await start(page, three);
@@ -130,9 +106,8 @@ test("a drop on a folder puts the card in; staying over it opens it under the ha
   expect(640).toBeGreaterThan(held.x);
   expect(640).toBeLessThan(held.x + held.width);
   await page.mouse.up();
-  const { artifacts } = await a.post<Snapshot>("rpc/canvas");
-  const box1 = artifacts.find((c) => c.kind === "folder");
-  await expect.poll(async () => (await a.post<Snapshot>("rpc/canvas")).artifacts.filter((c) => c.parent === box1?.id).length).toBe(3);
+  const { id } = await saved(a, "Box");
+  await expect.poll(async () => (await a.post<Snapshot>("rpc/canvas")).artifacts.filter((c) => c.parent === id).length).toBe(3);
   const dropped = await box(node(page, "Gamma"));
   expect(Math.abs(dropped.x - held.x)).toBeLessThan(3);
   // The undo also returns to the surface the card came from.

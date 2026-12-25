@@ -63,11 +63,18 @@ export async function settled(page: Page) {
   });
 }
 
+export const view = (page: Page) => page.locator(".react-flow__viewport").evaluate((el) => {
+  const { a: zoom, e: x, f: y } = new DOMMatrix(getComputedStyle(el).transform);
+  return { x, y, zoom };
+});
+export const painted = (page: Page) => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+
 /** Every card and folder. */
 export const nodes = (page: Page) => page.locator(".react-flow__node");
 export const card = (page: Page, name: string) => page.locator(".react-flow__node", { hasText: name });
 /** The card itself, not a folder that shows it: folders are drawn first. */
 export const node = (page: Page, name: string) => card(page, name).last();
+export const folder = (page: Page) => page.locator(".react-flow__node-folder");
 export const flap = (page: Page) => page.locator(".p-folder-flap");
 export const idOf = async (page: Page, name: string) => (await card(page, name).getAttribute("data-id")) ?? "";
 export const srcdoc = (page: Page, name: string) => card(page, name).locator("iframe").getAttribute("srcdoc");
@@ -78,6 +85,10 @@ export async function box(el: Locator) {
   if (!b) throw new Error("not on the screen");
   return b;
 }
+export const center = async (el: Locator) => {
+  const b = await box(el);
+  return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+};
 
 export async function select(page: Page, el: Locator, phrase: string, frame?: Locator) {
   const [x, y, endX, endY] = await el.evaluate((e, q) => {
@@ -131,3 +142,40 @@ export async function drag(page: Page, name: string, dx: number, dy: number) {
   await page.mouse.up();
 }
 export const undo = (page: Page) => page.keyboard.press("ControlOrMeta+z");
+
+export const three = [text("One", 0), text("Two", 320), text("Three", 640)];
+export const marked = (page: Page) => page.locator("article[data-selected]");
+export const mode = (page: Page) => page.getByRole("button", { name: "Select S" });
+export async function beginFrame(page: Page, from: string, to: string) {
+  const a = await box(node(page, from)), b = await box(node(page, to));
+  await page.mouse.move(a.x - 20, a.y - 20);
+  await page.mouse.down();
+  await page.mouse.move(b.x + 30, b.y + 30, { steps: 5 });
+}
+
+export async function hold(page: Page, name: string, to: { x: number; y: number }) {
+  const b = await box(node(page, name).locator(".p-head"));
+  await page.mouse.move(b.x + 40, b.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(b.x + 60, b.y + 30, { steps: 3 });
+  await page.mouse.move(to.x, to.y, { steps: 6 });
+}
+export async function mark(page: Page, names: string[]) {
+  for (const [i, name] of names.entries()) await node(page, name).locator(".p-head").click(i ? { modifiers: ["ControlOrMeta"] } : {});
+}
+export async function makeFolder(page: Page, names: string[], title: string) {
+  await mark(page, names);
+  await page.keyboard.press("ControlOrMeta+g");
+  await page.getByLabel("Folder name").fill(title);
+  await page.keyboard.press("Enter");
+  await expect(folder(page)).toContainText(title);
+  await settled(page);
+}
+
+/** Hold only the first request by default so an out-of-order second save can overtake it. */
+export async function slow(page: Page, rpc: string, { all = false } = {}) {
+  let release = () => {}, calls = 0;
+  const held = new Promise<void>((r) => { release = r; });
+  await page.route(`**/api/rpc/${rpc}`, async (route) => { if (++calls === 1 || all) await held; await route.continue(); });
+  return { release, calls: () => calls };
+}

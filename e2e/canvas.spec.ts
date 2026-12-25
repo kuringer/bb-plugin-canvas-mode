@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { networkInterfaces } from "node:os";
 import { expect, type Page, test } from "@playwright/test";
-import { card, idOf, placeOf, settled, srcdoc, start } from "./actions";
+import { box, card, idOf, placeOf, settled, slow, srcdoc, start } from "./actions";
 
 async function drag(page: Page, from: { x: number; y: number }, by: { x: number; y: number }) {
   await page.mouse.move(from.x, from.y);
@@ -38,10 +38,8 @@ test("two directions appear live, a message about a marked one changes the same 
 test("the user drags a card while the agent changes it: both stay, also after reload", async ({ page }) => {
   const agent = await start(page);
   await agent.tool("canvas_mode_create", { name: "Direction A", html: "<h1>one</h1>" });
-  const head = await card(page, "Direction A").locator(".p-head").boundingBox();
-  if (!head) throw new Error("no card");
   await settled(page);
-  const at = (await card(page, "Direction A").locator(".p-head").boundingBox()) ?? head;
+  const at = await box(card(page, "Direction A").locator(".p-head"));
   await drag(page, { x: at.x + 30, y: at.y + 8 }, { x: -120, y: 60 });
   const id = await idOf(page, "Direction A");
   await agent.tool("canvas_mode_update", { id, rev: 1, html: "<h1>two</h1>" });
@@ -71,9 +69,8 @@ test("a note reaches the agent once; resize, delete and undo", async ({ page }) 
 
   const note = card(page, "I take direction A");
   await note.click();
-  const before = await note.boundingBox();
-  const corner = await note.locator(".p-resize-handle.bottom.right").boundingBox();
-  if (!before || !corner) throw new Error("no note");
+  const before = await box(note);
+  const corner = await box(note.locator(".p-resize-handle.bottom.right"));
   await drag(page, { x: corner.x + 4, y: corner.y + 4 }, { x: 80, y: 40 });
   await page.mouse.up();
   await expect.poll(async () => ((await note.boundingBox())?.width ?? 0) - before.width).toBeGreaterThan(60);
@@ -166,12 +163,10 @@ test("a slow server loses no text: closed and opened again, message sent right a
 test("a move confirmed late does not hide the agent's move, a failed undo can be repeated", async ({ page }) => {
   const agent = await start(page);
   await agent.tool("canvas_mode_create", { name: "Direction A", text: "a" });
-  await expect(card(page, "Direction A")).toBeVisible();
   await settled(page);
   const id = await idOf(page, "Direction A");
   await page.route("**/api/rpc/layout", async (route) => { const answer = await route.fetch(); await new Promise((r) => setTimeout(r, 900)); await route.fulfill({ response: answer }); });
-  const head = await card(page, "Direction A").locator(".p-head").boundingBox();
-  if (!head) throw new Error("no card");
+  const head = await box(card(page, "Direction A").locator(".p-head"));
   await drag(page, { x: head.x + 30, y: head.y + 8 }, { x: 80, y: 40 });
   await page.mouse.up();
   await expect.poll(() => agent.tool("canvas_mode_read", { ids: [id] })).toContain("placed by the user");
@@ -191,7 +186,6 @@ test("a page is live only in the full view; Escape inside it goes back", async (
   const agent = await start(page);
   await agent.tool("canvas_mode_create", { name: "Input", html: "<!doctype html><input>" });
   const a = card(page, "Input");
-  await expect(a).toBeVisible();
   await settled(page);
   await a.locator(".p-shield").dblclick();
   const full = page.locator(".p-full");
@@ -223,8 +217,7 @@ test("the agent deletes the card the user is dragging: the others of the selecti
   await card(page, "Direction A").locator(".p-head").click();
   await card(page, "Direction B").locator(".p-head").click({ modifiers: ["ControlOrMeta"] });
   await expect(page.locator(".react-flow__node.selected")).toHaveCount(2);
-  const head = await card(page, "Direction B").locator(".p-head").boundingBox();
-  if (!head) throw new Error("no card");
+  const head = await box(card(page, "Direction B").locator(".p-head"));
   await drag(page, { x: head.x + 30, y: head.y + 8 }, { x: 40, y: 50 });
   await agent.tool("canvas_mode_delete", { ids: [b] });
   await expect(card(page, "Direction B")).toHaveCount(0);
@@ -245,16 +238,14 @@ test("undo of a delete that is still on its way brings the card back", async ({ 
   const agent = await start(page);
   await agent.tool("canvas_mode_create", { name: "Card", text: "A" });
   await settled(page);
-  let arrive = () => {};
-  const slow = new Promise<void>((done) => { arrive = done; });
-  await page.route("**/api/rpc/remove", async (r) => { await slow; await r.continue(); });
+  const save = await slow(page, "remove", { all: true });
   await card(page, "Card").locator(".p-head").click();
   await page.getByRole("button", { name: "Delete" }).click();
   await expect(card(page, "Card")).toHaveCount(0);
   const restored = page.waitForResponse("**/api/rpc/restore");
   await page.getByRole("button", { name: "Undo" }).click();
   await page.waitForTimeout(200);
-  arrive();
+  save.release();
   await restored;
   await expect(card(page, "Card")).toBeVisible();
   await page.reload();

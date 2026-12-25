@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { type Agent, add, select, shot, start } from "./actions";
+import { type Agent, add, select, start } from "./actions";
 
 const inner = (page: Page) => page.frameLocator("iframe").frameLocator("iframe");
 
@@ -9,7 +9,6 @@ async function ambiguous(page: Page, scene: Agent, change: object) {
   await scene.update(0, change);
   await expect.soft(page.locator(".p-pin")).toHaveAttribute("title", /the part changed/, { timeout: 1800 });
   await expect.soft(page.locator("[data-mark]")).toHaveCount(0, { timeout: 300 });
-  if (process.env.ANCHOR_STAGE && "table" in change) await shot(page, process.env.ANCHOR_STAGE);
   await page.locator(".p-send-comments button").click();
   await expect(page.locator(".p-chip")).toHaveCount(0);
   const context = (await scene.state()).sent[0]?.input[1]?.text;

@@ -1,21 +1,11 @@
 // Gestures cut in the middle: a switch of the window, of the surface, of a key.
-import { expect, type Page, test } from "@playwright/test";
-import { box, card, flap, settled, start, text } from "./actions";
-
-const view = (page: Page) => page.locator(".react-flow__viewport").evaluate(el => {
-  const m = new DOMMatrix(getComputedStyle(el).transform);
-  return { x: m.e, y: m.f, zoom: m.a };
-});
-const painted = (page: Page) => page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+import { expect, test } from "@playwright/test";
+import { box, flap, makeFolder, painted, settled, start, text, view } from "./actions";
 
 // A discrete navigation arrives before the wheel batch is committed.
 test("back from a folder wins over its queued wheel batch", async ({ page }) => {
   await start(page, [text("Outside", 0), text("Inside", 550)]);
-  await card(page, "Inside").locator(".p-head").click();
-  await page.keyboard.press("ControlOrMeta+g");
-  await page.getByLabel("Folder name").fill("Folder");
-  await page.keyboard.press("Enter");
-  await settled(page);
+  await makeFolder(page, ["Inside"], "Folder");
   const outer = await view(page);
   await flap(page).dblclick();
   const back = page.getByRole("button", { name: "Canvas", exact: true });

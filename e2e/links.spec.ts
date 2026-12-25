@@ -1,7 +1,7 @@
 // Arrows between cards: the user pulls one from a dot at the side of a card.
 import { expect, type Page, test } from "@playwright/test";
 import type { Snapshot } from "../shared/model";
-import { type Agent, away, box, drag, flap, idOf, node, nodes, saved, settled, shot, start, text, undo } from "./actions";
+import { type Agent, away, box, drag, flap, idOf, node, nodes, saved, settled, shot, slow, start, text, undo } from "./actions";
 
 const arrow = (page: Page) => page.locator(".p-link-arrow");
 const words = (page: Page) => page.locator(".p-link-words");
@@ -134,13 +134,6 @@ test("the words keep what was written when the user clicks elsewhere, Escape giv
 });
 
 const message = (page: Page) => page.getByLabel("Message", { exact: true });
-/** The rpc waits for the returned release. */
-async function slow(page: Page, rpc: string) {
-  let release = () => {}, calls = 0;
-  const held = new Promise<void>((r) => { release = r; });
-  await page.route(`**/api/rpc/${rpc}`, async (route) => { if (++calls === 1) await held; await route.continue(); });
-  return { release, calls: () => calls };
-}
 
 test("a click on a dot that lies over the next card selects that card", async ({ page }) => {
   const agent = await start(page, [text("One", 0), { ...text("Two", 284), w: 260 }]);
@@ -289,5 +282,4 @@ test("2 arrows between close cards: the words of one do not cover the other", as
     const a = await box(tip), b = await box(word);
     expect(b.y >= a.y + a.height || a.y >= b.y + b.height).toBe(true);
   }
-  await page.screenshot({ path: "/tmp/tips-two.png" });
 });

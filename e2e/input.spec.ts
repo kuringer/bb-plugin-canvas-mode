@@ -1,17 +1,12 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { box, card, flap, placeOf, settled, start, text } from "./actions";
+import { box, card, center, flap, makeFolder, painted, placeOf, settled, start, text, view } from "./actions";
 
 const long = { ...text("Long", 0), text: "Scroll me.\n\n".repeat(60) };
-const view = (page: Page) => page.locator(".react-flow__viewport").evaluate((el) => {
-  const { a: zoom, e: x, f: y } = new DOMMatrix(getComputedStyle(el).transform);
-  return { x, y, zoom };
-});
-const center = async (el: Locator) => {
-  const b = await box(el);
-  return { x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) };
+const roundedCenter = async (el: Locator) => {
+  const { x, y } = await center(el);
+  return { x: Math.round(x), y: Math.round(y) };
 };
 const pause = (page: Page) => page.waitForTimeout(190); // A new gesture, not a continuation of momentum.
-const painted = (page: Page) => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
 async function wheel(page: Page, at: { x: number; y: number }, modifiers: number, deltaY: number) {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Input.dispatchMouseEvent", { type: "mouseWheel", ...at, deltaX: 0, deltaY, modifiers });
@@ -114,7 +109,7 @@ for (const [modifier, name] of [[2, "Ctrl"], [4, "Cmd"]] as const) {
     await start(page, [long]);
     const scroll = page.locator(".p-scroll");
     await scroll.click();
-    const at = await center(scroll);
+    const at = await roundedCenter(scroll);
     const before = await view(page);
     await wheel(page, at, modifier, -100);
     const after = await view(page);
@@ -145,7 +140,7 @@ for (const button of ["left", "middle"] as const) {
   test(`${button === "left" ? "Space" : "middle"} drag pans from a card without moving it`, async ({ page }) => {
     await start(page, [long]);
     const before = await view(page), pos = await placeOf(page, "Long");
-    const at = await center(page.locator(".p-scroll"));
+    const at = await roundedCenter(page.locator(".p-scroll"));
     await page.mouse.move(at.x, at.y);
     if (button === "left") await page.keyboard.down("Space");
     const cursor = () => page.evaluate(({ x, y }) => getComputedStyle(document.elementFromPoint(x, y) as Element).cursor, at);
@@ -182,13 +177,9 @@ test("Space still presses a focused button and types; editing a note keeps its s
 
 test("a wheel under a held card moves a folder under the pointer; a pinch preserves the grab", async ({ page }) => {
   await start(page, [text("Other", 0), { ...long, x: 320 }, text("Box", 640)]);
-  await card(page, "Box").click();
-  await page.keyboard.press("ControlOrMeta+g");
-  await page.getByLabel("Folder name").fill("Folder");
-  await page.keyboard.press("Enter");
-  await settled(page);
+  await makeFolder(page, ["Box"], "Folder");
   const head = card(page, "Long").locator(".p-head");
-  const at = await center(head), to = await center(flap(page));
+  const at = await roundedCenter(head), to = await roundedCenter(flap(page));
   const x = at.x + 40, y = at.y + 40;
   await page.mouse.move(at.x, at.y);
   await page.mouse.down();

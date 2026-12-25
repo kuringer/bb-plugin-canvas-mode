@@ -1,19 +1,11 @@
 // Marking many cards: Shift, the Select mode, the bar and what the agent gets.
 import { expect, type Page, test } from "@playwright/test";
-import { box, card, node, placeOf, saved, settled, shot, start, text, undo } from "./actions";
+import { beginFrame, box, card, marked, mode, node, painted, placeOf, saved, settled, shot, start, text, three, undo } from "./actions";
 
-const three = [text("One", 0), text("Two", 320), text("Three", 640)];
-const marked = (page: Page) => page.locator("article[data-selected]");
 const bar = (page: Page) => page.getByRole("toolbar", { name: "Selection" });
-const mode = (page: Page) => page.getByRole("button", { name: "Select S" });
 const view = (page: Page) => page.locator(".react-flow__viewport").evaluate((e: HTMLElement) => e.style.transform);
-const painted = (page: Page) => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
-/** From a point left above `from` to the middle of `to`: it only touches the last one. */
 async function frame(page: Page, from: string, to: string, up = true) {
-  const a = await box(node(page, from)), b = await box(node(page, to));
-  await page.mouse.move(a.x - 20, a.y - 20);
-  await page.mouse.down();
-  await page.mouse.move(b.x + 30, b.y + 30, { steps: 5 });
+  await beginFrame(page, from, to);
   await painted(page);
   if (up) await page.mouse.up();
 }

@@ -1,7 +1,7 @@
 // The user and the agent change the canvas at the same time, or the connection is slow.
 import { expect, type Page, test } from "@playwright/test";
 import { overlaps } from "../shared/model";
-import { box, drag, flap, node, placeOf, saved, settled, start, text, undo } from "./actions";
+import { center, drag, flap, folder, hold, node, placeOf, saved, settled, start, text, undo } from "./actions";
 
 async function withBox(page: Page, cards: Record<string, unknown>[]) {
   const a = await start(page, cards);
@@ -118,16 +118,11 @@ test("tidy up counts with the size after a resize", async ({ page }) => {
 
 test("a card carried through a folder and back leaves no picture behind", async ({ page }) => {
   const a = await withBox(page, [text("Alpha", 0), text("Beta", 300)]);
-  const b = await box(node(page, "Beta").locator(".p-head"));
-  const f = await box(page.locator(".react-flow__node-folder"));
-  await page.mouse.move(b.x + 40, b.y + 8);
-  await page.mouse.down();
-  await page.mouse.move(b.x + 60, b.y + 30, { steps: 3 });
-  await page.mouse.move(f.x + f.width / 2, f.y + f.height / 2, { steps: 6 });
+  await hold(page, "Beta", await center(folder(page)));
   const path = page.getByRole("navigation", { name: "Path" }).getByRole("button");
   await expect(path).toBeVisible();
-  const c = await box(path);
-  await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2, { steps: 5 });
+  const c = await center(path);
+  await page.mouse.move(c.x, c.y, { steps: 5 });
   await expect(path).toHaveCount(0);
   const done = page.waitForResponse("**/api/rpc/layout");
   await page.mouse.move(800, 300, { steps: 5 });

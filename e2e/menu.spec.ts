@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { flap, nodes, settled, shot, start } from "./actions";
+import { box, flap, nodes, settled, shot, start } from "./actions";
 
 const menu = (page: Page) => page.getByRole("menu");
 const item = (page: Page, name: string | RegExp) => page.getByRole("menuitem", { name });
@@ -67,9 +67,8 @@ test("a comment on the part under the pointer; the head switches the comment mod
   await page.getByRole("textbox", { name: "Comment" }).fill("Shorten");
   await page.keyboard.press("Enter");
   await expect(page.locator(".p-chip")).toContainText("Shorten");
-  const box = await page.locator("iframe").boundingBox();
-  if (!box) throw new Error("no page");
-  await page.mouse.click(box.x + 30, box.y + 40, { button: "right" });
+  const frame = await box(page.locator("iframe"));
+  await page.mouse.click(frame.x + 30, frame.y + 40, { button: "right" });
   await item(page, "Comment").click();
   await expect(page.getByRole("dialog", { name: "Comment" })).toContainText("Title");
   await page.keyboard.press("Escape");
@@ -85,8 +84,7 @@ test("a comment on the part under the pointer; the head switches the comment mod
 
 test("empty canvas offers a note at that place; keyboard, edge and closing", async ({ page }) => {
   await start(page, cards);
-  const pane = await page.locator(".react-flow__pane").boundingBox();
-  if (!pane) throw new Error("no canvas");
+  const pane = await box(page.locator(".react-flow__pane"));
   const corner = { x: pane.x + pane.width - 5, y: pane.y + pane.height - 5 };
   await page.mouse.click(corner.x, corner.y, { button: "right" });
   const at = await menu(page).boundingBox();
