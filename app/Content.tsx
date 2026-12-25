@@ -30,8 +30,8 @@ const Table = memo(function Table({ table }: { table: TableContent }) {
   );
 });
 
-function Page({ html, title, active, onEscape }: { html: string; title: string; active: boolean; onEscape?(): void }) {
-  const doc = useMemo(() => sandboxDoc(html), [html]);
+function Page({ html, title, active, full, onEscape }: { html: string; title: string; active: boolean; full: boolean; onEscape?(): void }) {
+  const doc = useMemo(() => sandboxDoc(html, full), [html, full]);
   const frame = useRef<HTMLIFrameElement>(null);
   useEffect(() => {
     if (!active) return;
@@ -58,7 +58,7 @@ export const Body = memo(function Body({ artifact, width, height, active = false
   const { Markdown, mediaUrl } = useLook();
   const json = useMemo(() => (["table", "chart", "image", "video"].includes(artifact.kind) ? JSON.parse(artifact.content) : null), [artifact]);
   // A probe for a new revision must never use the previous srcdoc while the next document loads.
-  if (artifact.kind === "page") return <Page key={artifact.rev} html={artifact.content} title={artifact.title} active={active} onEscape={onEscape} />;
+  if (artifact.kind === "page") return <Page key={artifact.rev} html={artifact.content} title={artifact.title} active={active} full={place === "full"} onEscape={onEscape} />;
   if (artifact.kind === "chart") return <Chart chart={json as ChartContent} width={width} height={height} />;
   if (artifact.kind === "image") return <img className="p-image" src={mediaUrl((json as MediaContent).file)} alt={artifact.title} draggable={false} />;
   if (artifact.kind === "video") {

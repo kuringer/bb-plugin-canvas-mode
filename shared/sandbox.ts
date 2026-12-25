@@ -3,6 +3,7 @@
 //   stops the child from navigating itself to a web address (a CSP inside the page alone would not).
 // - inner iframe: sandbox "allow-scripts" only, so an opaque origin: no bb cookies, storage, parent DOM, popups or forms.
 import { PAGE_PROBE } from "./pageProbe";
+import { PAGE_REACH } from "./pageReach";
 
 const SANDBOX = "allow-scripts";
 export const CSP = [
@@ -33,10 +34,11 @@ const DOCTYPE = /^(?:\s|<!--(?:(?!-->)[\s\S])*-->)*<!doctype[^>]*>/i;
 
 /** The same page as a still picture: no scripts at all. For small previews. */
 export const stillDoc = (page: string) => wrap(page, "");
-export const sandboxDoc = (page: string) => wrap(page, SANDBOX);
+/** `full` = the page fills the full view, a window of another size than the card it was made for. */
+export const sandboxDoc = (page: string, full = false) => wrap(page, SANDBOX, full ? PAGE_REACH : "");
 
-function wrap(page: string, sandbox: string): string {
+function wrap(page: string, sandbox: string, extra = ""): string {
   const head = DOCTYPE.exec(page)?.[0] ?? "";
-  const html = head + NO_RTC + PAGE_PROBE + page.slice(head.length);
+  const html = head + NO_RTC + extra + PAGE_PROBE + page.slice(head.length);
   return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}"><style>html,body{margin:0;height:100%;overflow:hidden}iframe{display:block;border:0;width:100%;height:100%;background:#fff}</style><iframe sandbox="${sandbox}" srcdoc="${attr(html)}"></iframe>`;
 }

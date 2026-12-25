@@ -35,7 +35,7 @@ bb plugin install git:https://github.com/kuringer/bb-plugin-canvas-mode
 | Undo | `Cmd/Ctrl+Z`: moves, sizes, folders, names, arrows, new notes, deletes |
 | Give up a drag | `Esc` |
 | Menu of a card or of the canvas | right click |
-| Use a page | open it in the full view |
+| Use a page | open it in the full view; a page bigger than the view scrolls in all directions |
 | Pan | slide two fingers, turn the wheel, or drag with the middle button or `Space` held down |
 | Pan sideways with a mouse | `Shift` + wheel |
 | Zoom at the pointer | pinch or `Cmd/Ctrl` + wheel |
