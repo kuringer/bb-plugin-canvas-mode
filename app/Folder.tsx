@@ -73,7 +73,7 @@ export const FolderCard = memo(function FolderCard({ id, data, selected }: NodeP
               if (box.current?.contains(document.activeElement)) box.current.closest<HTMLElement>(".p-canvas")?.focus({ preventScroll: true });
               card.setEditing(null);
               const title = next?.trim();
-              if (title && title !== artifact.title) card.rename(id, title);
+              if (title) card.rename(id, title);
             }}
           />
         ) : (

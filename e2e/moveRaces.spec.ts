@@ -89,3 +89,84 @@ test("undo a move in a trashed folder without leaving another card's full view",
   await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
   await expect(full).toBeVisible();
 });
+
+async function delayFirst(page: Page, method: string) {
+  const url = `**/api/rpc/${method}`;
+  let release!: () => void;
+  const wait = new Promise<void>((done) => { release = done; });
+  await page.route(url, async (route) => { await wait; await route.continue(); }, { times: 1 });
+  return { started: page.waitForRequest(url), release };
+}
+
+test("the answer to an older move cannot drop a card carried into a folder", async ({ page }) => {
+  const { a, parent } = await seeded(page);
+  const f = await box(page.locator(".react-flow__node-folder"));
+  const over = (name: string) => hold(page, name, f.x + f.width / 2, f.y + f.height / 2);
+  const first = await delayFirst(page, "arrange");
+  try {
+    await over("Beta");
+    await expect(page.locator(".p-ghost[data-shown]")).toBeAttached();
+    await page.mouse.up();
+    await first.started;
+    await over("Gamma");
+    await expect(path(page)).toContainText("Box");
+    await expect(node(page, "Gamma")).toBeVisible();
+  } finally { first.release(); }
+  await expect(node(page, "Beta")).toBeVisible();
+  expect(await node(page, "Gamma").count()).toBe(1);
+  await page.mouse.move(700, 475, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(async () => (await saved(a, "Gamma")).parent).toBe(parent);
+});
+
+async function rename(page: Page, title: string) {
+  await flap(page).click();
+  await page.keyboard.press("F2");
+  await page.getByLabel("Folder name").fill(title);
+  await page.keyboard.press("Enter");
+}
+
+for (const next of ["Second", "Box"]) {
+  test(`undo the queued rename to ${next} without skipping the first name`, async ({ page }) => {
+    await seeded(page);
+    const first = await delayFirst(page, "rename");
+    const sent: string[] = [];
+    page.on("request", (r) => { if (r.url().endsWith("/rpc/rename")) sent.push(r.postDataJSON().input.title); });
+    try {
+      await rename(page, "First");
+      await first.started;
+      await rename(page, next);
+    } finally { first.release(); }
+    await expect.poll(() => sent).toEqual(["First", next]);
+    const title = page.locator(".p-folder-name");
+    await expect(title).toHaveText(next);
+    await undo(page);
+    await expect(title).toHaveText("First");
+    await undo(page);
+    await expect(title).toHaveText("Box");
+  });
+}
+
+test("an unchanged folder name leaves the previous undo step on top", async ({ page }) => {
+  await seeded(page);
+  await rename(page, "First");
+  await expect(page.locator(".p-folder-name")).toHaveText("First");
+  await rename(page, "First");
+  await undo(page);
+  await expect(page.locator(".p-folder-name")).toHaveText("Box");
+});
+
+test("undo Take apart returns the surviving cards but not a later deletion", async ({ page }) => {
+  const { a, parent, alpha } = await seeded(page);
+  await a.tool("canvas_mode_move", { items: [{ id: (await saved(a, "Beta")).id, in: parent }] });
+  await expect(flap(page)).toHaveText("2 cards");
+  await flap(page).click();
+  await page.keyboard.press("ControlOrMeta+Shift+g");
+  await expect(flap(page)).toHaveCount(0);
+  await a.tool("canvas_mode_delete", { ids: [alpha.id] });
+  await expect(node(page, "Alpha")).toHaveCount(0);
+  await undo(page);
+  await expect(flap(page)).toHaveText("1 card");
+  expect((await saved(a, "Beta")).parent).toBe(parent);
+  await expect(page.getByRole("button", { name: "Trash, 1" })).toBeVisible();
+});

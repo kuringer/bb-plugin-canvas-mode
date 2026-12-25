@@ -47,7 +47,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
 
   const surface = (threadId: string, parent: string | null) =>
     db.prepare(`SELECT id, x, y, w, h FROM artifacts a WHERE thread_id = ? AND parent IS ? AND ${LIVE}`).all(threadId, parent) as Footprint[];
-  const liveParent = db.prepare(`SELECT 1 FROM artifacts a WHERE thread_id = ? AND id = ? AND ${LIVE}`);
+  const isLive = db.prepare(`SELECT 1 FROM artifacts a WHERE thread_id = ? AND id = ? AND ${LIVE}`);
   const folder = (threadId: string, id: string) => {
     if (liveRow(threadId, id).kind !== "folder") throw new CanvasError(`${id} is not a folder.`);
     return id;
@@ -102,6 +102,22 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
   const links = linksOf({ db, liveRow, change });
   const forgetCard = (id: string) => { comments.forgetCard(id); links.forgetCard(id); };
   const folders = foldersOf({ db, row, liveRow, folder, surface, insert, setTitle, change, forgetCard });
+
+  function restore(threadId: string, ids: readonly string[], v: number) {
+    // A folder first, so a card finds the one it was in.
+    const rows = ids.map((id) => row(threadId, id)).sort((a, b) => Number(b.kind === "folder") - Number(a.kind === "folder"));
+    for (const r of rows) {
+      const id = r.id;
+      if (r.deleted_at === null) continue;
+      // Always told: the deletion may wait in a queued message, and a needless "restored" does no harm.
+      db.prepare("UPDATE artifacts SET deleted_at = NULL, deleted_by = NULL, user_seq = ? WHERE id = ?").run(v, id);
+      // Notes that went with the folder may have missed a message meanwhile.
+      if (r.kind === "folder") db.prepare("UPDATE artifacts SET user_seq = ? WHERE parent = ? AND deleted_at IS NULL AND user_text IS NOT NULL").run(v, id);
+      // Its folder is still in the trash or gone for good: the card comes back on the canvas.
+      if (r.parent !== null && !isLive.get(threadId, r.parent)) folders.put(threadId, { ...r, deleted_at: null }, null);
+    }
+    comments.checkLimit(threadId);
+  }
 
   return {
     live,
@@ -219,21 +235,14 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
           if (r.deleted_at === null) db.prepare("UPDATE artifacts SET deleted_at = ?, deleted_by = ?, user_seq = ? WHERE id = ?").run(Date.now(), by, by === "user" ? v : r.user_seq, id);
         }
       }),
-    restore: (threadId: string, ids: readonly string[]) =>
+    restore: (threadId: string, ids: readonly string[]) => change(threadId, (v) => restore(threadId, ids, v)),
+    regroup: (threadId: string, id: string, items: readonly { id: string; x: number; y: number }[]) =>
       change(threadId, (v) => {
-        // A folder first, so a card finds the one it was in.
-        const rows = ids.map((id) => row(threadId, id)).sort((a, b) => Number(b.kind === "folder") - Number(a.kind === "folder"));
-        for (const r of rows) {
-          const id = r.id;
-          if (r.deleted_at === null) continue;
-          // Always told: the deletion may wait in a queued message, and a needless "restored" does no harm.
-          db.prepare("UPDATE artifacts SET deleted_at = NULL, deleted_by = NULL, user_seq = ? WHERE id = ?").run(v, id);
-          // Notes that went with the folder may have missed a message meanwhile.
-          if (r.kind === "folder") db.prepare("UPDATE artifacts SET user_seq = ? WHERE parent = ? AND deleted_at IS NULL AND user_text IS NOT NULL").run(v, id);
-          // Its folder is still in the trash or gone for good: the card comes back on the canvas.
-          if (r.parent !== null && !liveParent.get(threadId, r.parent)) folders.put(threadId, { ...r, deleted_at: null }, null);
+        restore(threadId, [id], v);
+        folder(threadId, id);
+        for (const { id: child, x, y } of items) {
+          if (isLive.get(threadId, child)) folders.put(threadId, row(threadId, child), id, { x, y, by: "user" });
         }
-        comments.checkLimit(threadId);
       }),
 
     /** Notes the user added or changed and artifacts they deleted since the last message from the canvas. */
