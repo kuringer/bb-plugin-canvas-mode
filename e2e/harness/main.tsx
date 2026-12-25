@@ -7,7 +7,6 @@ import { CanvasPage } from "../../app/CanvasPage";
 import { ChatCards } from "../../app/ChatCards";
 import { inRow } from "../../app/chatRow";
 import type { Client, ComposerProps, Host } from "../../app/host";
-import "../../app/head.css";
 import type { Artifact, Turn } from "../../shared/model";
 
 const threadId = new URLSearchParams(location.search).get("t") ?? "thr_e2e";

@@ -1,6 +1,7 @@
 // Dev server for the e2e harness: the canvas page against the plugin's real server.ts on bb's fake host.
 // The test plays the agent through /api/tool, so a spec covers page -> server -> agent tool -> page.
-import type { IncomingMessage } from "node:http";
+import type { Readable } from "node:stream";
+import { text } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 import { makeQueueEntry, makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import { defineConfig, type Plugin } from "vite";
@@ -8,10 +9,8 @@ import { type CanvasHost, canvasHost } from "../test/host";
 
 type Call = { threadId: string; input?: Record<string, unknown>; request?: unknown };
 
-async function readBody(req: IncomingMessage): Promise<Call> {
-  let text = "";
-  for await (const chunk of req) text += String(chunk);
-  return JSON.parse(text || "{}") as Call;
+export async function readBody(req: Readable): Promise<Call> {
+  return JSON.parse((await text(req)) || "{}") as Call;
 }
 
 function api(): Plugin {
@@ -78,8 +77,6 @@ function api(): Plugin {
 
 export default defineConfig({
   root: fileURLToPath(new URL("./harness", import.meta.url)),
-  resolve: { dedupe: ["react", "react-dom"] },
-  esbuild: { jsx: "automatic" },
   plugins: [api()],
   server: { strictPort: true, fs: { allow: [fileURLToPath(new URL("../", import.meta.url))] } },
   logLevel: "warn",
