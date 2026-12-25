@@ -25,6 +25,13 @@ type Options = {
   frame(ids?: string[], duration?: number): void;
 };
 
+/** The restored place when nobody moved anything: what was deleted meanwhile closes by itself, a folder to the canvas under it. */
+function unmoved(place: Place, cards: readonly string[], framed: Viewport | null): Place {
+  const gone = (id: string | null) => id !== null && !cards.includes(id);
+  if (gone(place.folder)) return { folder: null, full: null, view: place.canvas, canvas: null };
+  return { ...place, full: gone(place.full) ? null : place.full, view: place.view ?? framed };
+}
+
 /** The answer goes to the place the user left and gives the ids of the cards that were there; null = the canvas opens whole. */
 export function useLastView(options: Options) {
   const { threadId } = options;
@@ -41,7 +48,7 @@ export function useLastView(options: Options) {
       const place = { folder: folder.current, full: view.current.full?.id ?? null, view: flow.getViewport(), canvas: folder.current === null ? null : canvasView.current };
       // Nobody moved anything here: a place saved meanwhile in another window is newer.
       const was = restored.current;
-      const still = was && samePlace(place, { ...was.place, view: was.place.view ?? (untouched() ? place.view : null) });
+      const still = was && samePlace(place, unmoved(was.place, cards, untouched() ? place.view : null));
       if (still && JSON.stringify(readLast(threadId)) !== JSON.stringify(was.from)) return;
       saveLast(threadId, { ...place, cards });
     };

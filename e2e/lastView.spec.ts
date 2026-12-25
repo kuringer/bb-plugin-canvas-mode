@@ -197,3 +197,28 @@ test("a card in the full view stays there when the agent moves it far away", asy
   await page.keyboard.press("Escape");
   await expect(card(page, "Near")).toBeInViewport({ ratio: 0.99 });
 });
+
+test("a folder deleted while it was open does not overwrite a newer place", async ({ page }) => {
+  const agent = await start(page, [text("In", 0), text("Out", 900)]);
+  await agent.post("rpc/group", { ids: [await idOf(page, "In")] });
+  await expect(folder(page)).toHaveCount(1);
+  const id = await folder(page).getAttribute("data-id");
+  await pan(page, 80, 0);
+  await folder(page).dblclick();
+  await expect(nodes(page)).toHaveCount(1);
+  await settled(page);
+  await back(page, "chat");
+  const newer = await page.context().newPage();
+  await newer.goto(page.url());
+  await settled(newer);
+  await newer.keyboard.press("Escape");
+  await expect(card(newer, "Out")).toBeVisible();
+  await pan(newer, 160, 0);
+  const latest = await view(newer);
+  await away(newer);
+  await agent.post("rpc/ungroup", { id });
+  await expect(card(page, "Out")).toBeVisible();
+  await settled(page);
+  await away(page);
+  expect((await saved(page)).view.x).toBeCloseTo(latest.x, 1);
+});

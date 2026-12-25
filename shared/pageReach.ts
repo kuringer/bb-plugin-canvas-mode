@@ -5,26 +5,37 @@
 // ponytail: a `position: fixed` stage bigger than the window stays cut, a scroll does not move it; scaling would.
 // ponytail: a design whose parts are by chance exactly as big as the window, side by side, is taken for slides.
 export const PAGE_REACH = `<script>(()=>{
-  const sheet = new CSSStyleSheet(), axes = ["x","y"], WAIT = 250;
-  let size = "", open = [], extent = "", checked = 0, timer = 0;
+  const style = document.createElement("style"), axes = ["x","y"], WAIT = 250;
+  // hidden = the axes the page shuts, open = those of them that scroll now.
+  let size = "", hidden = [], open = [], extent = "", checked = 0, timer = 0, dirty = false, force = false;
   const shut = v => v === "hidden" || v === "clip";
   const side = (axis, x, y) => axis === "x" ? x : y;
-  const extentNow = () => [document.documentElement, document.body].map(e => e.scrollWidth + "x" + e.scrollHeight).join();
+  const reach = (el, axis) => side(axis, el.scrollWidth, el.scrollHeight);
+  const frame = () => ({ x: innerWidth, y: innerHeight });
+  const over = axis => Math.max(reach(document.documentElement, axis), reach(document.body, axis)) > frame()[axis] + 1;
+  const still = () => hidden.filter(a => !open.includes(a) && over(a));
+  // What could be cut now. In an axis that scrolls only what lies over the body; the page may grow there freely.
+  const extentNow = () => hidden.map(a => {
+    const body = document.body;
+    return open.includes(a) ? reach(body, a) > side(a, body.clientWidth, body.clientHeight) + 1 && reach(body, a) : reach(document.documentElement, a) + "," + reach(body, a);
+  }).join();
 
   // How far the content reaches in the axes that are shut: [the size the body needs, 0 = it is big enough], none = nothing is cut.
-  function cut(view, closed, rtl) {
-    const need = {}, body = document.body;
+  function cut(closed) {
+    const need = {}, body = document.body, view = frame(), rtl = getComputedStyle(body).direction === "rtl";
     let left = 3000, placed = false;
     // From where the scrolling starts: in a right-to-left page from the right edge.
     const span = (el, axis) => {
       const r = el.getBoundingClientRect(), from = side(axis, r.left + scrollX, r.top + scrollY), length = side(axis, r.width, r.height);
       return { start: axis === "x" && rtl ? view.x - from - length : from, length };
     };
-    // Parts as big as the window, one after another: slides.
+    // Parts as big as the window with their margins, one after another: slides.
     const slides = (el, axis) => {
       let first = Infinity, last = -Infinity;
       for (const child of el.children) {
-        const { start, length } = span(child, axis);
+        const c = getComputedStyle(child), s = span(child, axis);
+        const [before, after] = side(axis, rtl ? ["marginRight","marginLeft"] : ["marginLeft","marginRight"], ["marginTop","marginBottom"]).map(m => parseFloat(c[m]) || 0);
+        const start = s.start - before, length = s.length + before + after;
         if (Math.abs(length - view[axis]) <= 2) { first = Math.min(first, start); last = Math.max(last, start); }
         else if (length > view[axis] && slides(child, axis)) return true;
       }
@@ -57,15 +68,14 @@ export const PAGE_REACH = `<script>(()=>{
     // The window takes the overflow of the body when the root has none.
     const taken = r.overflowX === "visible" && r.overflowY === "visible";
     const now = taken ? { x: b.overflowX, y: b.overflowY } : { x: r.overflowX, y: r.overflowY };
-    const view = { x: innerWidth, y: innerHeight };
-    const closed = axes.filter(a => shut(now[a]) && Math.max(side(a, root.scrollWidth, root.scrollHeight), side(a, body.scrollWidth, body.scrollHeight)) > view[a] + 1);
+    hidden = axes.filter(a => shut(now[a]));
+    const closed = still();
     if (!closed.length) return;
-    const { need, placed } = cut(view, closed, rtl);
+    const { need, placed } = cut(closed);
     open = axes.filter(a => a in need);
     if (!open.length) return;
     const px = name => parseFloat(b[name]) || 0;
-    let css = open.map(a => "overflow-" + a + ":auto!important;").join("");
-    css = ":root:root{" + css + "}:root:root>body{";
+    let css = "";
     // Its own overflow would now make the body a scroller and break what sticks to the window.
     if (taken) css += axes.map(a => "overflow-" + a + ":" + (shut(now[a]) ? "clip" : "visible") + "!important;").join("");
     // A design in the middle must not reach over the start, where no scroll leads.
@@ -76,37 +86,47 @@ export const PAGE_REACH = `<script>(()=>{
       if (whole > side(a, box.width, box.height)) css += side(a, "min-width:", "min-height:") + Math.ceil(b.boxSizing === "border-box" ? whole : whole - edge) + "px!important;";
     }
     if (placed && b.position === "static") css += "position:relative!important;";
-    sheet.replaceSync(css + "}");
+    write([":root:root{" + open.map(a => "overflow-" + a + ":auto!important;").join("") + "}", ":root:root>body{" + css + "}"]);
+  }
+  // Its rules change without a change of the DOM, and the page may set its own adoptedStyleSheets.
+  function write(rules) {
+    if (!style.isConnected && rules.length) document.documentElement.append(style);
+    const sheet = style.sheet;
+    if (!sheet) return;
+    while (sheet.cssRules.length) sheet.deleteRule(0);
+    for (const rule of rules) sheet.insertRule(rule);
   }
   function measure() {
     if (!document.body) return;
     size = innerWidth + "x" + innerHeight;
     checked = performance.now();
+    dirty = false;
     const at = [scrollX, scrollY];
-    // The page may have set its own list of sheets.
-    if (!document.adoptedStyleSheets.includes(sheet)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-    if (open.length) sheet.replaceSync("");
+    if (open.length) write([]);
     open = [];
     free();
-    if (open.length) scrollTo({ left: at[0], top: at[1], behavior: "instant" });
+    // A needless scrollTo would stop a smooth scroll of the page.
+    if (scrollX !== at[0] || scrollY !== at[1]) scrollTo({ left: at[0], top: at[1], behavior: "instant" });
     extent = extentNow();
   }
   addEventListener("load", () => {
     measure();
     document.fonts.ready.then(measure);
-    new MutationObserver(() => later()).observe(document, { childList: true, characterData: true, subtree: true });
+    new MutationObserver(() => { dirty = true; later(); }).observe(document, { childList: true, characterData: true, subtree: true });
   });
   addEventListener("resize", measure);
   // Asked for a part before the event of the new size came.
   addEventListener("message", () => { if (size && size !== innerWidth + "x" + innerHeight) measure(); });
-  // What the page showed later, or moved in. The same extent can hide another state only while nothing is open.
-  let force = false;
+  // What the page showed later, or moved in. An unchanged extent can hide another state, so the user's hand asks more.
   function later(e) {
     force ||= !!e;
     if (size && !timer) timer = setTimeout(() => {
       timer = 0;
-      const lost = open.length && !document.adoptedStyleSheets.includes(sheet);
-      if (lost || (force && !open.length) || extent !== extentNow()) measure();
+      checked = performance.now();
+      const lost = open.length && !style.isConnected;
+      const more = () => !open.length || (dirty && Object.keys(cut(still()).need).length);
+      if (lost || extent !== extentNow() || (force && more())) measure();
+      if (force) dirty = false;
       force = false;
     }, Math.max(0, WAIT - (performance.now() - checked)));
   }

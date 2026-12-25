@@ -119,10 +119,57 @@ test("what the page adds later can be reached, the scroll stays where it was", a
   await expect.poll(async () => { const [, y = 0] = await scrolled(f); return y === (await room(f))[1]; }).toBe(true);
 });
 
+test("content that comes into an empty place of the same size can be reached", async ({ page }) => {
+  const f = await open(page, doc("body{height:100vh;overflow:hidden}main{width:1700px;position:relative}main div{position:absolute;display:flex;align-items:end;width:130px;height:1100px}", "<main>Design<div></div></main>"));
+  expect(await room(f)).toEqual([expect.any(Number), 0]);
+  await f.evaluate(() => document.querySelector("main div")?.append("Late"));
+  await over(page);
+  await expect.poll(async () => {
+    await page.mouse.wheel(0, 3000);
+    return (await scrolled(f))[1];
+  }).toBeGreaterThan(300);
+});
+
+test("a page that sets its style sheets later still scrolls", async ({ page }) => {
+  const f = await open(page, fixed);
+  await f.evaluate(() => {
+    const own = new CSSStyleSheet();
+    own.replaceSync("h1{color:rgb(0,0,128)}");
+    document.adoptedStyleSheets = [own];
+  });
+  expect(await f.evaluate(() => getComputedStyle(document.querySelector("h1") as Element).color)).toBe("rgb(0, 0, 128)");
+  await over(page);
+  await page.mouse.wheel(200, 200);
+  await expect.poll(() => scrolled(f)).toEqual([200, 200]);
+});
+
+test("a page that grows does not stop its smooth scroll", async ({ page }) => {
+  const f = await open(page, doc("body{overflow-x:hidden}main{width:1700px}", "<main><div style='height:3000px'>Rows</div></main>"));
+  await f.evaluate(async () => {
+    scrollTo({ top: 1700, behavior: "smooth" });
+    await new Promise((r) => setTimeout(r, 85));
+    document.querySelector("main")?.insertAdjacentHTML("beforeend", "<p style='height:600px'>More</p>");
+  });
+  await expect.poll(async () => (await scrolled(f))[1]).toBe(1700);
+});
+
+test("a page that changes in every frame is not measured in every frame", async ({ page }) => {
+  const count = '<script>const d=Object.getOwnPropertyDescriptor(Element.prototype,"scrollWidth");window.reads=0;Object.defineProperty(Element.prototype,"scrollWidth",{...d,get(){window.reads++;return d.get.call(this)}})</script>';
+  const f = await open(page, `${fixed}<b id=clock>0</b>${count}`);
+  const reads = await f.evaluate(async () => {
+    const w = window as unknown as { reads: number }, clock = document.getElementById("clock") as HTMLElement;
+    w.reads = 0;
+    for (const end = performance.now() + 1200; performance.now() < end; await new Promise(requestAnimationFrame)) clock.textContent = String(Math.random());
+    return w.reads;
+  });
+  expect(reads).toBeLessThan(40);
+});
+
 const text = Array.from({ length: 60 }, (_, i) => `<p style="height:40px">Row ${i}</p>`).join("");
 for (const [name, html] of Object.entries({
   "slides beside the window": doc("body{height:100vh;overflow:hidden}.t{display:flex;width:300vw;height:100vh}.t>*{width:100vw}", "<div class=t><h1>One</h1><h1>Two</h1><h1>Three</h1></div>"),
   "slides with gaps beside the window": doc("body{width:100vw;height:100vh;overflow:hidden}.t{display:flex;gap:24px;width:max-content}.t>*{width:100vw;height:100vh}", "<div class=t><h1>One</h1><h1>Two</h1><h1>Three</h1></div>"),
+  "slides with margins beside the window": doc("body{height:100vh;overflow:hidden}.t{display:flex;width:300vw}.t>*{flex:1;margin:20px;height:calc(100vh - 40px)}", "<div class=t><h1>One</h1><h1>Two</h1><h1>Three</h1></div>"),
   "slides moved out of the window": doc("body{height:100vh;overflow:hidden}.t{position:absolute;inset:0}.t+.t{transform:translateX(100%)}", "<div class=t>One</div><div class=t>Two</div>"),
   "slides below the window": doc("html,body{overflow:hidden}section{height:100vh}", "<section>One</section><section>Two</section>"),
   "an app with its own scroller": doc("body{height:100vh;overflow:hidden;display:flex}main{flex:1;overflow:auto}", `<nav>Menu</nav><main>${text}</main>`),
