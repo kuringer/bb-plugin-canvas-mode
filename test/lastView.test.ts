@@ -19,6 +19,12 @@ describe("placeNow", () => {
     expect(placeNow(left(), [art("a", { parent: "box" })], size)).toBeNull();
     expect(placeNow(left(), [], size)).toBeNull();
   });
+  it("an open folder and a card in the full view stay open also when the view shows no card", () => {
+    const box = art("box", { kind: "folder", x: 9000 });
+    expect(placeNow(left({ folder: "box" }), [box], size)).toMatchObject({ folder: "box", view: left().view });
+    expect(placeNow(left({ folder: "box" }), [box, art("a", { parent: "box", x: 5000 })], size)).toMatchObject({ folder: "box", view: null });
+    expect(placeNow(left({ full: "a" }), [art("a", { x: 5000 })], size)).toMatchObject({ full: "a", view: null });
+  });
   it("a folder that is gone gives the canvas under it", () => {
     const last = left({ folder: "box", canvas: { x: 10, y: 20, zoom: 0.5 } });
     const inBox = art("a", { parent: "box" });
@@ -55,5 +61,13 @@ describe("the places in the browser", () => {
     vi.stubGlobal("localStorage", undefined);
     expect(readLast("a")).toBeNull();
     expect(() => saveLast("a", left())).not.toThrow();
+  });
+  it("a broken entry is dropped, the others stay", () => {
+    const bad = [null, "a", ["a"], ["a", null], ["a", { ...left(), view: { x: null, y: 0, zoom: 1 } }], ["a", { ...left(), view: { x: 0, y: 0, zoom: 0 } }], ["a", { ...left(), cards: undefined }], ["a", { ...left(), folder: 1 }]];
+    browser(JSON.stringify([...bad, ["b", left()]]));
+    expect(readLast("a")).toBeNull();
+    expect(readLast("b")).toEqual(left());
+    saveLast("a", left({ folder: "box" }));
+    expect(readLast("a")?.folder).toBe("box");
   });
 });

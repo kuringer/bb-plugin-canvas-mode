@@ -125,3 +125,75 @@ test("a click on a card in the chat wins over the place", async ({ page }) => {
   await expect(card(page, "Far")).toBeInViewport({ ratio: 0.99 });
   expect((await view(page)).zoom).toBeGreaterThan(0.9);
 });
+
+const saved = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem("canvas-mode.places") ?? "[]").find(([t]: [string]) => t === new URLSearchParams(location.search).get("t"))?.[1]);
+async function away(page: Page) {
+  await page.evaluate(() => window.dispatchEvent(new Event("away")));
+  await expect(page.getByText("Away")).toBeVisible();
+}
+
+test("a second window nobody touched does not overwrite a newer place", async ({ page }) => {
+  await start(page, far);
+  await pan(page, 80, 0);
+  const first = await view(page);
+  await away(page);
+  const second = await page.context().newPage();
+  await second.goto(page.url());
+  await settled(second);
+  await same(second, first);
+  await page.evaluate(() => window.dispatchEvent(new Event("away")));
+  await settled(page);
+  await pan(page, 100, 0);
+  const newer = await view(page);
+  expect(newer.x).not.toBeCloseTo(first.x, 0);
+  await away(page);
+  await away(second);
+  expect((await saved(second)).view.x).toBeCloseTo(newer.x, 1);
+  // Touched, it is the latest one.
+  await second.evaluate(() => window.dispatchEvent(new Event("away")));
+  await settled(second);
+  await pan(second, 60, 0);
+  const latest = await view(second);
+  await away(second);
+  expect((await saved(second)).view.x).toBeCloseTo(latest.x, 1);
+});
+
+test("an open empty folder stays open", async ({ page }) => {
+  const agent = await start(page, [text("Out", 0)]);
+  await agent.post("rpc/group", { ids: [] });
+  await folder(page).dblclick();
+  await expect(page.getByText("The folder is empty")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("The folder is empty")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(card(page, "Out")).toBeInViewport({ ratio: 0.99 });
+});
+
+test("an open folder whose cards moved out of sight shows them", async ({ page }) => {
+  const agent = await start(page, [text("In", 0), text("Out", 900)]);
+  const id = await idOf(page, "In");
+  await agent.post("rpc/group", { ids: [id] });
+  await folder(page).dblclick();
+  await expect(nodes(page)).toHaveCount(1);
+  await settled(page);
+  await away(page);
+  await agent.tool("canvas_mode_move", { items: [{ id, x: 50_000 }] });
+  await page.evaluate(() => window.dispatchEvent(new Event("away")));
+  await settled(page);
+  await expect(card(page, "In")).toBeInViewport({ ratio: 0.99 });
+  await expect(card(page, "Out")).toHaveCount(0);
+});
+
+test("a card in the full view stays there when the agent moves it far away", async ({ page }) => {
+  const agent = await start(page, far);
+  const id = await idOf(page, "Near");
+  await card(page, "Near").dblclick();
+  await expect(page.locator(".p-full")).toBeVisible();
+  await away(page);
+  const { artifacts } = await agent.post<Snapshot>("rpc/canvas");
+  await agent.tool("canvas_mode_move", { items: artifacts.map((a) => ({ id: a.id, x: a.id === id ? 50_000 : 54_000 })) });
+  await page.evaluate(() => window.dispatchEvent(new Event("away")));
+  await expect(page.locator(".p-full")).toContainText("Near");
+  await page.keyboard.press("Escape");
+  await expect(card(page, "Near")).toBeInViewport({ ratio: 0.99 });
+});

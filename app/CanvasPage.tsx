@@ -140,7 +140,7 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
   // The first load shows them itself, before it there is nothing to go to.
   useEffect(() => { if (show) showCards(show); }, [show, showCards]);
 
-  const goBack = useLastView({ threadId, start, root, canvasView, handsOn, folder: folderRef, snapshot: snapshotRef, view, setFolder, setFull: setFullCard, untouched });
+  const goBack = useLastView({ threadId, start, root, canvasView, handsOn, folder: folderRef, snapshot: snapshotRef, view, setFolder, setFull: setFullCard, untouched, frame });
 
   // A card that returns from the trash is not news.
   const seen = useRef(new Set<string>());
