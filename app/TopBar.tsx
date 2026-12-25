@@ -41,7 +41,7 @@ export function TopBar({ folder, full, working, over, actions, marking, marked, 
               <button type="button" aria-label="Clear the selection" title="Clear the selection" onClick={() => onMark(false)}><Icon name="X" className="ds-ic" /></button>
             </span>
           ) : null}
-          {marking && marked === 0 ? <span className="p-select-tip">Click cards or drag a frame over them</span> : null}
+          {marking && marked === 0 ? <span className="p-select-tip">Click a card or drag a frame. Shift adds more.</span> : null}
           {marking ? <button type="button" onClick={() => onMark(true)}>Select all</button> : null}
           {actions.map((a) => <button key={a.label} type="button" data-danger={a.danger || undefined} onClick={(e) => a.run(e.currentTarget)}>{a.label}</button>)}
         </div>

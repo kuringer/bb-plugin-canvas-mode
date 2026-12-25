@@ -73,6 +73,6 @@ for (const over of ["pane", "card", "card in Select mode"]) {
     await page.mouse.up();
     await expect(marks).toHaveCount(3);
     await head.click();
-    await expect(marks).toHaveCount(over.endsWith("Select mode") ? 2 : 1);
+    await expect(marks).toHaveCount(1);
   });
 }

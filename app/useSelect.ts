@@ -1,6 +1,6 @@
-// Marking many cards: a frame drawn over them, or a click on each. It adds to what is already marked.
-// Shift does it at any time, the Select mode without a key (touch too). React Flow's own frame starts the selection
-// again, takes only cards that fit in whole, and leaves a box over the cards that eats the next click.
+// Marking many cards: a frame drawn over them, or a click. In the Select mode each one starts a new selection, Shift
+// adds to it or takes out, with the mode or without. A finger has no Shift, so in the mode it always adds.
+// React Flow's own frame takes only cards that fit in whole, and leaves a box over the cards that eats the next click.
 import { useReactFlow, type XYPosition } from "@xyflow/react";
 import { type Dispatch, type MouseEvent, type RefObject, type SetStateAction, useCallback, useEffect, useRef, useState } from "react";
 import type { ArtifactNode } from "./nodes";
@@ -51,6 +51,8 @@ export function useSelect({ root, nodes, setNodes, handsOn, surface, commenting,
   const [drawing, setDrawing] = useState(false);
   /** The drawn frame. */
   const box = useRef<HTMLDivElement>(null);
+  /** The last press was a finger. */
+  const finger = useRef(false);
   const start = useRef(onStart);
   start.current = onStart;
   const selected = nodes.filter((n) => n.selected);
@@ -69,7 +71,7 @@ export function useSelect({ root, nodes, setNodes, handsOn, surface, commenting,
   /** Only a press on a card that was already marked does something here: React Flow and the frame leave it as it is. */
   const click = (e: MouseEvent, node: ArtifactNode) => {
     if (!node.selected || e.metaKey || e.ctrlKey || e.shiftKey || commenting) return;
-    if (mode) {
+    if (mode && finger.current) {
       mark((n) => n.id !== node.id && !!n.selected);
       focus(new Set(selected.map((n) => n.id).filter((id) => id !== node.id)));
     } else if (selected.length > 1) mark((n) => n.id === node.id);
@@ -79,7 +81,7 @@ export function useSelect({ root, nodes, setNodes, handsOn, surface, commenting,
     if (!el || off) return;
     const controller = new AbortController();
     const capture = { capture: true, signal: controller.signal };
-    type Gesture = { id: number; card: string | undefined; before: ReadonlySet<string>; from: XYPosition; down: XYPosition; at: XYPosition; on: string | null; drawing: boolean; marked: ReadonlySet<string> };
+    type Gesture = { id: number; card: string | undefined; before: ReadonlySet<string>; adds: boolean; from: XYPosition; down: XYPosition; at: XYPosition; on: string | null; drawing: boolean; marked: ReadonlySet<string> };
     let now: Gesture | null = null;
     let frame = 0;
     /** The press belongs to us, React Flow must not hear of it. */
@@ -102,7 +104,7 @@ export function useSelect({ root, nodes, setNodes, handsOn, surface, commenting,
       }
       // The start stays on its place of the canvas, also when a wheel moves the view.
       const rect = rectOf(g.from, flow.screenToFlowPosition(g.at));
-      g.marked = new Set([...g.before, ...touched(flow.getNodes(), rect)]);
+      g.marked = new Set([...(g.adds ? g.before : []), ...touched(flow.getNodes(), rect)]);
       markIds(g.marked);
       const line = box.current;
       if (line) {
@@ -126,9 +128,9 @@ export function useSelect({ root, nodes, setNodes, handsOn, surface, commenting,
       if (!g) return;
       if (!g.drawing) {
         stop();
-        if (!keep || !g.card) return;
-        const ids = new Set(g.before);
-        if (!ids.delete(g.card)) ids.add(g.card);
+        if (!keep || (g.adds && !g.card)) return;
+        const ids = new Set(g.adds ? g.before : []);
+        if (g.card && !ids.delete(g.card)) ids.add(g.card);
         markIds(ids);
         return focus(ids, g.card);
       }
@@ -145,6 +147,7 @@ export function useSelect({ root, nodes, setNodes, handsOn, surface, commenting,
     el.addEventListener("pointerdown", (e) => {
       if (!e.isPrimary) return;
       mine = false;
+      finger.current = e.pointerType === "touch";
       const t = e.target;
       // With Cmd, Ctrl, Alt or Space it is React Flow's click or a pan.
       if (e.button !== 0 || e.metaKey || e.ctrlKey || e.altKey || !(modeRef.current || e.shiftKey) || el.dataset.hand) return;
@@ -156,7 +159,7 @@ export function useSelect({ root, nodes, setNodes, handsOn, surface, commenting,
       mine = true;
       eatClick = true;
       const at = { x: e.clientX, y: e.clientY };
-      now = { id: e.pointerId, card, before, from: flow.screenToFlowPosition(at), down: at, at, on: surface.current, drawing: false, marked: before };
+      now = { id: e.pointerId, card, before, adds: e.shiftKey || finger.current, from: flow.screenToFlowPosition(at), down: at, at, on: surface.current, drawing: false, marked: before };
       el.focus({ preventScroll: true });
       start.current();
     }, capture);

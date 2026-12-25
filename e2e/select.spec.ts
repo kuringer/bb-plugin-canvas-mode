@@ -42,18 +42,13 @@ test("Shift draws a frame that adds the cards it touches; Shift + click takes on
 test("the Select mode needs no key: click, frame, drag of the group, one undo", async ({ page }) => {
   const a = await start(page, three);
   await mode(page).click();
-  await expect(bar(page)).toContainText("Click cards or drag a frame over them");
+  await expect(bar(page)).toContainText("Click a card or drag a frame. Shift adds more.");
   await shot(page, "select-empty");
   const before = await view(page);
   await card(page, "One").locator(".p-body").click();
-  await card(page, "Three").locator(".p-body").click();
+  await card(page, "Three").locator(".p-body").click({ modifiers: ["Shift"] });
   await expect(bar(page)).toContainText("2 selected");
   await shot(page, "select-two");
-  // Click on the empty canvas keeps the work, a double click opens and creates nothing.
-  await page.locator(".react-flow__pane").click({ position: { x: 5, y: 300 } });
-  await page.locator(".react-flow__pane").dblclick({ position: { x: 5, y: 300 } });
-  await expect(marked(page)).toHaveCount(2);
-  await expect(page.locator("article")).toHaveCount(3);
   const places = [await placeOf(page, "One"), await placeOf(page, "Two"), await placeOf(page, "Three")];
   const h = await box(card(page, "Three").locator(".p-body"));
   await page.mouse.move(h.x + 60, h.y + 60);
@@ -68,8 +63,8 @@ test("the Select mode needs no key: click, frame, drag of the group, one undo", 
   await expect.poll(async () => (await saved(a, "One")).y).toBe(now[0]?.[1]);
   await undo(page);
   await expect.poll(async () => [await placeOf(page, "One"), await placeOf(page, "Three")]).toEqual([places[0], places[2]]);
-  // A click on a marked card takes it out.
-  await card(page, "Three").locator(".p-body").click();
+  // Shift + click on a marked card takes it out.
+  await card(page, "Three").locator(".p-body").click({ modifiers: ["Shift"] });
   await expect(bar(page)).toContainText("1 selected");
   await frame(page, "One", "Three");
   await expect(bar(page)).toContainText("3 selected");
@@ -81,15 +76,40 @@ test("the Select mode needs no key: click, frame, drag of the group, one undo", 
   await expect(mode(page)).toHaveAttribute("aria-pressed", "false");
 });
 
+test("in the Select mode a frame or a click starts a new selection, Shift adds, the empty canvas clears", async ({ page }) => {
+  await start(page, [...three, text("Four", 960)]);
+  await mode(page).click();
+  await frame(page, "One", "Two");
+  await expect(marked(page)).toHaveText([/One/, /Two/]);
+  await frame(page, "Three", "Four");
+  await expect(marked(page)).toHaveText([/Three/, /Four/]);
+  await page.keyboard.down("Shift");
+  await frame(page, "One", "One");
+  await page.keyboard.up("Shift");
+  await expect(marked(page)).toHaveCount(3);
+  // A click on one of the marked cards leaves only that one, a click on another moves the selection there.
+  await card(page, "Four").locator(".p-body").click();
+  await expect(marked(page)).toHaveText([/Four/]);
+  await card(page, "Two").locator(".p-body").click();
+  await expect(marked(page)).toHaveText([/Two/]);
+  await page.locator(".react-flow__pane").click({ position: { x: 5, y: 300 }, modifiers: ["Shift"] });
+  await expect(marked(page)).toHaveCount(1);
+  await page.locator(".react-flow__pane").click({ position: { x: 5, y: 300 } });
+  await expect(marked(page)).toHaveCount(0);
+  await page.locator(".react-flow__pane").dblclick({ position: { x: 5, y: 300 } });
+  await expect(page.locator("article")).toHaveCount(4);
+  await expect(mode(page)).toHaveAttribute("aria-pressed", "true");
+});
+
 test("Escape gives up a frame, arrows move what a frame marked", async ({ page }) => {
   const a = await start(page, three);
   await card(page, "Three").locator(".p-head").click();
   await page.keyboard.press("s");
   await frame(page, "One", "Two", false);
-  await expect(marked(page)).toHaveCount(3);
+  await expect(marked(page)).toHaveText([/One/, /Two/]);
   await page.keyboard.press("Escape");
   await page.mouse.up();
-  await expect(marked(page)).toHaveCount(1);
+  await expect(marked(page)).toHaveText([/Three/]);
   await expect(mode(page)).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Clear the selection" }).click();
   await expect(marked(page)).toHaveCount(0);

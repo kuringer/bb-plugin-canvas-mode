@@ -27,7 +27,7 @@ Double-click a card and it fills the canvas. Double-clicking a note starts editi
 ## Keep it tidy
 
 - Drag a card to the corner to throw it away. The trash keeps it until you empty it.
-- Press `S` and drag a frame over cards to select many of them, then move, delete or change them all at once.
+- Press `S` and drag a frame over cards to select many of them. A new frame starts a new selection, `Shift` adds to it. Then move, delete or change them all at once.
 - Drag marked cards to the other corner to make a folder. Drop more cards on it, open it as its own canvas, take it apart again.
 - Drag from the side of a card to another card to join them with an arrow, and write a few words on it. The agent reads your arrows and can draw its own.
 - Moves, folders, arrows and deletes can be undone with `Cmd/Ctrl+Z`.

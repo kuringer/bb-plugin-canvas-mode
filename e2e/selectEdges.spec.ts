@@ -4,7 +4,7 @@ import { beginFrame, box, card, marked, mode, node, painted, placeOf, settled, s
 
 const long = { ...text("Long", 0), text: `# Long\n\n${"line\n\n".repeat(80)}` };
 const view = (page: Page) => page.locator(".react-flow__viewport").evaluate((e: HTMLElement) => (e.style.transform.match(/-?[\d.]+/g) ?? []).map(Number));
-const click = (page: Page, name: string) => card(page, name).locator(".p-body").click();
+const click = (page: Page, name: string, ...modifiers: "Shift"[]) => card(page, name).locator(".p-body").click({ modifiers });
 /** A button of bb outside the plugin that counts its clicks. */
 const outside = (page: Page) => page.evaluate(() => {
   const b = document.createElement("button");
@@ -23,8 +23,8 @@ test("the arrow keys move what a click has marked", async ({ page }) => {
   await page.keyboard.press("ArrowRight");
   await expect.poll(() => placeOf(page, "One")).not.toEqual(one);
   // The card that is taken out had the focus: the next one gets it.
-  await click(page, "Three");
-  await click(page, "One");
+  await click(page, "Three", "Shift");
+  await click(page, "One", "Shift");
   await expect(marked(page)).toHaveCount(1);
   const stays = await placeOf(page, "One");
   await page.keyboard.press("ArrowRight");
@@ -57,13 +57,13 @@ test("S in the middle of a frame does not lose the marks", async ({ page }) => {
   await card(page, "Three").locator(".p-head").click();
   await page.keyboard.press("s");
   await beginFrame(page, "One", "Two");
-  await expect(marked(page)).toHaveCount(3);
+  await expect(marked(page)).toHaveCount(2);
   await page.keyboard.press("s");
   await expect(page.locator(".p-select-box")).toBeVisible();
   await page.mouse.up();
   await expect(page.locator(".p-select-box")).toBeHidden();
   await expect(mode(page)).toHaveAttribute("aria-pressed", "false");
-  await expect(marked(page)).toHaveCount(3);
+  await expect(marked(page)).toHaveCount(2);
 });
 
 test("S stays a letter in menus and fields", async ({ page }) => {
@@ -125,7 +125,7 @@ test("a click into the text of an open note keeps the group", async ({ page }) =
   await start(page, three);
   await mode(page).click();
   await click(page, "One");
-  await click(page, "Three");
+  await click(page, "Three", "Shift");
   await page.getByRole("button", { name: "Note", exact: true }).click();
   const field = page.getByLabel("Note text");
   await field.fill("hello");
