@@ -61,10 +61,11 @@ export function useCanvasMenu({ nodes, mark, folder, folders, editing, setEditin
     { label: "New folder", run: () => void organize.group(ids) },
   ];
   const itemsOf = ({ x, y, ids: asked, part, move }: Menu): MenuItem[] => {
+    const mac = navigator.platform.startsWith("Mac");
     if (asked.length === 0) return [
       { label: "Add note here", run: () => noteAt({ x, y }) },
       ...(folder === null ? [{ label: "New folder here", run: () => void organize.group([], flow.screenToFlowPosition({ x, y })) }] : [{ label: "Back to the canvas", keys: "esc", run: () => go(null) }]),
-      ...(all.length > 1 ? [{ label: "Select all", keys: "⌘A", run: () => mark(() => true) }, { label: "Tidy up", run: () => organize.tidyUp(all) }] : []),
+      ...(all.length > 1 ? [{ label: "Select all", keys: mac ? "⌘A" : "Ctrl+A", run: () => mark(() => true) }, { label: "Tidy up", run: () => organize.tidyUp(all) }] : []),
       { label: "Show whole canvas", run: () => frame() },
     ];
     // The agent may have deleted some of them since.
@@ -79,7 +80,7 @@ export function useCanvasMenu({ nodes, mark, folder, folders, editing, setEditin
     if (kind === "folder" && !many) return [
       { label: "Open", keys: "↵", bar: true, run: () => go(id) },
       { label: "Rename", keys: "F2", bar: true, run: () => setEditing(id) },
-      { label: "Take apart", keys: "⇧⌘G", run: () => organize.ungroup(id) },
+      { label: "Take apart", keys: mac ? "⇧⌘G" : "Ctrl+Shift+G", run: () => organize.ungroup(id) },
       remove,
     ];
     const chooseFolder = (from?: HTMLElement) => {
@@ -94,7 +95,7 @@ export function useCanvasMenu({ nodes, mark, folder, folders, editing, setEditin
       ]),
       ...(part ? [{ label: "Comment", run: () => void comment(part) }] : []),
       ...(withFolder ? [] : [
-        ...(many ? [{ label: "New folder", keys: "⌘G", bar: true, run: () => void organize.group(ids) }] : []),
+        ...(many ? [{ label: "New folder", keys: mac ? "⌘G" : "Ctrl+G", bar: true, run: () => void organize.group(ids) }] : []),
         { label: "Move to…", bar: true, run: chooseFolder },
       ]),
       ...(many ? [{ label: "Tidy up", bar: true, run: () => organize.tidyUp(ids) }] : []),

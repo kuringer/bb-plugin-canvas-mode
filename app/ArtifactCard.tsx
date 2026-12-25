@@ -47,7 +47,10 @@ export function Note({ artifact, editing, onClose }: { artifact: Artifact; editi
   save.current = () => {
     queue.current = queue.current.then(async () => {
       const now = latest.current;
-      if (now === base.current.text) return true;
+      if (now === base.current.text) {
+        setFailed(false);
+        return true;
+      }
       try {
         const saved = await saveNote(base.current.id, base.current.rev, now);
         // Another id = the agent rewrote the note meanwhile and this text went on as a new note.
@@ -94,6 +97,7 @@ export function Note({ artifact, editing, onClose }: { artifact: Artifact; editi
       onChange={(e) => setText(e.target.value)}
       onBlur={onClose}
       onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return;
         if (e.key === "Escape" || (e.key === "Enter" && (e.metaKey || e.ctrlKey))) {
           e.preventDefault();
           e.stopPropagation();

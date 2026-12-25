@@ -76,7 +76,7 @@ export const MIN_W = 140;
 export const MIN_H = 80;
 /** Every folder has the same size. */
 const FOLDER = { w: 190, h: 156 };
-const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
+export const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 const lines = (text: string, perLine: number) => text.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / perLine)), 0);
 
 /** Card size when the agent gives none: tall enough to show the content without a scrollbar, up to a cap. */

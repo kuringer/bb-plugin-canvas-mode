@@ -101,9 +101,10 @@ export function useOrganize({ client, threadId, folder, snapshot, setNodes, setE
       return here ? client.call("arrange", { threadId, items: [here] }) : s;
     }).then(() => true, fail("It was not put back"));
     undo.push({ ids: [id], done, surface: folder.current, back: () => run(() => client.call("remove", { threadId, ids: [id] })) });
-    if (!(await done) || here) return;
-    const now = card(id);
+    const ok = await done;
+    const now = ok && !here && card(id);
     if (now) say(`Put back: ${label([id])}`, "Show", () => go(now.parent, [id]));
+    return ok;
   }, [client, threadId, folder, run, fail, undo, card, label, say, go]);
 
   const empty = useCallback(async (ids: string[]) => {

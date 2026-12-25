@@ -1,5 +1,5 @@
 // Which arrows a surface shows and where they run. An arrow belongs to its cards: a card in a folder is reached at the folder.
-import type { Artifact, Box, Link } from "../shared/model";
+import { type Artifact, type Box, clamp, type Link } from "../shared/model";
 
 export const keyOf = (from: string, to: string) => `${from}>${to}`;
 /** 1 line on the surface. `links` = the arrows it stands for: more cards of a folder may lead to the same card. */
@@ -48,7 +48,6 @@ export type Path = {
   words: "on" | "below" | "right" | "above" | "left";
 };
 
-const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 const cubic = (p: readonly [Point, Point, Point, Point], t: number): Point => {
   const u = 1 - t, k = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t] as const;
   const sum = (of: (q: Point) => number) => k[0] * of(p[0]) + k[1] * of(p[1]) + k[2] * of(p[2]) + k[3] * of(p[3]);

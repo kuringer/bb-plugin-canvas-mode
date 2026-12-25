@@ -1,8 +1,8 @@
 // Arrows between the cards of a surface. The lines lie under the cards, the words and the dots to pull an arrow from above
 // them. Not edges of React Flow: those need handles inside every card and know nothing about cards in folders.
 import { useReactFlow, useViewportStore, ViewportPortal, type XYPosition } from "@xyflow/react";
-import { type CSSProperties, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
-import { type Box, LABEL_MAX } from "../shared/model";
+import { type CSSProperties, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { type Box, clamp, LABEL_MAX } from "../shared/model";
 import { nameOf } from "./Content";
 import { useHost } from "./host";
 import { keyOf, type Path, pathOf, type Shown } from "./linkPath";
@@ -119,9 +119,8 @@ function Pull({ pulled, box, root, handsOn, onEnd }: { pulled: Pulled; box(id: s
     return () => { controller.abort(); cancelAnimationFrame(frame); };
   }, [flow, pulled, root, handsOn]);
   const from = box(pulled.from);
-  if (!now) return null;
+  if (!now || !from) return null;
   const to = now.to === null ? null : box(now.to);
-  if (!from) return null;
   return (
     <>
       <svg className="p-link-pulled" aria-hidden><Line path={pathOf(from, to ?? { x: now.x, y: now.y, w: 0, h: 0 })} /></svg>
@@ -133,6 +132,16 @@ function Pull({ pulled, box, root, handsOn, onEnd }: { pulled: Pulled; box(id: s
 /** The words on an arrow. Selected: what can be done with it. */
 function Words({ shown, path, actions }: { shown: Shown; path: Path; actions: LinkActions }) {
   const { Icon } = useHost();
+  const flow = useReactFlow();
+  const reveal = useCallback((field: HTMLInputElement | null) => {
+    const area = field?.closest(".p-canvas")?.getBoundingClientRect();
+    if (!field || !area) return;
+    const r = field.getBoundingClientRect(), view = flow.getViewport();
+    const dx = clamp(0, area.left + 8 - r.left, area.right - 8 - r.right);
+    const dy = clamp(0, area.top + 8 - r.top, area.bottom - 8 - r.bottom);
+    if (dx || dy) void flow.setViewport({ ...view, x: view.x + dx, y: view.y + dy });
+    field.focus({ preventScroll: true });
+  }, [flow]);
   const on = actions.selected?.key === shown.key;
   const [first] = shown.links;
   const many = shown.links.length > 1;
@@ -150,8 +159,7 @@ function Words({ shown, path, actions }: { shown: Shown; path: Path; actions: Li
     <div className="p-link-words nopan nodrag" data-selected={on || undefined} data-place={path.words} style={{ left: path.mid.x, top: path.mid.y }}>
       {editing ? (
         <input
-          // biome-ignore lint/a11y/noAutofocus: the user asked to write here
-          autoFocus
+          ref={reveal}
           aria-label="Words on the arrow"
           placeholder="A few words"
           maxLength={LABEL_MAX}
