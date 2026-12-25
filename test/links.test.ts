@@ -201,6 +201,17 @@ it("an arrow is refused in the whole call, and drawn again it is the agent's", a
   expect(await links(h)).toMatchObject([{ from: b, to: a, madeBy: "agent" }]);
 });
 
+it("only the owning thread can acknowledge the removal of an arrow", async () => {
+  const h = await host();
+  const [from, to] = await cards(h);
+  const items = [{ from, to }];
+  await h.tool("canvas_mode_link", { items });
+  await h.rpc("unlink", { links: items });
+  const other = await h.tool("canvas_mode_link", { items }, "thr_other");
+  expect.soft(other).toMatchObject({ error: true, text: expect.stringContaining("not on this thread") });
+  expect(await told(h)).toContain(`- ${from} -> ${to}`);
+});
+
 it("an arrow the agent has read is refused after the user removes it", async () => {
   const h = await host();
   const [a, b] = await cards(h);

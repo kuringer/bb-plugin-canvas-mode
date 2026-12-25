@@ -284,7 +284,8 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
       change(threadId, () => delivered(threadId, version, selected, ids));
     },
     finishTurn(threadId: string, failed: boolean, request?: string) {
-      if (!workingOf(threadId).length && !comments.hasOpen(threadId)) return;
+      // A failed start may precede the receipt that would mark a selection as working.
+      if (failed ? !canvas(threadId) : !workingOf(threadId).length && !comments.hasOpen(threadId)) return;
       return change(threadId, (v) => {
         db.prepare("UPDATE canvases SET working = '[]', ended_version = ? WHERE thread_id = ?").run(v, threadId);
         return comments.finish(threadId, v, failed, request) ? v : undefined;

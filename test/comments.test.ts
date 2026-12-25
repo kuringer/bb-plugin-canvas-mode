@@ -106,6 +106,21 @@ it.each(["failed", "interrupted"])("returns even partly changed cards to draft a
   expect((await h.compose()).text).toContain("Edit this");
 });
 
+it("a late receipt after a failed start cannot mark a selection in the next turn", async () => {
+  h = await host();
+  const { id } = await h.rpc<Artifact>("addNote", { text: "Selected", x: 0, y: 0 });
+  const selected = [id];
+  const { version } = await h.compose(selected);
+  h.state.status = "error";
+  await h.harness.behavior.emitThreadEvent("thread.failed", {
+    thread: makeThreadResponse({ id: T, status: "error" }), error: "Environment preparation failed",
+  });
+  await h.rpc("sent", { version, selected, sequence: 10 });
+  h.state.status = "active";
+  await h.harness.behavior.emitThreadEvent("thread.active", { thread: makeThreadResponse({ id: T, status: "active" }) });
+  expect(await h.rpc("open")).toMatchObject({ working: [] });
+});
+
 it("accepts delivery into a running turn when the previous idle raced compose", async () => {
   const id = await setupDraft();
   const request = await h.compose();

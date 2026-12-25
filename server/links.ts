@@ -22,13 +22,13 @@ export function linksOf({ db, liveRow, change }: Deps) {
   const both = `l.thread_id = ? AND ${alive("from_id")} AND ${alive("to_id")}`;
   const select = `SELECT from_id AS "from", to_id AS "to", label, made_by AS madeBy FROM links l WHERE ${both}`;
   const list = (threadId: string) => db.prepare(`${select} AND l.gone = 0 ORDER BY l.rowid`).all(threadId) as Link[];
-  const row = ({ from, to }: Ends) => db.prepare("SELECT * FROM links WHERE from_id = ? AND to_id = ?").get(from, to) as LinkRow | undefined;
+  const row = (threadId: string, { from, to }: Ends) => db.prepare("SELECT * FROM links WHERE thread_id = ? AND from_id = ? AND to_id = ?").get(threadId, from, to) as LinkRow | undefined;
 
   function put(threadId: string, version: number, { from, to, label: words }: Ends & { label: string }, by: Actor) {
     if (from === to) throw new CanvasError("An arrow needs 2 different cards.");
     liveRow(threadId, from);
     liveRow(threadId, to);
-    const was = row({ from, to });
+    const was = row(threadId, { from, to });
     const label = words.replace(/\s+/g, " ").trim();
     const mine: string[] = JSON.parse(was?.agent_words ?? "[]");
     // The author is who wrote the words. An undo sends old words of the agent back in the user's name: they stay the agent's.
@@ -53,9 +53,9 @@ export function linksOf({ db, liveRow, change }: Deps) {
     edit: (threadId: string, items: readonly (Ends & { label?: string; remove?: true })[]): Ends[] =>
       change(threadId, (v) => {
         // For the whole list first: a second item for the same arrow must not draw it.
-        const refused = new Set(items.filter((i) => { const was = row(i); return !i.remove && !!was?.gone && was.known !== null; }));
+        const refused = new Set(items.filter((i) => { const was = row(threadId, i); return !i.remove && !!was?.gone && was.known !== null; }));
         // Told once, by the answer to this call: when the user then asks for the arrow, the agent can draw it.
-        for (const { from, to } of refused) db.prepare("UPDATE links SET known = NULL, offered = '[]' WHERE from_id = ? AND to_id = ?").run(from, to);
+        for (const { from, to } of refused) db.prepare("UPDATE links SET known = NULL, offered = '[]' WHERE thread_id = ? AND from_id = ? AND to_id = ?").run(threadId, from, to);
         return items.filter((i) => {
           if (refused.has(i)) return true;
           const now = list(threadId).find((l) => l.from === i.from && l.to === i.to);
@@ -80,7 +80,7 @@ export function linksOf({ db, liveRow, change }: Deps) {
     /** A message composed at `version` says this. Kept until it reaches the agent: meanwhile the arrows, and which of them are seen, can change. */
     offer: (threadId: string, version: number, { drawn, removed }: UserLinks) => db.transaction(() => {
       for (const l of [...drawn, ...removed.map((r) => ({ ...r, label: null }))]) {
-        const offers = (JSON.parse(row(l)?.offered ?? "[]") as Offer[]).filter(([v]) => v !== version);
+        const offers = (JSON.parse(row(threadId, l)?.offered ?? "[]") as Offer[]).filter(([v]) => v !== version);
         db.prepare("UPDATE links SET offered = ? WHERE thread_id = ? AND from_id = ? AND to_id = ?").run(JSON.stringify([...offers, [version, l.label]]), threadId, l.from, l.to);
       }
     })(),
