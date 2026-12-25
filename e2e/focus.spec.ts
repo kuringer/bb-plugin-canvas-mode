@@ -120,10 +120,14 @@ test("after a click elsewhere in bb the keys do not belong to the canvas", async
 test("with the focus nowhere the full view knows only undo and Escape", async ({ page }) => {
   const a = await start(page, cards);
   await moveAlpha(page, a);
-  await node(page, "Beta").locator(".p-head").dblclick();
   const full = page.locator(".p-full");
-  await expect(full).toContainText("2 / 2");
-  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  const openBeta = async () => {
+    await node(page, "Beta").locator(".p-head").dblclick();
+    await expect(full).toContainText("2 / 2");
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await expect(page.locator("body")).toBeFocused();
+  };
+  await openBeta();
   for (const key of ["ControlOrMeta+a", "ControlOrMeta+g", "F2", "Backspace"]) await page.keyboard.press(key);
   await expect(full).toBeVisible();
   await expect(page.locator(".react-flow__node.selected")).toHaveCount(1);
@@ -132,6 +136,10 @@ test("with the focus nowhere the full view knows only undo and Escape", async ({
   // 1 press leaves only the full view, the card stays marked.
   await expect(page.locator(".react-flow__node.selected")).toHaveCount(1);
   await expect(nodes(page)).toHaveCount(2);
+  await openBeta();
+  await undo(page);
+  await alphaIsBack(a);
+  await expect(full).toHaveCount(0);
 });
 
 test("the trash calls a note by its first words", async ({ page }) => {

@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { expect, type Locator, test } from "@playwright/test";
-import { card, idOf, settled, start } from "./actions";
+import { box, card, drag, idOf, settled, start } from "./actions";
 
 const clip = fileURLToPath(new URL("./fixtures/clip.webm", import.meta.url));
 const film = (name: string, x: number) => ({ name, video: clip, x, y: 0, w: 480, h: 306 });
@@ -40,12 +40,11 @@ test("keys of a playing video are its own, a drag over it does not move the card
   const video = one.locator("video");
   await one.getByRole("button", { name: "Play One" }).click();
   await expect.poll(() => playing(video)).toBe(true);
-  const before = await one.boundingBox();
+  const before = await box(one);
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Space");
   await expect.poll(() => playing(video)).toBe(false);
-  if (!before) throw new Error("no card");
   const x = before.x + before.width / 2, y = before.y + before.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.down();
@@ -53,10 +52,7 @@ test("keys of a playing video are its own, a drag over it does not move the card
   await page.mouse.up();
   expect(await one.boundingBox()).toEqual(before);
   // The head still moves it.
-  await page.mouse.move(before.x + 40, before.y + 8);
-  await page.mouse.down();
-  await page.mouse.move(before.x + 120, before.y + 60, { steps: 4 });
-  await page.mouse.up();
+  await drag(page, "One", 80, 52);
   await expect.poll(async () => (await one.boundingBox())?.x).not.toBe(before.x);
 });
 
@@ -101,6 +97,12 @@ test("a comment holds the place and the moment", async ({ page }) => {
 
 test("the chat and the trash show a still picture", async ({ page }) => {
   const agent = await start(page, [film("One", 0)]);
+  await page.goto(`${page.url()}&chat`);
+  const preview = page.locator(".p-chat .p-thumb video");
+  await expect(preview).toBeVisible();
+  await expect.poll(() => preview.evaluate((v: HTMLVideoElement) => v.readyState >= 2 && { paused: v.paused, controls: v.controls }))
+    .toEqual({ paused: true, controls: false });
+  await page.goBack();
   await agent.tool("canvas_mode_delete", { ids: [await idOf(page, "One")] });
   await page.getByRole("button", { name: /^Trash/ }).click();
   await expect(page.locator(".p-trash .p-thumb video")).toHaveCount(1);

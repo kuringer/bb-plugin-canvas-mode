@@ -212,12 +212,9 @@ test("full view: one card, arrows, the message is about it, Escape goes back", a
   const about = page.getByRole("list", { name: "Message is about" });
   await expect(about.getByRole("listitem")).toHaveCount(1);
   await expect(about).toContainText("Beta");
-  await page.getByLabel("Message", { exact: true }).fill("Shorter");
-  await page.getByRole("button", { name: "Send" }).click();
-  await expect(page.getByLabel("Message", { exact: true })).toHaveValue("");
-  const sent = (await a.state()).sent.at(-1)?.input.find((i) => i.visibility === "agent-only")?.text ?? "";
+  const { context: sent } = await a.say("Shorter");
   expect(sent).toContain('"Beta"');
-  expect(sent).not.toContain("Body of Alpha");
+  expect(sent).not.toMatch(/"(?:Alpha|Gamma)"/);
   // The card stays in front of the user while the agent works on it.
   await expect(full).toContainText("Body of Beta");
   await page.locator(".p-full-area").focus();
@@ -235,10 +232,7 @@ test("a message from an open folder tells the agent where to put new cards; one 
   await makeFolder(page, ["Alpha"], "Box");
   await page.keyboard.press("Enter");
   await expect(heads(page)).toHaveCount(1);
-  await page.getByLabel("Message", { exact: true }).fill("Another one");
-  await page.getByRole("button", { name: "Send" }).click();
-  await expect(page.getByLabel("Message", { exact: true })).toHaveValue("");
-  const sent = (await a.state()).sent.at(-1)?.input.find((i) => i.visibility === "agent-only")?.text ?? "";
+  const { context: sent } = await a.say("Another one");
   const id = sent.match(/in: "(\w+)"/)?.[1];
   expect(sent).toMatch(/inside the folder \w+ "Box"/);
   await a.tool("canvas_mode_create", { name: "Delta", text: "Body of Delta", in: id });
