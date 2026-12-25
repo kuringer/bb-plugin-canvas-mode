@@ -1,7 +1,7 @@
 // Folders and the trash. A folder is an artifact without content; `parent` of a card says which surface it lies on.
 // All writes run inside the store's versioned transaction.
 import { type Actor, type Artifact, type Box, defaultSize, overlaps, placeFree, type Trashed } from "../shared/model";
-import { CanvasError, type Db, type Footprint, type NewArtifact, type Row, toArtifact } from "./db";
+import { CanvasError, type CardName, type Db, type Footprint, type NewArtifact, type Row, toArtifact } from "./db";
 
 type Deps = {
   db: Db;
@@ -57,6 +57,10 @@ export function foldersOf({ db, row, liveRow, folder, surface, insert, setTitle,
 
   return {
     put, trash,
+    deleted: (threadId: string, sent: number) => db.prepare(`
+      SELECT id, title, kind, rev, user_seq FROM artifacts WHERE thread_id = ? AND user_seq > ? AND deleted_by = 'user'
+      UNION ALL SELECT id, title, kind, rev, user_seq FROM pending_deletions WHERE thread_id = ? ORDER BY user_seq`)
+      .all(threadId, sent, threadId) as CardName[],
     trashed: (threadId: string) => (db.prepare(`SELECT count(*) AS n FROM artifacts a WHERE thread_id = ? AND deleted_at IS NOT NULL
       AND (kind != 'folder' OR EXISTS (SELECT 1 FROM artifacts c WHERE c.parent = a.id AND c.deleted_at IS NULL))`).get(threadId) as { n: number }).n,
     /** The new folder takes the place of the cards, or the closest free one. */
@@ -97,7 +101,12 @@ export function foldersOf({ db, row, liveRow, folder, surface, insert, setTitle,
           out.set(id, r);
           if (r.kind === "folder") for (const c of db.prepare("SELECT * FROM artifacts WHERE parent = ?").all(id) as Row[]) out.set(c.id, c);
         }
+        // A message already in flight can acknowledge the deletion by its original sequence.
+        const remember = db.prepare(`INSERT INTO pending_deletions (thread_id, id, title, kind, rev, user_seq)
+          SELECT thread_id, id, title, kind, rev, user_seq FROM artifacts JOIN canvases USING (thread_id)
+          WHERE id = ? AND deleted_by = 'user' AND user_seq > sent_version`);
         for (const id of out.keys()) {
+          remember.run(id);
           forgetCard(id);
           db.prepare("DELETE FROM artifacts WHERE id = ?").run(id);
         }

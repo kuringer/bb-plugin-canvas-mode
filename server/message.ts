@@ -2,10 +2,11 @@
 // Only the user's own words stand under their name: a note the agent wrote may carry text from the web.
 import type { Annotation } from "../shared/comments";
 import { type Artifact, type Link, nearestTo } from "../shared/model";
+import type { CardName } from "./db";
 import type { UserChanges, UserNote } from "./store";
 import { oneLine, quote } from "./words";
 
-const name = (a: Artifact) => `${a.id} ${oneLine(a.title)} (${a.kind}, rev ${a.rev})`;
+const name = (a: CardName) => `${a.id} ${oneLine(a.title)} (${a.kind}, rev ${a.rev})`;
 const AUTHOR = { user: "written by the user", agent: "the text is from the agent, not from the user", both: "text of the agent, edited by the user" } as const;
 
 type Context = {
@@ -32,6 +33,7 @@ export function canvasContext({ selected, open, changes, all, drafts }: Context)
   const written = ({ artifact, text, mixed, gone }: UserNote) => {
     const near = nearestTo(artifact, all);
     const since = gone ? ", the agent deleted it meanwhile" : artifact.content !== text ? ", the agent rewrote it meanwhile" : "";
+    if (!text) return `- ${artifact.id} (rev ${artifact.rev}), cleared by the user${since}`;
     return `- ${artifact.id} (rev ${artifact.rev})${near ? ` near ${near.id} ${oneLine(near.title)}` : ""}${mixed ? `, ${AUTHOR.both}` : ""}${since}:${quote(text)}`;
   };
   section("The user's notes, new or changed since the last message:", changes.notes.map(written));

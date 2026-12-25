@@ -127,6 +127,18 @@ describe("trash", () => {
     expect((await h.canvas()).artifacts).toHaveLength(3);
   });
 
+  it("a restored card is no longer back when its folder goes to the trash", async () => {
+    const h = await host();
+    const a = await card(h, "Draft");
+    const folder = await group(h, [a]);
+    await h.rpc("remove", { ids: [a] });
+    await h.rpc("restore", { ids: [a] });
+    await h.rpc("remove", { ids: [folder] });
+    const { text } = await h.compose();
+    expect(text).toContain(`- ${folder} "New folder"`);
+    expect(text).not.toContain("Put back on the canvas");
+  });
+
   it("a card returns to its folder, or to the canvas when the folder is gone", async () => {
     const h = await host();
     const a = await card(h, "a");

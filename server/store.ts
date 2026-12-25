@@ -1,29 +1,23 @@
 // The canvas of each thread in the plugin's own database. Content (`rev`) and layout are separate writes:
 // the agent changing an artifact never moves it, and the user moving it never touches its content.
-import { randomBytes } from "node:crypto";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { Draft } from "../shared/comments";
 import { type Actor, type Artifact, type Box, defaultSize, MIN_H, MIN_W, placeFree, type Snapshot } from "../shared/model";
 import { commentsOf } from "./comments";
-import { CanvasError, type Db, type Footprint, LIVE, MissingArtifact, type NewArtifact, type Row, toArtifact } from "./db";
+import { CanvasError, type CardName, type Db, type Footprint, LIVE, MissingArtifact, type NewArtifact, newId, type Row, toArtifact } from "./db";
 import { foldersOf } from "./folders";
 import { linksOf, type UserLinks } from "./links";
 import { MIGRATIONS } from "./migrations";
 
 type CanvasRow = { thread_id: string; enabled: number; version: number; sent_version: number; working: string; ended_version: number; reload: number };
 
-/** Lowercase without look-alikes, first char is a letter: easy for the agent to repeat. */
-const newId = () => {
-  const abc = "abcdefghjkmnpqrstuvwxyz23456789";
-  return [...randomBytes(5)].map((b, i) => abc[b % (i ? abc.length : 23)]).join("");
-};
 /** One line: a title goes into lists for the agent, where a new line would start a made-up entry. */
 const titleOf = (s: string) => s.replace(/\s+/g, " ").trim() || "Untitled";
 const sizeOf = (b: { w: number; h: number }) => ({ w: Math.max(MIN_W, Math.round(b.w)), h: Math.max(MIN_H, Math.round(b.h)) });
 
 /** `text` = what the user saved (`mixed` = over a text of the agent); `artifact` differs when the agent rewrote or deleted the note since. */
 export type UserNote = { artifact: Artifact; text: string; mixed: boolean; gone: boolean };
-export type UserChanges = { version: number; notes: UserNote[]; deleted: Artifact[]; restored: Artifact[]; links: UserLinks };
+export type UserChanges = { version: number; notes: UserNote[]; deleted: CardName[]; restored: Artifact[]; links: UserLinks };
 
 export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId: string) => void) {
   const db: Db = bb.storage.database();
@@ -69,8 +63,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
     const size = sizeOf(a.kind === "folder" ? base : { w: a.w ?? base.w, h: a.h ?? base.h });
     const parent = a.parent ? folder(threadId, a.parent) : null;
     const at = a.x === undefined || a.y === undefined ? placeFree(surface(threadId, parent), size) : { x: Math.round(a.x), y: Math.round(a.y) };
-    let id = newId();
-    while (db.prepare("SELECT 1 FROM artifacts WHERE id = ?").get(id)) id = newId();
+    const id = newId(db);
     db.prepare(
       `INSERT INTO artifacts (id, thread_id, parent, kind, title, content, x, y, w, h, placed_by, created_by, user_seq, user_text, agent_rev, user_mixed, created_at, updated_at)
        VALUES (@id, @threadId, @parent, @kind, @title, @content, @x, @y, @w, @h, @by, @by, @userSeq, @userText, @agentRev, @mixed, @at, @at)`,
@@ -84,7 +77,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
   }
 
   const setContent = (id: string, title: string, content: string) =>
-    db.prepare("UPDATE artifacts SET title = ?, content = ?, rev = rev + 1, updated_at = ? WHERE id = ?").run(titleOf(title), content, Date.now(), id);
+    db.prepare("UPDATE artifacts SET title = ?, content = ?, body_rev = rev + 1, rev = rev + 1, updated_at = ? WHERE id = ?").run(titleOf(title), content, Date.now(), id);
   const setTitle = (id: string, title: string) => db.prepare("UPDATE artifacts SET title = ?, rev = rev + 1, updated_at = ? WHERE id = ?").run(titleOf(title), Date.now(), id);
   const setWorking = (threadId: string, ids: readonly string[]) => db.prepare("UPDATE canvases SET working = ? WHERE thread_id = ?").run(JSON.stringify(ids), threadId);
   const workingOf = (threadId: string) => JSON.parse(canvas(threadId)?.working ?? "[]") as string[];
@@ -93,6 +86,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
     // A provider retry carries the original request, not notes written during the failed turn.
     if (!retryOf) {
       db.prepare("UPDATE canvases SET sent_version = max(sent_version, ?) WHERE thread_id = ?").run(version, threadId);
+      db.prepare("DELETE FROM pending_deletions WHERE thread_id = ? AND user_seq <= ?").run(threadId, version);
       links.told(threadId, version);
     }
     const cards = comments.sent(threadId, version, ids, retryOf);
@@ -168,8 +162,10 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
       change(threadId, () => {
         const r = liveRow(threadId, id);
         if (r.rev !== rev) throw new CanvasError(`Artifact ${id} changed meanwhile (rev ${r.rev}, you have ${rev}). Read it with canvas_mode_read and redo the change.`);
-        setContent(id, patch.title ?? r.title, patch.content ?? r.content);
-        if (patch.content !== undefined && patch.content !== r.content) {
+        const title = patch.title ?? r.title;
+        if (patch.content === undefined || patch.content === r.content) setTitle(id, title);
+        else {
+          setContent(id, title, patch.content);
           comments.contentChanged(id, true, previousFile);
           db.prepare("UPDATE artifacts SET agent_rev = coalesce(agent_rev, rev), changes = json_insert(changes, '$[#]', ?) WHERE id = ?").run(Date.now(), id);
         }
@@ -187,14 +183,14 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
         if (r.kind !== "note") throw new CanvasError(`${id} is not a note.`);
         const mixed = r.agent_rev !== null && r.agent_rev <= baseRev;
         const lost = gone(threadId, r);
-        if (lost || (r.rev !== baseRev && r.content !== text)) {
+        if (lost || ((baseRev < r.body_rev || baseRev > r.rev) && r.content !== text)) {
           const parent = r.parent !== null && row(threadId, r.parent).deleted_at === null ? r.parent : null;
           return insert(threadId, { kind: "note", title: r.title, content: text, parent, x: r.x + r.w + 16, y: r.y, w: r.w, h: r.h }, "user", v, mixed);
         }
         if (r.content !== text) {
           setContent(id, r.title, text);
           comments.contentChanged(id, false);
-          db.prepare("UPDATE artifacts SET user_seq = ?, user_text = ?, user_mixed = ? WHERE id = ?").run(v, text, mixed ? 1 : 0, id);
+          db.prepare("UPDATE artifacts SET user_seq = ?, user_text = ?, user_mixed = ?, user_cleared = ? WHERE id = ?").run(v, text, mixed ? 1 : 0, text === "" ? 1 : 0, id);
         }
         return toArtifact(row(threadId, id));
       }),
@@ -238,19 +234,20 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
         comments.checkLimit(threadId);
       }),
 
-    /** Notes the user added or changed and artifacts they deleted since the last message from the canvas. */
+    /** Notes and card changes since the last delivered canvas message, plus arrow changes not known to the agent. */
     userChanges(threadId: string): UserChanges {
       const c = canvas(threadId);
-      const rows = db.prepare("SELECT * FROM artifacts WHERE thread_id = ? AND user_seq > ? ORDER BY user_seq").all(threadId, c?.sent_version ?? 0) as Row[];
+      const sent = c?.sent_version ?? 0;
+      const rows = db.prepare("SELECT * FROM artifacts WHERE thread_id = ? AND user_seq > ? AND deleted_by IS NOT 'user' ORDER BY user_seq").all(threadId, sent) as Row[];
       const folderDeletedByUser = (r: Row) => r.parent !== null && row(threadId, r.parent).deleted_by === "user";
       return {
         version: c?.version ?? 0,
         // A note in a folder the user deleted went with it. A folder the agent deleted takes no words of the user along.
-        notes: rows.filter((r) => r.user_text && r.deleted_by !== "user" && !folderDeletedByUser(r)).map((r) => ({
+        notes: rows.filter((r) => (r.user_text || r.user_cleared) && !folderDeletedByUser(r)).map((r) => ({
           artifact: toArtifact(r), text: r.user_text ?? "", mixed: r.user_mixed === 1, gone: gone(threadId, r),
         })),
-        deleted: rows.filter((r) => r.deleted_by === "user").map(toArtifact),
-        restored: rows.filter((r) => r.user_text === null && r.deleted_at === null).map(toArtifact),
+        deleted: folders.deleted(threadId, sent),
+        restored: rows.filter((r) => r.user_text === null && !gone(threadId, r)).map(toArtifact),
         links: links.byUser(threadId),
       };
     },
@@ -311,6 +308,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
       db.transaction(() => {
         comments.forget(threadId);
         db.prepare("DELETE FROM links WHERE thread_id = ?").run(threadId);
+        db.prepare("DELETE FROM pending_deletions WHERE thread_id = ?").run(threadId);
         db.prepare("DELETE FROM artifacts WHERE thread_id = ?").run(threadId);
         db.prepare("DELETE FROM canvases WHERE thread_id = ?").run(threadId);
       })();

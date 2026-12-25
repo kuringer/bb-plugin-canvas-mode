@@ -39,4 +39,13 @@ export const MIGRATIONS = [
   "UPDATE canvases SET reload = 1 WHERE enabled = 1",
   // JSON [version, words or null = removed][]: what messages on their way to the agent say about the arrow.
   "ALTER TABLE links ADD COLUMN offered TEXT NOT NULL DEFAULT '[]'",
+  "ALTER TABLE artifacts ADD COLUMN body_rev INTEGER NOT NULL DEFAULT 1",
+  // Before this migration a rename was indistinguishable from a rewrite.
+  "UPDATE artifacts SET body_rev = rev WHERE rev > 1",
+  "ALTER TABLE artifacts ADD COLUMN user_cleared INTEGER NOT NULL DEFAULT 0",
+  `CREATE TABLE pending_deletions (
+    thread_id TEXT NOT NULL, id TEXT PRIMARY KEY, title TEXT NOT NULL,
+    kind TEXT NOT NULL, rev INTEGER NOT NULL, user_seq INTEGER NOT NULL
+  )`,
+  "CREATE INDEX pending_deletions_thread ON pending_deletions (thread_id, user_seq)",
 ];
