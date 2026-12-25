@@ -52,8 +52,8 @@ An arrow follows its cards. When a card lies in a folder, the canvas shows a das
 
 **When you open a canvas** (bb's settings, Canvas Mode):
 
-- **Go back to where I left off** (default): the same view, the same open folder and the same card in the full view. New cards of the agent out of sight are announced, with a button that takes you to them.
-- **Show the whole canvas**: always all cards.
+- **Where I left off** (default): the same view, the same open folder and the same card in the full view. New cards of the agent out of sight are announced, with a button that takes you to them.
+- **The whole canvas**: always all cards.
 
 Each browser remembers its own places, for the last 200 threads. A click on a card in the chat always goes to that card.
 

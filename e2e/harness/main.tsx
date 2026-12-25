@@ -1,4 +1,4 @@
-// The real canvas page with stand-ins for what bb provides (composer, timeline, icons). ?t=<thread id>, &chat = come from the chat, &whole = the setting "Show the whole canvas".
+// The real canvas page with stand-ins for what bb provides (composer, timeline, icons). ?t=<thread id>, &chat = come from the chat, &whole = the setting "The whole canvas".
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";

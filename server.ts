@@ -19,7 +19,7 @@ export default function plugin(bb: BbPluginApi) {
       label: "When you open a canvas",
       description: "A canvas you have not opened in this browser yet is always shown whole.",
       options: ["last", "whole"],
-      experimental_optionLabels: { last: "Go back to where I left off", whole: "Show the whole canvas" },
+      experimental_optionLabels: { last: "Where I left off", whole: "The whole canvas" },
       default: "last",
     },
   });
