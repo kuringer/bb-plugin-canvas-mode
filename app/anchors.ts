@@ -1,6 +1,7 @@
 // The place of a comment: what lies under the pointer, its address and quote, and finding it again after a change.
 import { type Anchor, QUOTE_MAX } from "../shared/comments";
 import type { Artifact, Box } from "../shared/model";
+import { audioTime } from "./Audio";
 import { type Point, probe } from "./pageBridge";
 
 export type Hit = { anchor: Anchor; boxes: Box[] };
@@ -21,7 +22,7 @@ export function geometry(card: HTMLElement) {
   const zoom = r.width / card.offsetWidth || 1;
   const local = (rect: DOMRect): Box => ({ x: (rect.left - r.left) / zoom, y: (rect.top - r.top) / zoom, w: rect.width / zoom, h: rect.height / zoom });
   const image = card.querySelector("img.p-image,video.p-video");
-  const area = local((image ?? card.querySelector(".p-frame,.p-body") ?? card).getBoundingClientRect());
+  const area = local((image ?? card.querySelector(".p-wave") ?? card.querySelector(".p-frame,.p-body") ?? card).getBoundingClientRect());
   const [width, height] = image instanceof HTMLImageElement ? [image.naturalWidth, image.naturalHeight] : image instanceof HTMLVideoElement ? [image.videoWidth, image.videoHeight] : [0, 0];
   if (width) {
     const fit = Math.min(area.w / width, area.h / height);
@@ -95,6 +96,15 @@ export async function pick({ card, artifact }: Location, target: Element, to: Po
   const x = percent(p.x / g.area.w), y = percent(p.y / g.area.h);
   const base = { x, y, rev: artifact.rev };
   const frame = card.querySelector<HTMLIFrameElement>(".p-frame");
+  if (artifact.kind === "audio" && target.matches(".p-shield")) {
+    const player = card.querySelector("audio");
+    if (!player || !Number.isFinite(player.duration) || !player.duration) return null;
+    // On the waveform pick the indicated moment; elsewhere use the paused playhead.
+    const over = p.x >= 0 && p.x <= g.area.w && p.y >= 0 && p.y <= g.area.h;
+    const time = over ? player.duration * p.x / g.area.w : player.currentTime;
+    const at = { x: percent(time / player.duration), y: 50 };
+    return { anchor: { ...at, rev: artifact.rev, kind: "point", key: "", label: `Sound at ${audioTime(time)}`, quote: "" }, boxes: g.dot(at) };
+  }
   if (frame || artifact.kind === "image" || artifact.kind === "video") {
     if (!target.matches(".p-shield,.p-image")) return null;
     if (frame) {

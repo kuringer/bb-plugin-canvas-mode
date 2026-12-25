@@ -9,7 +9,7 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   reporter: [["list"]],
   timeout: 20_000,
-  use: { baseURL: `http://127.0.0.1:${PORT}`, headless: true, locale: "en-US", viewport: { width: 1280, height: 800 }, trace: "retain-on-failure" },
+  use: { baseURL: `http://127.0.0.1:${PORT}`, headless: true, launchOptions: { args: ["--mute-audio"] }, locale: "en-US", viewport: { width: 1280, height: 800 }, trace: "retain-on-failure" },
   webServer: {
     command: `vite --config e2e/vite.config.ts --port ${PORT} --host 127.0.0.1`,
     url: `http://127.0.0.1:${PORT}`,

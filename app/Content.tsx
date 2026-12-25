@@ -2,10 +2,12 @@
 import { memo, useEffect, useMemo, useRef } from "react";
 import { type Artifact, type ChartContent, HEAD_H, type MediaContent, type TableContent } from "../shared/model";
 import { sandboxDoc, stillDoc } from "../shared/sandbox";
+import { AudioPlayer, AudioStill } from "./Audio";
 import { Chart } from "./Chart";
 import { useLook } from "./host";
 import { innerWindow } from "./pageBridge";
-import { Video, type VideoPlace, VideoStill } from "./Video";
+import type { PlayerPlace } from "./usePlayer";
+import { Video, VideoStill } from "./Video";
 
 /** How to call a card in a list: a note has no title of its own, its first words are the name. */
 export const nameOf = (a: Artifact) => (a.kind === "note" ? a.content.trimStart().split("\n", 1)[0]?.slice(0, 40) || "Note" : a.title);
@@ -52,15 +54,19 @@ function Page({ html, title, active, full, onEscape }: { html: string; title: st
   );
 }
 
-type BodyProps = { artifact: Artifact; width: number; height: number; /** The page takes the pointer and the keyboard. */ active?: boolean; /** Where a video plays. */ place?: VideoPlace; commenting?: boolean; onEscape?(): void };
+type BodyProps = { artifact: Artifact; width: number; height: number; /** The page takes the pointer and the keyboard. */ active?: boolean; /** Where sound or video plays. */ place?: PlayerPlace; commenting?: boolean; onEscape?(): void };
 /** Everything but a note, which is only its text. `height` without the head. */
 export const Body = memo(function Body({ artifact, width, height, active = false, place = "card", commenting = false, onEscape }: BodyProps) {
   const { Markdown, mediaUrl } = useLook();
-  const json = useMemo(() => (["table", "chart", "image", "video"].includes(artifact.kind) ? JSON.parse(artifact.content) : null), [artifact]);
+  const json = useMemo(() => (["table", "chart", "image", "video", "audio"].includes(artifact.kind) ? JSON.parse(artifact.content) : null), [artifact]);
   // A probe for a new revision must never use the previous srcdoc while the next document loads.
   if (artifact.kind === "page") return <Page key={artifact.rev} html={artifact.content} title={artifact.title} active={active} full={place === "full"} onEscape={onEscape} />;
   if (artifact.kind === "chart") return <Chart chart={json as ChartContent} width={width} height={height} />;
   if (artifact.kind === "image") return <img className="p-image" src={mediaUrl((json as MediaContent).file)} alt={artifact.title} draggable={false} />;
+  if (artifact.kind === "audio") {
+    const { file } = json as MediaContent;
+    return <AudioPlayer key={file} file={file} title={artifact.title} place={place} commenting={commenting} width={width} />;
+  }
   if (artifact.kind === "video") {
     const { file } = json as MediaContent;
     return <Video key={file} file={file} title={artifact.title} place={place} commenting={commenting} />;
@@ -74,6 +80,7 @@ export const Thumb = memo(function Thumb({ artifact, w, h }: { artifact: Artifac
   const { kind } = artifact;
   const still = useMemo(() => (kind === "page" ? stillDoc(artifact.content) : ""), [kind, artifact.content]);
   if (kind === "folder") return <div className="p-thumb p-thumb-folder" style={{ width: w, height: h }}><Icon name="canvas-mode/folder" className="ds-ic" /></div>;
+  if (kind === "audio") return <div className="p-thumb" data-kind={kind} style={{ width: w, height: h }} aria-hidden inert><AudioStill /></div>;
   const scale = w / artifact.w;
   const size = { width: artifact.w, height: Math.max(artifact.h - HEAD_H, h / scale) };
   return (

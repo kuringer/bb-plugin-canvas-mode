@@ -292,7 +292,6 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
         keys.onKeyDownCapture(e);
       }}
       onKeyDown={(e) => {
-        if ((e.target as HTMLElement).closest("textarea, input, [contenteditable=true], [role=menu]")) return;
         if (press(e)) e.preventDefault();
       }}
     >

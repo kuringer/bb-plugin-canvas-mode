@@ -14,7 +14,7 @@ export const quote = (text: string) => `\n${text.split(BREAKS).map((l) => `  > $
 export const READ_MAX = 80_000;
 const DATA_URI = /(data:[\w.+/-]+(?:;[\w=.+-]+)*,)([\w+/=%-]{1000,})/g;
 const SHORTENED = /\[\d+ characters of saved data, not shown\]/;
-/** A picture or a video inside a page says nothing to the agent and can have 600 000 characters. */
+/** Embedded media inside a page says nothing to the agent and can have 600 000 characters. */
 const shorten = (text: string) => text.replace(DATA_URI, (_, head: string, data: string) => `${head}[${data.length} characters of saved data, not shown]`);
 /** The agent sends back what it read: saving it would destroy the data. */
 export const isShortened = (text: string) => SHORTENED.test(text);
