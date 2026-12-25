@@ -250,6 +250,15 @@ test("a message from an open folder tells the agent where to put new cards; one 
   await expect(page.getByRole("navigation", { name: "Path" })).toHaveCount(0);
 });
 
+test("a narrow canvas hides the word on the trash button, not its picture", async ({ page }) => {
+  await page.setViewportSize({ width: 940, height: 720 });
+  await start(page, three);
+  await expect(trash(page).locator("[data-icon]")).toBeVisible();
+  await expect(trash(page).getByText("Trash")).toBeHidden();
+  const b = await box(trash(page));
+  expect(b.width).toBeGreaterThanOrEqual(34);
+});
+
 test("a narrow window keeps the path, the trash and the controls apart", async ({ page }) => {
   await page.setViewportSize({ width: 560, height: 720 });
   await start(page, three);

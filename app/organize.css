@@ -110,7 +110,7 @@
 
 @container ds (max-width: 980px) {
   .p-pill { padding: 0 10px; }
-  .p-pill > span { display: none; }
+  .p-pill > span:not(.ds-ic) { display: none; }
 }
 /* No room beside the dock: the trash goes under the controls, the actions of a card under the path. */
 @container ds (max-width: 820px) {
