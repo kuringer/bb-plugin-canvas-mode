@@ -34,9 +34,8 @@ export function useLastView(options: Options) {
     const leave = () => {
       const { root, snapshot, folder, canvasView, view, untouched } = latest.current;
       const cards = snapshot.current?.artifacts.map((a) => a.id) ?? [];
-      const { clientWidth: w = 0, clientHeight: h = 0 } = root.current ?? {};
-      if (!cards.length || !w || untouched()) return;
-      saveLast(threadId, { folder: folder.current, full: view.current.full?.id ?? null, view: flow.getViewport(), canvas: folder.current === null ? null : canvasView.current, size: { w, h }, cards });
+      if (!cards.length || !root.current?.clientWidth || untouched()) return;
+      saveLast(threadId, { folder: folder.current, full: view.current.full?.id ?? null, view: flow.getViewport(), canvas: folder.current === null ? null : canvasView.current, cards });
     };
     window.addEventListener("pagehide", leave);
     return () => {

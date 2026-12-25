@@ -4,14 +4,15 @@ import type { Artifact } from "../shared/model";
 
 const art = (id: string, over: Partial<Artifact> = {}): Artifact => ({ id, kind: "text", title: id, parent: null, content: "a", rev: 1, x: 0, y: 0, w: 300, h: 200, placedBy: "agent", createdBy: "agent", writtenBy: "agent", ...over });
 const size = { w: 1000, h: 600 };
-const left = (over: Partial<LastView> = {}): LastView => ({ folder: null, full: null, view: { x: 100, y: 50, zoom: 1 }, canvas: null, size, cards: ["a"], ...over });
+const left = (over: Partial<LastView> = {}): LastView => ({ folder: null, full: null, view: { x: 100, y: 50, zoom: 1 }, canvas: null, cards: ["a"], ...over });
 
 describe("placeNow", () => {
   it("the same window gives the same view", () => {
     expect(placeNow(left(), [art("a")], size)).toEqual({ folder: null, full: null, view: { x: 100, y: 50, zoom: 1 }, canvas: null });
   });
-  it("in another window the middle stays in the middle", () => {
-    expect(placeNow(left(), [art("a")], { w: 800, h: 700 })?.view).toEqual({ x: 0, y: 100, zoom: 1 });
+  it("another window does not move the view: bb's bars load after the canvas", () => {
+    expect(placeNow(left(), [art("a")], { w: 800, h: 640 })?.view).toEqual(left().view);
+    expect(placeNow(left(), [art("a")], { w: 90, h: 640 })).toBeNull();
   });
   it("a place where no card is left is not a place", () => {
     expect(placeNow(left(), [art("a", { x: 5000 })], size)).toBeNull();
