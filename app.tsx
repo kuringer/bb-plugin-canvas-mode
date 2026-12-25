@@ -151,8 +151,10 @@ function Title({ threadId }: { threadId: string }) {
 function Head({ threadId, view }: { threadId: string; view: "chat" | "canvas" }) {
   const navigate = useBbNavigate();
   const compact = useCompact();
-  const count = useCounts([threadId], !compact)[threadId] ?? 0;
-  if (compact) return <Title threadId={threadId} />;
+  // An address without a thread: one bad id would refuse the counts of the whole list.
+  const count = useCounts(threadId ? [threadId] : [], !compact)[threadId] ?? 0;
+  const title = <span className="canvas-mode-title"><Title threadId={threadId} /></span>;
+  if (compact) return title;
   return (
     <div className="canvas-mode-head">
       <fieldset className="ds canvas-mode-switch" aria-label="Thread view">
@@ -161,7 +163,7 @@ function Head({ threadId, view }: { threadId: string; view: "chat" | "canvas" })
           Canvas{count ? <span className="canvas-mode-n">{count}</span> : null}
         </button>
       </fieldset>
-      <span className="canvas-mode-title"><Title threadId={threadId} /></span>
+      {title}
     </div>
   );
 }

@@ -14,3 +14,13 @@ it("counts the cards of a thread also inside folders, not the folders and not th
   await h.rpc("remove", { ids: [id] });
   expect(await count()).toMatchObject({ [T]: 0 });
 });
+
+it("a deleted thread has no cards and its old count is read again", async () => {
+  const h = await host();
+  await card(h, "A");
+  const told = h.harness.inspection.experimental_rpcInvalidations;
+  const before = told.length;
+  await h.harness.behavior.emitThreadEvent("thread.deleted", { thread: { id: T } } as never);
+  expect(await h.rpc("counts", { keys: [T] })).toEqual({ [T]: 0 });
+  expect(told.slice(before).flat()).toContain(`chat:${T}`);
+});

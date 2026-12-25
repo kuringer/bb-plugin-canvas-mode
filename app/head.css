@@ -1,7 +1,8 @@
 /* Chat | Canvas before the thread title, and the number of cards in the thread list. */
 .canvas-mode-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.canvas-mode-title { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* bb draws the title of a page bigger than the title of a thread. */
-.canvas-mode-title { min-width: 0; font-size: 13px; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.canvas-mode-head > .canvas-mode-title { font-size: 13px; line-height: 20px; }
 /* .ds twice: other plugins bring their own .ds rules, and the last one loaded would win. */
 /* In the desktop app the header drags the window and would swallow the clicks. */
 .ds.canvas-mode-switch { position: relative; z-index: 50; -webkit-app-region: no-drag; app-region: no-drag; display: flex; flex: none; gap: 2px; margin: 0; padding: 2px; border: 0; border-radius: var(--ds-r-col); background: var(--ds-sec); font-size: var(--ds-fs-head); }

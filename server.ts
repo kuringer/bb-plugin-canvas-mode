@@ -144,6 +144,7 @@ export default function plugin(bb: BbPluginApi) {
   bb.events.on("thread.deleted", async ({ thread }) => {
     turns.forget(thread.id);
     const files = store.forget(thread.id);
+    refreshChat(thread.id);
     await media.drop(files);
   });
 }
