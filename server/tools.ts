@@ -10,7 +10,7 @@ import { contents, isShortened, oneLine, pageOf, quote, READ_MAX } from "./words
 const TOOLS = ["canvas_mode_read", "canvas_mode_create", "canvas_mode_update", "canvas_mode_move", "canvas_mode_link", "canvas_mode_delete"];
 const INSTRUCTIONS = [
   "This thread is in Canvas Mode: the user sees an infinite canvas with artifacts and a message box below it, not the full chat.",
-  "- Put results (a design, text, comparison, numbers, image, video) on the canvas with canvas_mode_create. One artifact = one thing. Variants are separate artifacts side by side.",
+  "- Put results (a design, text, comparison, numbers, image, video, audio) on the canvas with canvas_mode_create. One artifact = one thing. Variants are separate artifacts side by side.",
   "- To change something that exists, call canvas_mode_update on the same artifact. Create a new artifact only for another direction or when the user asks for one.",
   "- “Title”, “heading” and “text” in the user's message mean the content inside the artifact. The name field is only the card's name: change it only when the user talks about the card's name.",
   "- Save artifacts one by one, as soon as each is ready, not all at once at the end.",
@@ -31,11 +31,12 @@ const contentFields = {
   chart: chartSchema.optional().describe("A bar or line chart from numbers."),
   image: z.string().optional().describe("Absolute path to a png, jpg, webp or gif on the thread's machine. The file is copied."),
   video: z.string().optional().describe("Absolute path to an mp4 or webm on the thread's machine, up to 500 MB. The file is copied and plays on the card in full quality, with sound."),
+  audio: z.string().optional().describe("Absolute path to a wav, mp3, m4a, ogg or opus file on the thread's machine, up to 50 MB. The sound is copied and plays on the card."),
   note: z.string().max(NOTE_MAX).optional().describe("A short sticky note, plain text."),
 };
-const FIELD_KIND = { html: "page", text: "text", table: "table", chart: "chart", image: "image", video: "video", note: "note" } as const satisfies Record<string, Kind>;
+const FIELD_KIND = { html: "page", text: "text", table: "table", chart: "chart", image: "image", video: "video", audio: "audio", note: "note" } as const satisfies Record<string, Kind>;
 type Field = keyof typeof FIELD_KIND;
-const isFile = (field: Field | null): field is "image" | "video" => field === "image" || field === "video";
+const isFile = (field: Field | null): field is "image" | "video" | "audio" => field === "image" || field === "video" || field === "audio";
 type Content = z.infer<z.ZodObject<typeof contentFields>>;
 
 const WRITTEN = { agent: "", user: " | written by the user", both: " | written by the agent, edited by the user" };
@@ -125,7 +126,7 @@ export function registerTools(bb: BbPluginApi, store: Store, media: MediaFiles) 
   });
   bb.agents.registerTool({
     name: "canvas_mode_create",
-    description: "A new artifact on the canvas. Its kind follows from the one content field you give: html, text, table, chart, image, video, note or folder. Give both x and y or neither. Size is optional. For html, w and h are the page's viewport (e.g. 1200 x 800, phone 390 x 760); the card is taller by its header.",
+    description: "A new artifact on the canvas. Its kind follows from the one content field you give: html, text, table, chart, image, video, audio, note or folder. Give both x and y or neither. Size is optional. For html, w and h are the page's viewport (e.g. 1200 x 800, phone 390 x 760); the card is taller by its header.",
     parameters: z.object({
       name: cardName, ...contentFields,
       folder: z.literal(true).optional().describe("An empty folder. Put cards into it with canvas_mode_move or with `in`."),
@@ -141,7 +142,7 @@ export function registerTools(bb: BbPluginApi, store: Store, media: MediaFiles) 
           if (field || parent) throw new CanvasError("A folder has no content and cannot lie in another folder.");
           return `Created: ${line(store.create(threadId, { kind: "folder", title, content: "", x, y }, "agent"))}`;
         }
-        if (!field) throw new CanvasError("Content is missing: html, text, table, chart, image, video, note or folder.");
+        if (!field) throw new CanvasError("Content is missing: html, text, table, chart, image, video, audio, note or folder.");
         // Before a file is copied.
         if (parent && store.get(threadId, parent).kind !== "folder") throw new CanvasError(`${parent} is not a folder.`);
         const content = await stored(threadId, field, input);

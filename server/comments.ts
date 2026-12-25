@@ -21,7 +21,7 @@ export const commentMigrations = [
 
 // A rename, a new copy of the same file, or an edit followed by a revert is not a content change.
 const fingerprint = (a: Pick<Artifact, "content" | "kind">) =>
-  a.kind === "image" || a.kind === "video" ? (JSON.parse(a.content) as MediaContent).digest ?? null : createHash("sha256").update(a.content).digest("hex");
+  a.kind === "image" || a.kind === "video" || a.kind === "audio" ? (JSON.parse(a.content) as MediaContent).digest ?? null : createHash("sha256").update(a.content).digest("hex");
 
 /** All writes run inside the store's versioned transaction. seq protects a later edit from a late delivery receipt. */
 export function commentsOf(db: Db) {
