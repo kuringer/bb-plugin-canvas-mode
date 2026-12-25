@@ -1,7 +1,7 @@
 // Wheel events target whatever has just moved under the pointer. Decide once per gesture,
 // above React Flow and the dock, so neither a new target nor the end of a scroll steals it.
 import { useReactFlow, type Viewport } from "@xyflow/react";
-import { type RefObject, useEffect } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 
 const PAUSE = 150;
 export const MIN_ZOOM = 0.1;
@@ -82,6 +82,9 @@ type Options = {
 
 export function useWheel({ root, handsOn, surface, full, dragging }: Options) {
   const flow = useReactFlow();
+  // A drag can end in the middle of a wheel gesture or a cumulative pinch.
+  const inDrag = useRef(dragging);
+  inDrag.current = dragging;
   useEffect(() => {
     const el = root.current;
     if (!el) return;
@@ -128,7 +131,7 @@ export function useWheel({ root, handsOn, surface, full, dragging }: Options) {
       cmd = e.metaKey && (cmd || e.timeStamp - last >= PAUSE);
       const area = el.getBoundingClientRect();
       const delta = wheelDelta(e, area, cmd);
-      const route = wheelOwner(delta, e.timeStamp - last, dragging);
+      const route = wheelOwner(delta, e.timeStamp - last, inDrag.current);
       if (route === "ignore") return;
       last = e.timeStamp;
       if (route === "canvas") owner = null;
@@ -179,5 +182,5 @@ export function useWheel({ root, handsOn, surface, full, dragging }: Options) {
       window.clearTimeout(timer);
       delete el.dataset.zooming;
     };
-  }, [root, handsOn, surface, full, dragging, flow]);
+  }, [root, handsOn, surface, full, flow]);
 }
