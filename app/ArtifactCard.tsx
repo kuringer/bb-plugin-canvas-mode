@@ -156,8 +156,8 @@ export const ArtifactCard = memo(function ArtifactCard({ id, data, selected, wid
               <h3 title={artifact.title}>{artifact.title}</h3>
               <span>{working ? "agent is working" : artifact.kind}</span>
             </header>
-            {/* Only a video asks: other contents would be drawn again with every change of a mode. */}
-            <div className="p-body"><Body artifact={artifact} width={width} height={height - HEAD_H - 1} {...(artifact.kind === "video" && { place: card.full === null ? "card" : "covered", commenting: parts.mode })} /></div>
+            {/* Only players ask: other contents would be drawn again with every change of a mode. */}
+            <div className="p-body"><Body artifact={artifact} width={width} height={height - HEAD_H - 1} {...((artifact.kind === "video" || artifact.kind === "audio") && { place: card.full === null ? "card" : "covered", commenting: parts.mode })} /></div>
           </>
         )}
         {note && working ? <span className="p-note-working">agent is working</span> : null}

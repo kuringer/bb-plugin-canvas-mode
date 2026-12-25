@@ -29,7 +29,7 @@ type Options = {
 
 /** A letter is a shortcut only on the canvas itself: bb's menus and fields take letters too, some of them from a portal. */
 export const takesLetter = (t: EventTarget | null, root: Element | null) => t instanceof Element && (t === document.body || !!root?.contains(t))
-  && !t.closest("input,textarea,select,[contenteditable],[role=textbox],[role=menu],[role=listbox]");
+  && !t.closest("input:not([type=range]),textarea,select,[contenteditable],[role=textbox],[role=menu],[role=listbox]");
 
 /** Let React Flow pan by dragging the pane. While Space is down it also covers the cards. */
 export function useHand(root: RefObject<HTMLElement | null>, full: boolean) {
@@ -79,6 +79,7 @@ export function useHand(root: RefObject<HTMLElement | null>, full: boolean) {
 export function useCanvasKeys({ root, selected, folder, full, editing, commenting, selecting, setSelecting, mark, setEditing, setFull, go, organize, links, undo }: Options) {
   const press = (e: Key): boolean => {
     const target = e.target as HTMLElement;
+    if (target.closest("textarea,input:not([type=range]),[contenteditable=true],[role=menu]")) return false;
     const mod = e.metaKey || e.ctrlKey;
     const key = e.key.toLowerCase();
     if (mod && key === "z" && !e.shiftKey && undo()) return true;
