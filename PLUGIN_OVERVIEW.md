@@ -17,6 +17,8 @@ In the chat, small pictures above each reply show the cards it made or changed. 
 
 Slide two fingers or turn the wheel to pan. With a mouse, use `Shift` + wheel to move sideways, or drag with the middle button or `Space` held down. Pinch or use `Cmd/Ctrl` + wheel to zoom at the pointer. To scroll inside a text or table, select just that card first.
 
+When you come back to a canvas, it opens where you left it, also in a folder or in the full view of a card. In the settings of the plugin you can choose to always see the whole canvas instead.
+
 ## Focus on one card
 
 Double-click a card and it fills the canvas. Double-clicking a note starts editing instead. To see the whole note, right-click it and choose **Full view**. Pages are live in full view. Your message is about that card only, and you watch the agent change it.

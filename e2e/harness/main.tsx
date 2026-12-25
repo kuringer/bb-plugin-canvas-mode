@@ -1,4 +1,4 @@
-// The real canvas page with stand-ins for what bb provides (composer, timeline, icons). ?t=<thread id>, &chat = come from the chat.
+// The real canvas page with stand-ins for what bb provides (composer, timeline, icons). ?t=<thread id>, &chat = come from the chat, &whole = the setting "Show the whole canvas".
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -10,6 +10,7 @@ import type { Client, ComposerProps, Host } from "../../app/host";
 import type { Artifact, Turn } from "../../shared/model";
 
 const threadId = new URLSearchParams(location.search).get("t") ?? "thr_e2e";
+const start = new URLSearchParams(location.search).has("whole") ? "whole" : "last";
 const chat = new URLSearchParams(location.search).has("chat");
 
 async function post<R>(path: string, body: object): Promise<R> {
@@ -67,6 +68,7 @@ function App() {
     () => ({
       client,
       thread: { busy: state.busy, waiting: false, projectId: null, environmentId: null, providerId: null },
+      start,
       changed,
       send: (id, request) => post("send", { threadId: id, request }),
       toChat: () => {},
@@ -79,6 +81,14 @@ function App() {
     [state.busy, changed],
   );
   const [show, setShow] = useState<string[]>();
+  /** The event "away" = bb goes to the chat and back without a new page. */
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    const toggle = () => setAway((a) => !a);
+    window.addEventListener("away", toggle);
+    return () => window.removeEventListener("away", toggle);
+  }, []);
+  if (away) return <p>Away</p>;
   return chat && !show ? <Chat look={host} show={setShow} /> : <CanvasPage threadId={threadId} host={host} show={show} />;
 }
 

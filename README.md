@@ -39,6 +39,7 @@ bb plugin install git:https://github.com/kuringer/bb-plugin-canvas-mode
 | Pan | slide two fingers, turn the wheel, or drag with the middle button or `Space` held down |
 | Pan sideways with a mouse | `Shift` + wheel |
 | Zoom at the pointer | pinch or `Cmd/Ctrl` + wheel |
+| See all cards | the **Show whole canvas** button |
 | Scroll a text or table | select just that card and scroll over its content |
 
 If the card cannot scroll in that direction, the canvas moves instead. Once a gesture starts, it stays with the card or the canvas until you pause. A note you are editing and the message list keep their own scroll.
@@ -46,6 +47,15 @@ If the card cannot scroll in that direction, the canvas moves instead. Once a ge
 Kinds of cards: page (HTML), text, table, chart, image, video (mp4 or webm, up to 500 MB), note. A video plays on the card and in the full view, one at a time.
 
 An arrow follows its cards. When a card lies in a folder, the canvas shows a dashed arrow to the folder. An arrow between two cards of one folder is seen only in the folder. The agent sees the arrows, and can draw and remove them.
+
+## Settings
+
+**When you open a canvas** (bb's settings, Canvas Mode):
+
+- **Go back to where I left off** (default): the same view, the same open folder and the same card in the full view. New cards of the agent out of sight are announced, with a button that takes you to them.
+- **Show the whole canvas**: always all cards.
+
+Each browser remembers its own places, for the last 200 threads. A click on a card in the chat always goes to that card.
 
 ## Limits
 

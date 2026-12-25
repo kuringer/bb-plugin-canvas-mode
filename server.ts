@@ -12,6 +12,17 @@ import { chatTag, contract } from "./shared/contract";
 const RELEASE_MS = 8000;
 
 export default function plugin(bb: BbPluginApi) {
+  // Read by the page (`start` in app/host.ts).
+  bb.settings.define({
+    start: {
+      type: "select",
+      label: "When you open a canvas",
+      description: "A canvas you have not opened in this browser yet is always shown whole.",
+      options: ["last", "whole"],
+      experimental_optionLabels: { last: "Go back to where I left off", whole: "Show the whole canvas" },
+      default: "last",
+    },
+  });
   const refreshChat = (threadId: string) => bb.rpc.experimental_invalidate([chatTag(threadId)]);
   const store = openStore(bb, (threadId) => {
     bb.realtime.publish("changed", { threadId });

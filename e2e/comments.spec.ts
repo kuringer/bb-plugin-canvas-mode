@@ -270,6 +270,7 @@ test("review: offscreen and unresponsive pages do not claim the part changed", a
   await page.locator(".p-full .p-shield").click({ position: { x: 30, y: 60 } });
   await add(page, "Paragraph", "Row");
   await page.reload();
+  await page.getByRole("button", { name: "Close full view" }).click();
   await expect(page.locator(".p-pin")).toHaveAttribute("title", /out of view/);
   // A later message listener cannot reliably stop an earlier one on Window. Break serialization in the inner frame.
   await a.update(0, { html: `${longPage}<script id="silent">JSON.stringify=()=>{throw Error('silent')}</script>` });

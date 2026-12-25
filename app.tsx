@@ -23,6 +23,7 @@ import {
   useRealtimeConnectionState,
   useRpc,
   useSdk,
+  useSettings,
 } from "@get-bb/plugin-sdk/app";
 import { type ComponentProps, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { inRow } from "./app/chatRow";
@@ -86,6 +87,8 @@ function CanvasRoute({ subPath }: { subPath: string }) {
   const sdk = useSdk();
   const navigate = useBbNavigate();
   const compact = useCompact();
+  const settings = useSettings();
+  const start = settings.isLoading && !settings.values ? null : settings.values?.start === "whole" ? "whole" : "last";
   const state = experimental_useThread(threadId);
   const waiting = experimental_useSidebarThreads().threads.some((t) => t.id === threadId && t.hasPendingInteraction);
   const [changed, setChanged] = useState(0);
@@ -107,6 +110,7 @@ function CanvasRoute({ subPath }: { subPath: string }) {
       thread: thread
         ? { busy: status !== "idle" && status !== "error", waiting, projectId: thread.projectId, environmentId: thread.environmentId, providerId: thread.providerId }
         : null,
+      start,
       changed,
       send: (id, request) => sdk.threads.send({ threadId: id, ...(request as SendRequest & FollowUp) }),
       toChat: () => navigate.toThread(threadId),
@@ -114,7 +118,7 @@ function CanvasRoute({ subPath }: { subPath: string }) {
       Composer: HostComposer,
       Timeline: HostTimeline,
     }),
-    [client, sdk, navigate, threadId, thread, status, waiting, changed],
+    [client, sdk, navigate, threadId, thread, status, waiting, start, changed],
   );
 
   if (state.status === "notFound" || compact) {

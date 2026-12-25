@@ -20,6 +20,8 @@ export type Host = Look & {
   client: Client;
   /** null while bb loads the thread. */
   thread: ThreadInfo | null;
+  /** What an opened canvas shows: the place the user left, or all cards. null while bb loads the setting. */
+  start: "last" | "whole" | null;
   /** Grows with every change of this canvas and after a lost connection comes back. */
   changed: number;
   send(threadId: string, request: SendRequest): Promise<{ delivery: "sent"; messageSequence: number | null } | { delivery: "queued"; queuedMessage: { id: string } }>;

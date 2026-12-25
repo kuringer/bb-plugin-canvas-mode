@@ -45,5 +45,7 @@ export function useFraming({ root, dock, handsOn, adapts }: Options) {
     const r = root.current?.getBoundingClientRect();
     return flow.screenToFlowPosition({ x: (r?.left ?? 0) + (r?.width ?? 0) / 2, y: (r?.top ?? 0) + ((r?.height ?? 0) - (dock.current?.offsetHeight ?? 0)) / 2 });
   };
-  return { frame, visible, middle };
+  /** The view shows all cards of the canvas and the user has not touched it. */
+  const untouched = useCallback(() => handsOn.current === 0 && framed.current === undefined, [handsOn]);
+  return { frame, visible, middle, untouched };
 }

@@ -3,7 +3,7 @@
 import { Background, BackgroundVariant, type NodeTypes, ReactFlow, ReactFlowProvider, useNodesState, useReactFlow, type Viewport } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Box, Snapshot } from "../shared/model";
+import type { Artifact, Box, Snapshot } from "../shared/model";
 import { ArtifactCard, CardContext } from "./ArtifactCard";
 import { CommentContext, CommentOverlay, useAnnotations } from "./Comments";
 import { NOTE, useCanvasMenu } from "./canvasMenu";
@@ -25,6 +25,7 @@ import { DropLayer, useDrop } from "./useDrop";
 import { useFrameGuard } from "./useFrameGuard";
 import { useFraming } from "./useFraming";
 import { useKeyMoves } from "./useKeyMoves";
+import { useLastView } from "./useLastView";
 import { useLinks } from "./useLinks";
 import { addedText, useNotice } from "./useNotice";
 import { useOrganize } from "./useOrganize";
@@ -42,7 +43,7 @@ const nodeTypes: NodeTypes = { artifact: ArtifactCard, folder: FolderCard };
 const HANDS_ON_MS = 4000;
 
 function Canvas({ threadId, show }: { threadId: string; show?: readonly string[] }) {
-  const { client: rpc, changed, thread } = useHost();
+  const { client: rpc, changed, thread, start } = useHost();
   const flow = useReactFlow<ArtifactNode>();
   const [nodes, setNodes, onNodesChange] = useNodesState<ArtifactNode>([]);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -73,7 +74,7 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
     return false;
   }, []);
 
-  const { frame, visible, middle } = useFraming({ root, dock, handsOn, adapts: useCallback(() => !!snapshotRef.current?.artifacts.length && !view.current.full, []) });
+  const { frame, visible, middle, untouched } = useFraming({ root, dock, handsOn, adapts: useCallback(() => !!snapshotRef.current?.artifacts.length && !view.current.full, []) });
 
   const applyRef = useRef<(s: Snapshot) => void>(() => {});
   const goRef = useRef<(to: string | null, focus?: string[]) => void>(() => {});
@@ -139,6 +140,8 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
   // The first load shows them itself, before it there is nothing to go to.
   useEffect(() => { if (show) showCards(show); }, [show, showCards]);
 
+  const goBack = useLastView({ threadId, start, root, canvasView, handsOn, folder: folderRef, snapshot: snapshotRef, view, setFolder, setFull: setFullCard, untouched });
+
   // A card that returns from the trash is not news.
   const seen = useRef(new Set<string>());
   const apply = useCallback((got: Snapshot) => {
@@ -149,6 +152,7 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
     snapshotRef.current = next;
     setSnapshot(next);
     setError(null);
+    const known = !before && !showRef.current ? goBack(next.artifacts) : null;
     const gone = (id: string) => !next.artifacts.some((a) => a.id === id);
     // Someone deleted what is open.
     if (view.current.full && gone(view.current.full.id)) setFullCard(null);
@@ -156,6 +160,12 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
     else settle();
     const added = next.artifacts.filter((a) => a.createdBy === "agent" && !seen.current.has(a.id));
     for (const a of added) seen.current.add(a.id);
+    // Cards out of sight.
+    const tell = (news: readonly Artifact[]) => {
+      const [first] = news;
+      if (first) say(addedText(first, folderRef.current, next.artifacts), "Show", () => goRef.current(first.parent, news.filter((a) => a.parent === first.parent).map((a) => a.id)));
+    };
+    if (known) return afterPaint(() => tell(added.filter((a) => !known.has(a.id) && (view.current.full || a.parent !== folderRef.current || !visible(a)))));
     if (!before) {
       if (next.artifacts.length > 0) afterPaint(() => {
         if (handsOn.current) return;
@@ -177,12 +187,8 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
         return afterPaint(() => { if (Date.now() - handsOn.current > HANDS_ON_MS) frame(); });
       }
     }
-    const news = unseen.length ? unseen : added.filter((a) => !here.includes(a));
-    const [first] = news;
-    if (!first) return;
-    const together = news.filter((a) => a.parent === first.parent).map((a) => a.id);
-    say(addedText(first, folderRef.current, next.artifacts), "Show", () => goRef.current(first.parent, together));
-  }, [frame, visible, say, settle, showCards]);
+    tell(unseen.length ? unseen : added.filter((a) => !here.includes(a)));
+  }, [frame, visible, say, settle, showCards, goBack]);
   applyRef.current = apply;
 
   // The first load also compares the queue with bb, so it repeats until it succeeds; every later signal only reads.
@@ -194,7 +200,7 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
     }, fail("The canvas did not load"));
   }, [client, threadId, apply, fail]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `changed` is the signal to read again
-  useEffect(load, [threadId, changed]);
+  useEffect(() => { if (start) load(); }, [threadId, changed, !!start]);
 
   const organize = useOrganize({ client, threadId, folder: folderRef, snapshot: snapshotRef, setNodes, setEditing, go, say, fail, places, undo });
   const { remove, rename } = organize;
