@@ -1,5 +1,6 @@
 // Match canvas receipts to bb queue events and turn outcomes, even when they arrive out of order.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { commentLine } from "./message";
 import type { Store } from "./store";
 
 type Receipt = { threadId: string; version: number; comments?: number[]; selected: string[]; queueId?: string; sequence?: number };
@@ -24,13 +25,53 @@ export function delivery(bb: BbPluginApi, store: Store) {
     for (const id of store.tracked(thread.id)) store.release(thread.id, id, false);
     store.finishTurn(thread.id, true);
   });
+  const started = Date.now();
+  /** Makes up for the events the plugin missed while it was loading. Without an answer from bb nothing changes. */
   async function reconcile(threadId: string) {
-    const queued = store.queued(threadId);
-    if (!queued.length) return;
+    await findQueued(threadId);
+    await settle(threadId);
+  }
+  async function findQueued(threadId: string) {
+    const queued = () => store.pending(threadId).filter((c) => c.state === "queued");
+    // Asked before bb: a message queued meanwhile is not missing.
+    const ids = new Set(queued().map((c) => c.queue_id));
+    if (!ids.size) return;
     const live = await bb.sdk.threads.queuedMessages.list({ threadId }).catch(() => null);
     if (!live) return;
-    // Missing: cancelled while bb was down, or claimed and about to dispatch. Only unlock the draft.
-    for (const id of queued) if (!live.some((entry) => entry.id === id)) store.unlock(threadId, id);
+    const gone = [...ids].filter((id) => !live.some((entry) => entry.id === id));
+    if (!gone.length) return;
+    const requests = await bb.sdk.threads.events.list({ threadId, types: ["client/turn/requested"], order: "desc", limit: 100 }).catch(() => null);
+    if (!requests) return;
+    for (const id of gone) {
+      const pins = queued().filter((c) => c.queue_id === id);
+      const [first] = pins;
+      if (!first || !id) continue;
+      // bb does not say which queued message a request came from. The numbers and words of all its comments do.
+      const request = requests.find((e) => {
+        if (e.type !== "client/turn/requested" || e.createdAt < first.sent_at) return false;
+        const words = e.data.input.map((part) => (part.type === "text" ? part.text : "")).join("\n");
+        return pins.every((c) => words.includes(commentLine(c).trim()));
+      });
+      if (request) store.release(threadId, id, true, first.retry_of ?? undefined, request.createdAt);
+      // Cancelled meanwhile, or claimed and about to dispatch. Only unlock the draft.
+      else store.unlock(threadId, id);
+    }
+  }
+  /** What was sent before this start. The turns of later messages end in front of the plugin. */
+  async function settle(threadId: string) {
+    const open = () => store.pending(threadId).filter((c) => c.state !== "queued" && c.sent_at <= started).map((c) => c.sent_at);
+    if (!open().length) return;
+    // First the status: a turn that ends between the 2 questions is then in the events.
+    const thread = await bb.sdk.threads.get({ threadId }).catch(() => null);
+    const ends = await bb.sdk.threads.events.list({ threadId, types: ["turn/completed", "system/thread/interrupted"], order: "desc", limit: 100 }).catch(() => null);
+    if (!thread || !ends) return;
+    for (const end of [...ends].reverse()) {
+      if (!open().some((at) => at < end.createdAt)) continue;
+      const success = end.type === "turn/completed" && end.data.status === "completed";
+      store.settle(threadId, Math.min(end.createdAt - 1, started), success, thread.failedTurn?.turnRequestId);
+    }
+    // No end and nothing runs: the turn is lost, the comments are not.
+    if ((thread.status === "idle" || thread.status === "error") && open().length) store.settle(threadId, started, false, thread.failedTurn?.turnRequestId);
   }
   /**
    * Whether the turn that got the message is over. bb's events decide: the plugin may have missed the end during its

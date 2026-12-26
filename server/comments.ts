@@ -6,6 +6,7 @@ import { CanvasError, type Db, LIVE } from "./db";
 
 type Row = Pick<Annotation, "id" | "seq" | "n" | "state" | "text" | "reply"> & { artifact_id: string; anchor: string; changed: number; seen: number };
 
+type Pending = { n: number; text: string; state: "queued" | "working" | "checking"; queue_id: string | null; retry_of: string | null; sent_at: number };
 export type CommentEdit = { id: number; seq: number; /** A reply to an answer. */ isReply?: boolean };
 
 export const commentMigrations = [
@@ -45,6 +46,36 @@ export function commentsOf(db: Db, change: <T>(threadId: string, work: (version:
       WHERE c.thread_id = ? AND c.state != 'done' AND ${LIVE}`).get(threadId) as { count: number };
     if (count > COMMENT_COUNT) throw new CanvasError(`A canvas can hold at most ${COMMENT_COUNT} open comments.`);
   };
+  /** `until` = only what was sent before then. */
+  function finish(threadId: string, seq: number, failed: boolean, request?: string, until = Number.MAX_SAFE_INTEGER) {
+    const pending = db.prepare(`SELECT c.id, c.changed, c.reply, c.previous_reply, c.baseline, a.kind, a.content FROM comments c
+      JOIN artifacts a ON c.artifact_id = a.id WHERE c.thread_id = ? AND c.state = 'working' AND c.sent_at <= ?`)
+      .all(threadId, until) as (Pick<Artifact, "kind" | "content"> & { id: number; changed: number; reply: string | null; previous_reply: string | null; baseline: string | null })[];
+    let checking = false;
+    for (const c of pending) {
+      // Legacy images have no digest: do not claim a change without evidence.
+      const proof = !failed && c.changed && c.baseline && c.baseline !== fingerprint(c);
+      const check = proof || (!failed && c.reply);
+      if (check) checking = true;
+      // A retry can itself fail. bb queues the next attempt against the original request in the chain.
+      db.prepare(`UPDATE comments SET state = ?, seq = ?, baseline = NULL, changed = ?, reply = ?,
+        retry_of = CASE WHEN ? THEN coalesce(retry_of, ?) END WHERE id = ?`)
+        .run(check ? "checking" : "draft", seq, proof ? 1 : 0, check ? c.reply : c.previous_reply, failed ? 1 : 0, request ?? "", c.id);
+    }
+    return checking;
+  }
+  function confirm(threadId: string, seq: number, success: boolean) {
+    db.prepare(`UPDATE comments SET state = ?, reply = CASE WHEN ? THEN reply ELSE previous_reply END
+      WHERE thread_id = ? AND seq = ? AND state = 'checking'`).run(success ? "done" : "draft", success ? 1 : 0, threadId, seq);
+  }
+  /** The turn of everything sent until then is over, and the plugin was not there. */
+  function settle(threadId: string, until: number, success: boolean, request?: string) {
+    change(threadId, (seq) => {
+      finish(threadId, seq, !success, request, until);
+      db.prepare("UPDATE comments SET seq = ? WHERE thread_id = ? AND state = 'checking' AND sent_at <= ?").run(seq, threadId, until);
+      confirm(threadId, seq, success);
+    });
+  }
   return {
     list, checkLimit,
     put(threadId: string, version: number, draft: Draft, edit?: CommentEdit) {
@@ -80,16 +111,19 @@ export function commentsOf(db: Db, change: <T>(threadId: string, work: (version:
     queue(threadId: string, id: string, version: number, selected: string[], ids: number[]) {
       const insert = db.prepare("INSERT OR IGNORE INTO comment_queue VALUES (?, ?, ?, ?)");
       if (!insert.run(threadId, id, version, JSON.stringify(selected)).changes) return;
-      const mark = db.prepare("UPDATE comments SET state = 'queued', queue_id = ? WHERE thread_id = ? AND id = ? AND state = 'draft' AND seq <= ?");
-      for (const pin of ids) mark.run(id, threadId, pin, version);
+      const mark = db.prepare("UPDATE comments SET state = 'queued', queue_id = ?, sent_at = ? WHERE thread_id = ? AND id = ? AND state = 'draft' AND seq <= ?");
+      for (const pin of ids) mark.run(id, Date.now(), threadId, pin, version);
     },
     // Pins of the failed request; an edit or another message takes them out. bb does not always name the request when
     // the turn fails ('' then): its pins are known by the end sequence, and keep the name for a retry after a cancelled one.
     retryPins: (threadId: string, ended: number, request: string) => (db.prepare(`UPDATE comments SET retry_of = ?
       WHERE thread_id = ? AND state = 'draft' AND (retry_of = ? OR (retry_of = '' AND seq = ?)) RETURNING id`)
       .all(request, threadId, request, ended) as { id: number }[]).map((r) => r.id),
-    queued: (threadId: string) => (db.prepare("SELECT DISTINCT queue_id AS id FROM comments WHERE thread_id = ? AND state = 'queued'")
-      .all(threadId) as { id: string }[]).map((r) => r.id),
+    /** What left the user and has no result yet. */
+    pending: (threadId: string) => db.prepare(`SELECT n, text, state, queue_id, retry_of, sent_at FROM comments
+      WHERE thread_id = ? AND state IN ('queued', 'working', 'checking')`).all(threadId) as Pending[],
+    pendingThreads: () => (db.prepare("SELECT DISTINCT thread_id AS id FROM comments WHERE state IN ('queued', 'working', 'checking')")
+      .all() as { id: string }[]).map((r) => r.id),
     tracked: (threadId: string) => (db.prepare("SELECT id FROM comment_queue WHERE thread_id = ?").all(threadId) as { id: string }[]).map((r) => r.id),
     // A row missing from list() can still be claimed. Keep its exact binding until edit, cancellation or dispatch.
     unlock(threadId: string, id: string) {
@@ -101,16 +135,16 @@ export function commentsOf(db: Db, change: <T>(threadId: string, work: (version:
         WHERE thread_id = ? AND queue_id = ? AND seq <= ? RETURNING id`).all(dispatched ? 1 : 0, seq, threadId, id, row.version) as { id: number }[];
       return { version: row.version, selected: JSON.parse(row.selected) as string[], ids: pins.map((c) => c.id) };
     },
-    sent(threadId: string, version: number, ids: readonly number[], retryOf?: string) {
+    sent(threadId: string, version: number, ids: readonly number[], retryOf?: string, at = Date.now()) {
       if (!retryOf) db.prepare("DELETE FROM comments WHERE thread_id = ? AND state = 'done' AND seq <= ? AND (reply IS NULL OR seen BETWEEN 1 AND ?)").run(threadId, version, version);
-      const send = db.prepare(`UPDATE comments SET state = 'working', baseline = ?, previous_reply = reply, reply = NULL, changed = 0, queue_id = NULL, retry_of = ?
+      const send = db.prepare(`UPDATE comments SET state = 'working', sent_at = ?, baseline = ?, previous_reply = reply, reply = NULL, changed = 0, queue_id = NULL, retry_of = ?
         WHERE thread_id = ? AND id = ? AND state = 'draft' AND seq <= ?`);
       const cards = new Set<string>();
       for (const id of ids) {
         const a = db.prepare(`SELECT a.id, a.kind, a.content FROM artifacts a JOIN comments c ON c.artifact_id = a.id
           WHERE c.thread_id = ? AND c.id = ? AND c.state = 'draft' AND c.seq <= ?`).get(threadId, id, version) as Artifact | undefined;
         if (!a) continue;
-        send.run(fingerprint(a), retryOf ?? null, threadId, id, version);
+        send.run(at, fingerprint(a), retryOf ?? null, threadId, id, version);
         cards.add(a.id);
       }
       return [...cards];
@@ -119,29 +153,8 @@ export function commentsOf(db: Db, change: <T>(threadId: string, work: (version:
       db.prepare("UPDATE comments SET changed = ?, baseline = coalesce(baseline, ?) WHERE artifact_id = ? AND state = 'working'")
         .run(agent ? 1 : 0, previousFile ?? null, id);
     },
-    finish(threadId: string, seq: number, failed: boolean, request?: string) {
-      const pending = db.prepare(`SELECT c.id, c.changed, c.reply, c.previous_reply, c.baseline, a.kind, a.content FROM comments c
-        JOIN artifacts a ON c.artifact_id = a.id WHERE c.thread_id = ? AND c.state = 'working'`)
-        .all(threadId) as (Pick<Artifact, "kind" | "content"> & { id: number; changed: number; reply: string | null; previous_reply: string | null; baseline: string | null })[];
-      let checking = false;
-      for (const c of pending) {
-        // Legacy images have no digest: do not claim a change without evidence.
-        const proof = !failed && c.changed && c.baseline && c.baseline !== fingerprint(c);
-        const check = proof || (!failed && c.reply);
-        if (check) checking = true;
-        // A retry can itself fail. bb queues the next attempt against the original request in the chain.
-        db.prepare(`UPDATE comments SET state = ?, seq = ?, baseline = NULL, changed = ?, reply = ?,
-          retry_of = CASE WHEN ? THEN coalesce(retry_of, ?) END WHERE id = ?`)
-          .run(check ? "checking" : "draft", seq, proof ? 1 : 0, check ? c.reply : c.previous_reply, failed ? 1 : 0, request ?? "", c.id);
-      }
-      return checking;
-    },
-    confirm(threadId: string, seq: number, success: boolean) {
-      db.prepare(`UPDATE comments SET state = ?, reply = CASE WHEN ? THEN reply ELSE previous_reply END
-        WHERE thread_id = ? AND seq = ? AND state = 'checking'`).run(success ? "done" : "draft", success ? 1 : 0, threadId, seq);
-    },
+    finish, confirm, settle,
     hasOpen: (threadId: string) => !!db.prepare("SELECT 1 FROM comments WHERE thread_id = ? AND state != 'done'").get(threadId),
-    reset: () => db.prepare("UPDATE comments SET state = 'draft', baseline = NULL, reply = previous_reply WHERE state IN ('working', 'checking')").run(),
     forgetCard: (id: string) => void db.prepare("DELETE FROM comments WHERE artifact_id = ?").run(id),
     forget(threadId: string) {
       db.prepare("DELETE FROM comment_queue WHERE thread_id = ?").run(threadId);

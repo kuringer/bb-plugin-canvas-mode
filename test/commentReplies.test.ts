@@ -83,7 +83,9 @@ it("a follow-up keeps its number and quotes the previous answer only as agent da
   h.turns.status = "completed";
   await sent();
   await reply(1, "Not confirmed");
+  h.state.status = "error";
   await h.reload();
+  await h.rpc("open");
   await stays();
   await sent();
   await reply(1, "Done");
@@ -107,11 +109,13 @@ it("a reply to an answer cleared meanwhile is a new comment, a deleted draft doe
   expect((await h.canvas()).comments).toMatchObject([{ state: "draft", text: "The title", reply: null }]);
 });
 
-it("a reload drops an unconfirmed answer", async () => {
+it("an answer of a turn that was lost in a restart is dropped", async () => {
   await setupDraft();
   await sent();
   await reply(1, "Not confirmed");
+  h.state.status = "error";
   await h.reload();
+  await h.rpc("open");
   expect((await h.canvas()).comments[0]).toMatchObject({ state: "draft", reply: null });
 });
 

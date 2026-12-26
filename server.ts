@@ -3,7 +3,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { delivery } from "./server/delivery";
 import { guideAgents, SIDE_CHAT } from "./server/guide";
 import { registerMedia } from "./server/media";
-import { canvasContext } from "./server/message";
+import { canvasContext, commentLine } from "./server/message";
 import { openStore } from "./server/store";
 import { registerTools } from "./server/tools";
 import { turnsOf } from "./server/turns";
@@ -118,7 +118,7 @@ export default function plugin(bb: BbPluginApi) {
           at.quote === c.anchor.quote && (at.rev === c.anchor.rev || at.quote.trim())
           ? { ...c, anchor: at } : c;
       });
-      const visible = drafts.map((c) => `Comment ${c.n}: ${c.text.replace(/[\r\n\u2028\u2029]+/g, " ")}`).join("\n");
+      const visible = drafts.map(commentLine).join("\n");
       return { visible, text: canvasContext({ looking, selected: all.filter((a) => selected.includes(a.id)), open: all.find((a) => a.id === folder), changes, all, drafts }), version: changes.version, comments: drafts.map((c) => c.id) };
     },
     async sent({ known, ...receipt }) {
@@ -171,6 +171,8 @@ export default function plugin(bb: BbPluginApi) {
     // What comes next belongs to another reply.
     refreshChat(thread.id);
   };
+  // The turns went on without the plugin while it was loading.
+  for (const id of store.pendingThreads()) messages.reconcile(id).catch((e) => bb.log.warn(`canvas-mode: comments of ${id} wait for the next look: ${e}`));
   bb.events.on("thread.idle", turnEnded(false));
   bb.events.on("thread.failed", turnEnded(true));
   bb.events.on("thread.deleted", async ({ thread }) => {

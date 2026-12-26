@@ -77,14 +77,14 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
   const setWorking = (threadId: string, ids: readonly string[]) => db.prepare("UPDATE canvases SET working = ? WHERE thread_id = ?").run(JSON.stringify(ids), threadId);
   const workingOf = (threadId: string) => JSON.parse(canvas(threadId)?.working ?? "[]") as string[];
 
-  const delivered = (threadId: string, version: number, selected: string[], ids: number[], retryOf?: string) => {
+  const delivered = (threadId: string, version: number, selected: string[], ids: number[], retryOf?: string, at?: number) => {
     // A provider retry carries the original request, not notes written during the failed turn.
     if (!retryOf) {
       db.prepare("UPDATE canvases SET sent_version = max(sent_version, ?) WHERE thread_id = ?").run(version, threadId);
       db.prepare("DELETE FROM pending_deletions WHERE thread_id = ? AND user_seq <= ?").run(threadId, version);
       links.told(threadId, version);
     }
-    const cards = comments.sent(threadId, version, ids, retryOf);
+    const cards = comments.sent(threadId, version, ids, retryOf, at);
     if (selected.length || cards.length) setWorking(threadId, [...new Set([...selected, ...cards])]);
   };
 
@@ -269,11 +269,11 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
         links: links.byUser(threadId),
       };
     },
-    queued: comments.queued,
+    pending: comments.pending,
+    pendingThreads: comments.pendingThreads,
+    settle: comments.settle,
     tracked: comments.tracked,
-    unlock(threadId: string, id: string) {
-      if (comments.queued(threadId).includes(id)) change(threadId, () => comments.unlock(threadId, id));
-    },
+    unlock: (threadId: string, id: string) => change(threadId, () => comments.unlock(threadId, id)),
     retry(threadId: string, id: string, request: string) {
       const ended = canvas(threadId)?.ended_version;
       if (!ended) return;
@@ -284,11 +284,11 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
       if (!canvas(threadId)) return;
       change(threadId, () => comments.queue(threadId, id, version, selected, ids));
     },
-    release(threadId: string, id: string, dispatched: boolean, retryOf?: string) {
+    release(threadId: string, id: string, dispatched: boolean, retryOf?: string, at?: number) {
       if (!comments.tracked(threadId).includes(id)) return false;
       change(threadId, (v) => {
         const msg = comments.release(threadId, id, v, dispatched);
-        if (dispatched) delivered(threadId, msg.version, msg.selected, msg.ids, retryOf);
+        if (dispatched) delivered(threadId, msg.version, msg.selected, msg.ids, retryOf, at);
       });
       return true;
     },
@@ -314,12 +314,8 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
       if (!canvas(threadId) || JSON.stringify(workingOf(threadId)) === JSON.stringify(ids)) return;
       change(threadId, () => setWorking(threadId, ids));
     },
-    /** bb restarted: no turn of the old process runs any more, or its next tool call marks the artifact again. */
-    clearAllWorking() {
-      db.prepare("UPDATE canvases SET working = '[]'").run();
-      // No proof that the same turn is still running after a restart.
-      comments.reset();
-    },
+    /** The plugin starts: the next tool call of a running turn marks its artifact again. `delivery` decides about sent comments. */
+    clearAllWorking: () => void db.prepare("UPDATE canvases SET working = '[]'").run(),
     /** The thread is gone: return all its files, including the trash and saved versions. */
     forget(threadId: string): File[] {
       forgotten.add(threadId);

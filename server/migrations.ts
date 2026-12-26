@@ -65,4 +65,7 @@ export const MIGRATIONS = [
   "ALTER TABLE artifacts ADD COLUMN back_by TEXT",
   // Existing sessions need version on read and update.
   "UPDATE canvases SET reload = 1 WHERE enabled = 1 AND reload = 0",
+  // When the comment left the user, in ms. What bb wrote down after it tells how its turn went.
+  "ALTER TABLE comments ADD COLUMN sent_at INTEGER NOT NULL DEFAULT 0",
+  "UPDATE comments SET sent_at = strftime('%s', 'now') * 1000 WHERE state IN ('queued', 'working', 'checking')",
 ];

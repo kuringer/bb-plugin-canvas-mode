@@ -1,5 +1,5 @@
 import { makeQueueEntry, makeThreadResponse } from "@get-bb/plugin-sdk/testing";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import type { Artifact } from "../shared/model";
 import { answer, type CanvasHost, deliver, draft, draftHost, host, PNG, T } from "./fixture";
 
@@ -192,15 +192,13 @@ it("late dispatch of a claimed row recovers only comments with the same seq", as
   expect((await h.compose()).text).toContain("Changed");
 });
 
-it("reconciles at idle when dispatch was missed during plugin reload without a page reload", async () => {
+it("reconciles right after a plugin reload, without a page reload", async () => {
   await setupDraft();
   h.turns.queue = [{ id: "gone" }];
   await h.rpc("sent", { ...await h.compose(), selected: [], queueId: "gone" });
   h.turns.queue = [];
   await h.reload();
-  expect(await states()).toEqual(["queued"]);
-  await h.idle();
-  expect(await states()).toEqual(["draft"]);
+  await vi.waitFor(async () => expect(await states()).toEqual(["draft"]));
 });
 
 it("recovers if the queue was cancelled while the plugin was down", async () => {

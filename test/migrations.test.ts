@@ -42,14 +42,14 @@ it("upgrades existing pins and requests the reply tool only for enabled sessions
   const store = openStore(bb, () => {});
   expect(store.needsReload(T)).toBe(true);
   expect(store.needsReload("other")).toBe(false);
-  store.clearAllWorking();
+  expect(db.prepare("SELECT n FROM comments WHERE sent_at > 0 ORDER BY n").all()).toEqual([{ n: 3 }, { n: 4 }]);
   expect(store.snapshot(T).comments).toMatchObject([
     { n: 1, state: "done", changed: true, reply: null, seen: false },
     { n: 2, state: "draft", reply: null },
-    { n: 3, state: "draft", reply: null },
+    { n: 3, state: "working", reply: null },
     { n: 4, state: "queued", reply: null },
   ]);
-  expect(store.queued(T)).toEqual(["q"]);
+  expect(store.pending(T).find((c) => c.state === "queued")?.queue_id).toBe("q");
 });
 
 it("starts 0.6.0 cards at version 1 and refreshes the tools of enabled canvases only", () => {

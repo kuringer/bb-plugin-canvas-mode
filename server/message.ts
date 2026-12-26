@@ -9,6 +9,9 @@ import { oneLine, quote } from "./words";
 const name = (a: CardName) => `${a.id} ${oneLine(a.title)} (${a.kind}, rev ${a.rev})`;
 const AUTHOR = { user: "written by the user", agent: "the text is from the agent, not from the user", both: "text of the agent, edited by the user" } as const;
 
+/** The user's words of a comment in their message. bb keeps them, so they also tell that the message went out. */
+export const commentLine = (c: Pick<Annotation, "n" | "text">) => `Comment ${c.n}: ${c.text.replace(/[\r\n\u2028\u2029]+/g, " ")}`;
+
 type Context = {
   selected: readonly Artifact[]; /** The folder the user looks into. */ open: Artifact | undefined;
   looking?: { card: Artifact; n: number };
