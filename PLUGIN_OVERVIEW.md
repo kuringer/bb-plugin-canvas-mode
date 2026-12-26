@@ -2,7 +2,7 @@
 
 Every thread gets a **Chat | Canvas** switch in front of its title, with the number of cards on its canvas. The canvas is an infinite surface with a message box below it. The agent puts its results there as separate cards: HTML pages, texts, tables, charts, images, sounds and videos. Variants stand side by side, so you compare them instead of scrolling a chat.
 
-It stays the same thread. Switch back to **Chat** at any time and the whole conversation is there.
+It stays the same thread: switch back to **Chat** at any time.
 
 In the chat, small pictures above each reply show the cards it made or changed. Click one and the canvas opens right at that card.
 
@@ -22,11 +22,11 @@ When you come back to a canvas, it opens where you left it, also in a folder or 
 
 ## Focus on one card
 
-Double-click a card and it fills the canvas. Double-clicking a note starts editing instead. To see the whole note, right-click it and choose **Full view**. Pages are live in full view. Your message is about that card only, and you watch the agent change it.
+Double-click a card and it fills the canvas. For a note, right-click it and choose **Full view**. Pages are live in full view. Your message is about that card only, and you watch the agent change it.
 
 ## Go back to an older version
 
-When the agent rewrites a card, the old one stays. Click the number on the card (`v4`) and go through its versions with the arrow keys, or see an old one side by side with the current one. Nothing changes until you put a version back, and the one it replaces stays in the list. Send a message while you look at an old version and the agent knows which one you mean.
+When the agent rewrites a card, the old one stays. Click the number on the card (`v4`) to go through its versions or see one side by side with the current card. Nothing changes until you put a version back, and the one it replaces stays in the list.
 
 ## Keep it tidy
 
@@ -36,11 +36,11 @@ When the agent rewrites a card, the old one stays. Click the number on the card 
 - Drag from the side of a card to another card to join them with an arrow, and write a few words on it. The agent reads your arrows and can draw its own.
 - Moves, folders, arrows, deletes and versions put back can be undone with `Cmd/Ctrl+Z`.
 
-The agent knows your folders and puts new cards into the one you have open. The agent sees your layout and leaves the cards you placed where they are, unless you ask it to move them. You can drag a card while the agent rewrites it: both changes stay.
+The agent puts new cards into the folder you have open and leaves the cards you placed where they are, unless you ask it to move them. You can drag a card while the agent rewrites it: both changes stay.
 
 ## How it works
 
-A thread gets the canvas tools with your first message or note from its canvas. Other threads are not affected. Cards are stored in bb's data folder on your machine, and the plugin calls no external service.
+A thread gets the canvas tools with your first message or note from its canvas. Cards are stored in bb's data folder on your machine, and the plugin calls no external service.
 
 Pages run in a sandbox without network access, so their images and fonts must be embedded.
 
