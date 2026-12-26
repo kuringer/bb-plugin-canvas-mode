@@ -1,0 +1,52 @@
+/* The chip on a card. The kind stays next to it. */
+.p-app .p-head:has(.p-version-chip) > h3 { flex: 1; }
+.p-app .p-version-chip { position: relative; display: inline-flex; flex: none; align-items: center; gap: 5px; height: 24px; margin: 0 -6px 0 -4px; padding: 0 8px; border: 0; border-radius: var(--ds-r-sm); background: var(--ds-sec); color: var(--ds-neutral); font: inherit; font-size: var(--ds-fs-tag); font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; }
+.p-app .p-version-chip:hover { background: var(--ds-muted); color: var(--ds-fg); }
+.p-app .p-version-chip .ds-ic { width: 13px; height: 13px; }
+
+/* The panel beside the card in the full view */
+.p-app .p-versions-toggle { width: auto; padding: 0 8px; grid-auto-flow: column; gap: 6px; font-size: var(--ds-fs-head); font-weight: 500; font-variant-numeric: tabular-nums; }
+.p-app .p-full[data-panel] > .p-full-area { right: 268px; }
+.p-versions { position: absolute; top: 60px; right: 16px; bottom: calc(var(--p-dock-h, 120px) + 28px); box-sizing: border-box; width: 240px; display: flex; flex-direction: column; border-radius: 10px; background: var(--ds-raised); box-shadow: 0 0 0 1px var(--p-line); overflow: hidden; }
+.p-versions h2 { flex: none; display: flex; align-items: center; justify-content: space-between; margin: 0; padding: 11px 12px 8px 14px; font-size: var(--ds-fs-head); font-weight: 600; }
+.p-version-list { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 2px; padding: 0 6px 6px; }
+.p-app .p-version-list:focus-visible { outline-offset: -2px; border-radius: var(--ds-radius); }
+.p-version { flex: none; display: grid; grid-template-columns: 38px 1fr; align-items: center; padding: 7px 8px; border-radius: var(--ds-radius); font-size: var(--ds-fs-head); cursor: pointer; }
+.p-version:hover { background: color-mix(in srgb, var(--ds-sec) 60%, transparent); }
+.p-version[aria-selected=true] { background: var(--ds-violet-bg); }
+.p-version[data-now][aria-selected=true] { background: var(--ds-neutral-bg); }
+.dark .p-version[aria-selected=true] { box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 45%, transparent); }
+.p-version > b { grid-row: span 2; font-size: var(--ds-fs-body); font-weight: 600; font-variant-numeric: tabular-nums; }
+.p-version > small { color: var(--ds-mfg); font-size: var(--ds-fs-tag); }
+.p-versions > footer { flex: none; box-sizing: border-box; min-height: 97px; display: grid; align-content: start; gap: 6px; padding: 10px; border-top: 1px solid var(--p-line); }
+.p-versions > footer p { margin: 2px 4px; color: var(--ds-mfg); font-size: var(--ds-fs-meta); }
+.p-versions > footer .ds-btn { justify-content: center; height: 35px; }
+.p-app .p-versions .ds-btn[aria-pressed=true] { background: var(--ds-sec); }
+
+/* What the user looks at */
+.p-layer { position: absolute; inset: 0; transform-origin: 0 0; }
+.p-layer[data-next] { opacity: 0; pointer-events: none; }
+.p-app .p-full-card[data-version=old][data-version] { box-shadow: 0 0 0 2px var(--ds-violet); }
+.p-version-tag { position: absolute; left: 10px; top: 10px; z-index: 2; padding: 4px 9px; border-radius: var(--ds-r-sm); background: var(--ds-fg); color: var(--ds-bg); font-size: var(--ds-fs-tag); font-weight: 600; line-height: 16px; pointer-events: none; }
+[data-version=old] > .p-version-tag { background: var(--ds-violet); color: var(--ds-raised); }
+
+@container ds (max-width: 820px) {
+  .p-versions { top: 120px; }
+}
+/* No room beside the card: the panel goes under it and the two versions one above the other. */
+@container ds (max-width: 680px) {
+  .p-full { --p-panel-h: 36%; }
+  .p-full:has([data-pair]) { --p-panel-h: 24%; }
+  .p-app .p-full[data-panel] > .p-full-area { right: 16px; bottom: calc(var(--p-dock-h, 120px) + 40px + var(--p-panel-h)); flex-direction: column; }
+  .p-versions { top: auto; left: 16px; width: auto; height: var(--p-panel-h); }
+  .p-versions > footer { min-height: 0; grid-auto-flow: column; grid-auto-columns: 1fr; }
+  .p-versions > footer .ds-btn { height: var(--ds-tap); }
+}
+@media (pointer: coarse) {
+  .p-app .p-versions-toggle { min-width: var(--ds-tap); height: var(--ds-tap); }
+  .p-versions > footer .ds-btn { height: var(--ds-tap); }
+  .p-version { min-height: var(--ds-tap); box-sizing: border-box; }
+  /* The head clips nothing, but the body lies over it. */
+  .p-head:has(.p-version-chip) { position: relative; z-index: 1; }
+  .p-version-chip::before { content: ""; position: absolute; inset: -6px -6px -14px; }
+}

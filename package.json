@@ -46,6 +46,7 @@
         "note": "./icons/note.svg",
         "folder": "./icons/folder.svg",
         "trash": "./icons/trash.svg",
+        "versions": "./icons/versions.svg",
         "out": "./icons/out.svg"
       }
     },

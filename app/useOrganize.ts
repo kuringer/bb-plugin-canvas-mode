@@ -1,13 +1,13 @@
 // What the user does with whole cards: trash, folders, names, order. Every action can be undone.
 import { useReactFlow } from "@xyflow/react";
-import { type Dispatch, type RefObject, type SetStateAction, useCallback } from "react";
+import { type Dispatch, type RefObject, type SetStateAction, useCallback, useRef } from "react";
 import type { Snapshot, Trashed } from "../shared/model";
 import { cardCount } from "./Folder";
 import type { Client } from "./host";
 import type { ArtifactNode } from "./nodes";
 import { tidy } from "./tidy";
 import type { usePlaces } from "./usePlaces";
-import type { useUndo } from "./useUndo";
+import { refused, type useUndo } from "./useUndo";
 
 type Point = { x: number; y: number };
 type Options = {
@@ -24,9 +24,11 @@ type Options = {
   fail(what: string): (e: unknown) => false;
   places: ReturnType<typeof usePlaces>;
   undo: ReturnType<typeof useUndo>;
+  /** Notes with a text that may not be saved yet. */
+  notes: RefObject<ReadonlySet<() => Promise<boolean>>>;
 };
 
-export function useOrganize({ client, threadId, folder, snapshot, setNodes, setEditing, go, say, fail, places, undo }: Options) {
+export function useOrganize({ client, threadId, folder, snapshot, setNodes, setEditing, go, say, fail, places, undo, notes }: Options) {
   const flow = useReactFlow<ArtifactNode>();
   const { change, wasAt, arrange, run, remember, save } = places;
   const card = useCallback((id: string) => snapshot.current?.artifacts.find((a) => a.id === id), [snapshot]);
@@ -116,5 +118,38 @@ export function useOrganize({ client, threadId, folder, snapshot, setNodes, setE
     }).catch(fail("The trash was not emptied"));
   }, [client, threadId, run, undo, fail]);
 
-  return { remove, group, ungroup, rename, moveTo, tidyUp, putBack, empty };
+  /** Version `to` takes the place of `from`, unless someone changed the card meanwhile. */
+  const swap = useCallback((id: string, from: number, to: number) => run(async () => {
+    const now = card(id);
+    if (now?.n !== from) throw Object.assign(new Error("the card changed meanwhile"), { code: "conflict" });
+    return client.call("revert", { threadId, id, n: to, rev: now.rev });
+  }), [client, threadId, card, run]);
+  const swapping = useRef(false);
+  const revert = useCallback(async function putBack(id: string, n: number) {
+    if (swapping.current) return;
+    swapping.current = true;
+    const failed = fail(`Version ${n} was not put back`);
+    const refresh = () => run(() => client.call("canvas", { threadId }));
+    try {
+      if (card(id)?.kind === "note") {
+        // What the user has just written is the version that steps back.
+        if ((await Promise.all([...notes.current].map((note) => note()))).includes(false)) throw new Error("the note was not saved");
+        await refresh();
+      }
+      const was = card(id)?.n;
+      if (was === undefined || was === n) return;
+      const swapped = swap(id, was, n);
+      undo.push({ ids: [id], done: swapped.then(() => true, () => false), surface: folder.current, version: true, back: () => swap(id, n, was) }, `Version ${n} is on the canvas. Version ${was} stays in the list.`);
+      await swapped;
+    } catch (e) {
+      if (!refused(e)) return void failed(e);
+      // The banner would go away with the fresh canvas.
+      await refresh().catch(failed);
+      say(`The card changed meanwhile. Version ${n} was not put back.`, "Try again", () => void putBack(id, n));
+    } finally {
+      swapping.current = false;
+    }
+  }, [client, threadId, folder, card, run, swap, undo, notes, fail, say]);
+
+  return { revert, remove, group, ungroup, rename, moveTo, tidyUp, putBack, empty };
 }

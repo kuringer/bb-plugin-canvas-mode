@@ -9,15 +9,18 @@ type Step = {
   back(): Promise<unknown>;
   /** Where the user sees it happen. */
   surface: string | null;
+  /** A swap of versions: the notice waits for the server, and the undo is seen in the full view of the card. */
+  version?: boolean;
 };
 const STEPS = 100;
 /** The server understood and said no (the card is deleted, its folder is gone): it would say no again. */
-const refused = (e: unknown) => e instanceof Error && "code" in e && ["handler_error", "invalid_input", "not_found", "conflict"].includes(String(e.code));
+export const refused = (e: unknown) => e instanceof Error && "code" in e && ["handler_error", "invalid_input", "not_found", "conflict"].includes(String(e.code));
 
 export function useUndo({ say, fail, show }: {
   say(text: string, action: string, run: () => void): void;
   fail(what: string): (e: unknown) => void;
-  show(surface: string | null): void;
+  /** `full` = the card whose full view shows it too. */
+  show(surface: string | null, full?: string): void;
 }) {
   const steps = useRef<Step[]>([]);
   const queue = useRef<Promise<void>>(Promise.resolve());
@@ -40,7 +43,7 @@ export function useUndo({ say, fail, show }: {
       if (!(await step.done)) return;
       try {
         await step.back();
-        show(step.surface);
+        show(step.surface, step.version ? step.ids[0] : undefined);
       } catch (e) {
         fail("Undo failed")(e);
         // On top of the stack it would block all older steps.
@@ -55,7 +58,9 @@ export function useUndo({ say, fail, show }: {
     order.current.set(step, ++count.current);
     steps.current = [...steps.current, step].slice(-STEPS);
     void step.done.then((ok) => { if (!ok) steps.current = steps.current.filter((s) => s !== step); });
-    if (notice) say(notice, "Undo", () => void undo(step));
+    const tell = () => { if (notice && steps.current.includes(step)) say(notice, "Undo", () => void undo(step)); };
+    if (step.version) void step.done.then(tell);
+    else tell();
   }, [say, undo]);
   const forget = useCallback((ids: readonly string[]) => {
     steps.current = steps.current.filter((s) => !s.ids.some((id) => ids.includes(id)));

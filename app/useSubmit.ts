@@ -12,6 +12,8 @@ type Options = {
   folder: string | null;
   /** The marked cards, or the one in the full view. */
   ids: string[];
+  /** The older version the user looks at. */
+  viewing: { id: string; n: number } | undefined;
   comments: ReturnType<typeof useAnnotations>;
   /** Notes with a text that may not be saved yet. */
   notes: RefObject<ReadonlySet<() => Promise<boolean>>>;
@@ -25,7 +27,7 @@ type Options = {
 export type Submission = SendRequest | "comments" | "now";
 
 /** A refusal here puts the message back into the composer. */
-export function useSubmit({ client, threadId, folder, ids, comments, notes, links, setNodes, apply, fail }: Options) {
+export function useSubmit({ client, threadId, folder, ids, viewing, comments, notes, links, setNodes, apply, fail }: Options) {
   const { send } = useHost();
   const tail = useRef<Promise<boolean> | null>(null);
   async function deliver(request: Submission, previous: Promise<boolean> | null) {
@@ -39,7 +41,7 @@ export function useSubmit({ client, threadId, folder, ids, comments, notes, link
     }
     if (!await links()) throw new Error("The arrow was not saved. Try to send it again.");
     const selected = request === "now" ? [] : ids;
-    const context = await client.call("compose", { threadId, selected, folder, locations: [...comments.locations.current.values()] });
+    const context = await client.call("compose", { threadId, selected, folder, ...(viewing && request !== "now" && { viewing }), locations: [...comments.locations.current.values()] });
     // Another send may already have taken all the drafts.
     if (typeof request === "string" && !context.comments.length) return true;
     const message = typeof request === "string" ? { input: [{ type: "text", text: context.visible, mentions: [] }], mode: "queue-if-active" as const } : request;

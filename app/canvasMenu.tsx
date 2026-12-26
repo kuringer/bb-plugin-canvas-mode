@@ -16,7 +16,7 @@ type Options = {
   /** The open folder and all folders of the canvas. */
   folder: string | null; folders: readonly Artifact[];
   editing: string | null; setEditing(id: string): void;
-  setFull(id: string): void;
+  setFull(id: string, versions?: boolean): void;
   go(folder: string | null): void;
   comments: ReturnType<typeof useAnnotations>;
   /** `middle` in canvas coordinates. */
@@ -74,7 +74,7 @@ export function useCanvasMenu({ nodes, mark, folder, folders, editing, setEditin
     if (!one) return [];
     const ids = on.map((n) => n.id);
     if (move) return moveItems(ids);
-    const { id, kind } = one.data.artifact;
+    const { id, kind, kept } = one.data.artifact;
     const many = on.length > 1;
     const remove = { label: `Delete${many ? ` (${on.length})` : ""}`, keys: "⌫", danger: true, bar: true, run: () => organize.remove(ids) };
     if (kind === "folder" && !many) return [
@@ -92,6 +92,7 @@ export function useCanvasMenu({ nodes, mark, folder, folders, editing, setEditin
       ...(many ? [] : [
         ...(kind === "note" && editing !== id && !comments.mode ? [{ label: "Edit", run: () => setEditing(id) }] : []),
         { label: "Full view", ...(kind === "note" ? {} : { keys: "↵" }), bar: true, run: () => setFull(id) },
+        ...(kept > 0 ? [{ label: "Versions", run: () => setFull(id, true) }] : []),
       ]),
       ...(part ? [{ label: "Comment", run: () => void comment(part) }] : []),
       ...(withFolder ? [] : [

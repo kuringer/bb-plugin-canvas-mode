@@ -1,64 +1,26 @@
 // One card on the whole canvas. The message below is about this card only; arrows go to its neighbours, Escape goes back.
 import { ReactFlowProvider } from "@xyflow/react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { Artifact } from "../shared/model";
-import { Note, useCard } from "./ArtifactCard";
-import { CommentMarks, useParts } from "./CommentMarks";
+import { useCard } from "./ArtifactCard";
 import { CommentMode } from "./Comments";
-import { Body } from "./Content";
 import { useHost } from "./host";
 import { motion } from "./motion";
+import { Sheet } from "./Sheet";
+import type { useVersions } from "./useVersions";
+import { VersionPanel } from "./Versions";
 
 const GROW_MS = 220;
 
-function Sheet({ artifact, working }: { artifact: Artifact; working: boolean }) {
-  const parts = useParts(artifact);
-  const [size, setSize] = useState({ width: 0, height: 0 });
-  const [writing, setWriting] = useState(false);
-  /** The user writes the message: the page is covered until the pointer moves over it, so it cannot take the keyboard. */
-  const [typing, setTyping] = useState(false);
-  const body = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const el = body.current;
-    if (!el) return;
-    const measure = () => setSize({ width: el.clientWidth, height: el.clientHeight });
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    measure();
-    return () => observer.disconnect();
-  }, []);
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (e.target instanceof Element && e.target.closest("textarea,input,[contenteditable=true]")) setTyping(true); };
-    window.addEventListener("keydown", key, true);
-    return () => window.removeEventListener("keydown", key, true);
-  }, []);
-  const note = artifact.kind === "note";
-  const uncover = () => setTyping(false);
-  return (
-    <>
-      <article
-        ref={parts.card}
-        {...parts.handlers}
-        className={`p-full-card ${note ? "p-note" : "p-card"}`}
-        data-testid={`full-${artifact.id}`}
-        data-live={!parts.mode || undefined}
-        data-working={working || undefined}
-        onDoubleClick={() => { if (note && !parts.mode) setWriting(true); }}
-      >
-        <div className="p-body" ref={body}>
-          {note ? <Note artifact={artifact} editing={writing} onClose={() => setWriting(false)} />
-            : size.width > 0 ? <Body artifact={artifact} {...size} place="full" active={!parts.mode} commenting={parts.mode} /> : null}
-          {/* The browser also reports a move when only the layout under the pointer changed. */}
-          {typing && artifact.kind === "page" && !parts.mode ? <div className="p-shield" onPointerMove={(e) => { if (e.movementX || e.movementY) uncover(); }} onPointerDown={uncover} onWheel={uncover} /> : null}
-        </div>
-      </article>
-      {/* On a page the user scrolls and clicks through, the marks would only be in the way. */}
-      {writing || (artifact.kind === "page" && !parts.mode) ? null : <CommentMarks artifact={artifact} card={parts.card} hover={parts.hover} />}
-    </>
-  );
-}
-
-export function FullView({ artifact, cards, from }: { artifact: Artifact; cards: readonly Artifact[]; /** Where the card is on the canvas, for the way in. */ from: DOMRect | null }) {
+export function FullView({ artifact, cards, from, versions, look, putBack }: {
+  artifact: Artifact;
+  cards: readonly Artifact[];
+  /** Where the card is on the canvas, for the way in. */
+  from: DOMRect | null;
+  versions: ReturnType<typeof useVersions>;
+  look(n: number): void;
+  putBack(n: number): void;
+}) {
   const { Icon } = useHost();
   const { setFull, working } = useCard();
   const box = useRef<HTMLDivElement>(null);
@@ -78,8 +40,18 @@ export function FullView({ artifact, cards, from }: { artifact: Artifact; cards:
       { transformOrigin: "0 0", transform: "none", opacity: 1 },
     ], { duration: GROW_MS, easing: "cubic-bezier(.2,.8,.2,1)" });
   }, []);
-  const latest = useRef(step);
-  latest.current = step;
+  const { panel, n, old } = versions;
+  const pair = versions.pair && !!old;
+  const stepVersion = (by: number) => {
+    const next = panel ? versions.beside(by) : undefined;
+    if (next !== undefined) look(next);
+    return panel;
+  };
+  // The button that had the focus may be gone.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: after each change of what the panel offers
+  useEffect(() => { if (document.activeElement === document.body) box.current?.focus({ preventScroll: true }); }, [artifact.id, panel, n]);
+  const latest = useRef({ step, stepVersion });
+  latest.current = { step, stepVersion };
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const t = e.target;
@@ -91,8 +63,9 @@ export function FullView({ artifact, cards, from }: { artifact: Artifact; cards:
         if (e.key === "Escape") box.current?.focus({ preventScroll: true });
         return;
       }
-      if (e.key === "ArrowRight") latest.current(1);
-      else if (e.key === "ArrowLeft") latest.current(-1);
+      if (e.key === "ArrowRight") latest.current.step(1);
+      else if (e.key === "ArrowLeft") latest.current.step(-1);
+      else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && latest.current.stepVersion(e.key === "ArrowDown" ? 1 : -1)) {}
       else if (e.key === "Enter" && !t.closest("button,a")) canvas?.querySelector<HTMLElement>(".p-dock :is([contenteditable=true],input,textarea)")?.focus();
       else return;
       e.preventDefault();
@@ -101,13 +74,23 @@ export function FullView({ artifact, cards, from }: { artifact: Artifact; cards:
     return () => window.removeEventListener("keydown", key);
   }, []);
   return (
-    <div className="p-full">
+    <div className="p-full" data-panel={panel || undefined}>
       <section className="p-full-area" ref={box} tabIndex={-1} aria-label={`Full view: ${artifact.title}`}>
         {/* A provider of its own: the pins read the zoom, here it is always 1. */}
-        <ReactFlowProvider><Sheet key={artifact.id} artifact={artifact} working={working.has(artifact.id)} /></ReactFlowProvider>
+        <ReactFlowProvider key={artifact.id}>
+          <Sheet artifact={old ?? artifact} still={!!old} browsing={panel} label={old && `Version ${old.n}`} pair={pair} working={!old && working.has(artifact.id)} />
+          {pair ? <Sheet artifact={artifact} still browsing={panel} label="Now" pair working={working.has(artifact.id)} /> : null}
+        </ReactFlowProvider>
       </section>
+      {panel ? <VersionPanel now={artifact.n} versions={versions} look={look} putBack={putBack} /> : null}
       <div className="p-controls" role="toolbar" aria-label="Full view">
         <CommentMode />
+        {artifact.kept > 0 ? (
+          <button type="button" className="ds-icon-btn p-versions-toggle" aria-label={`Versions, now version ${artifact.n}`} aria-pressed={panel} onClick={versions.toggle}>
+            <Icon name="canvas-mode/versions" className="ds-ic" />v{artifact.n}
+            <span className="p-tool-tip" aria-hidden="true">Versions</span>
+          </button>
+        ) : null}
         <span className="p-sep" />
         <button type="button" className="ds-icon-btn" aria-label="Previous card" title="Previous card (←)" disabled={cards.length < 2} onClick={() => step(-1)}><Icon name="ArrowLeft" className="ds-ic" /></button>
         <span className="p-zoom p-count">{at + 1} / {cards.length}</span>

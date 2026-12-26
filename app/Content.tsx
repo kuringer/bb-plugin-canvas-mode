@@ -65,8 +65,8 @@ type BodyProps = { artifact: Artifact; width: number; height: number; /** The pa
 export const Body = memo(function Body({ artifact, width, height, active = false, place = "card", commenting = false }: BodyProps) {
   const { Markdown, mediaUrl } = useLook();
   const json = useMemo(() => (["table", "chart", "image", "video", "audio"].includes(artifact.kind) ? JSON.parse(artifact.content) : null), [artifact]);
-  // A probe for a new revision must never use the previous srcdoc while the next document loads.
-  if (artifact.kind === "page") return <Page key={artifact.rev} html={artifact.content} title={artifact.title} active={active} full={place === "full"} />;
+  // A probe for new content must never use the previous srcdoc while the next document loads. The same number is the same content.
+  if (artifact.kind === "page") return <Page key={artifact.n} html={artifact.content} title={artifact.title} active={active} full={place === "full"} />;
   if (artifact.kind === "chart") return <Chart chart={json as ChartContent} width={width} height={height} />;
   if (artifact.kind === "image") return <img className="p-image" src={mediaUrl((json as MediaContent).file)} alt={artifact.title} draggable={false} />;
   if (artifact.kind === "audio") {

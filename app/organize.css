@@ -93,14 +93,15 @@
 .p-full { position: absolute; inset: 0; z-index: 4; background: var(--p-bg); }
 /* Covered whole by the card in the full view: pages below keep their state, but stop drawing and running animations. */
 .p-canvas:has(> .p-full) > .react-flow { content-visibility: hidden; }
-.p-app .p-full-area { position: absolute; inset: 60px 16px calc(var(--p-dock-h, 120px) + 28px); outline: none; }
+.p-app .p-full-area { position: absolute; inset: 60px 16px calc(var(--p-dock-h, 120px) + 28px); display: flex; gap: 12px; outline: none; }
 .p-app .p-full-area:focus-visible { outline: none; }
 .p-app .p-full-card[data-live] { box-shadow: 0 0 0 1px var(--p-line); }
 .p-app .p-full-card[data-working] { box-shadow: 0 0 0 2px var(--p-work); }
 .p-full-card.p-note { padding: clamp(20px, 5%, 56px); font-size: 20px; }
 .p-full-card.p-note > .p-body { height: 100%; }
 .p-full-card.p-note .p-note-text { overflow: auto; }
-.p-full-card .p-text { max-width: 720px; margin: 0 auto; padding: 32px 24px 48px; font-size: 15.5px; }
+.p-full-card { flex: 1; min-width: 0; min-height: 0; }
+.p-full-card:not([data-pair]) .p-text { max-width: 720px; margin: 0 auto; padding: 32px 24px 48px; font-size: 15.5px; }
 .p-full-card .p-table { max-width: 1100px; margin: 0 auto; }
 .p-count { min-width: 44px; text-align: center; line-height: var(--ds-h-control-sm); cursor: default; }
 .p-app .p-count:hover { background: none; color: var(--ds-mfg); }

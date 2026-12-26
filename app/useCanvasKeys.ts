@@ -20,6 +20,8 @@ type Options = {
   mark(is: (n: ArtifactNode) => boolean): void;
   setEditing(id: string | null): void;
   setFull(id: string | null): void;
+  /** One step back from an older version, false = there is none. */
+  back(): boolean;
   go(folder: string | null): void;
   organize: ReturnType<typeof useOrganize>;
   links: Pick<LinkActions, "press">;
@@ -27,9 +29,9 @@ type Options = {
   undo(): boolean;
 };
 
-/** A letter is a shortcut only on the canvas itself: bb's menus and fields take letters too, some of them from a portal. */
+/** A letter is a shortcut only on the canvas itself: bb's menus and fields take letters too, some of them from a portal. The list of versions does not. */
 export const takesLetter = (t: EventTarget | null, root: Element | null) => t instanceof Element && (t === document.body || !!root?.contains(t))
-  && !t.closest("input:not([type=range]),textarea,select,[contenteditable],[role=textbox],[role=menu],[role=listbox]");
+  && !t.closest("input:not([type=range]),textarea,select,[contenteditable],[role=textbox],[role=menu],[role=listbox]:not(.p-version-list)");
 
 /** Hand and Space put the pane above the cards. React Flow still handles the drag. */
 export function useHand(root: RefObject<HTMLElement | null>, full: boolean, hand: boolean) {
@@ -83,7 +85,7 @@ export function useHand(root: RefObject<HTMLElement | null>, full: boolean, hand
 }
 
 /** `press` says false for a key it does not know. `own` = the user clicked or focused something on the canvas. */
-export function useCanvasKeys({ root, selected, folder, full, editing, tool, pick, mark, setEditing, setFull, go, organize, links, undo }: Options) {
+export function useCanvasKeys({ root, selected, folder, full, editing, tool, pick, mark, setEditing, setFull, back, go, organize, links, undo }: Options) {
   const press = (e: Key): boolean => {
     const target = e.target as HTMLElement;
     if (target.closest("textarea,input:not([type=range]),[contenteditable=true],[role=menu]")) return false;
@@ -93,7 +95,7 @@ export function useCanvasKeys({ root, selected, folder, full, editing, tool, pic
     if (full) {
       if (e.key !== "Escape") return false;
       if (tool === "comment") pick("select");
-      else setFull(null);
+      else if (!back()) setFull(null);
       return true;
     }
     // The answer at a pin has the focus: Enter and Delete are not for the card behind it.

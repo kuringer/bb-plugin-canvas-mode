@@ -3,7 +3,7 @@
 import { Background, BackgroundVariant, ReactFlow, ReactFlowProvider, useNodesState, useReactFlow, type Viewport } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Artifact, Box, Snapshot } from "../shared/model";
+import type { Artifact, Snapshot } from "../shared/model";
 import { CardContext } from "./ArtifactCard";
 import { CommentContext, CommentOverlay, useAnnotations } from "./Comments";
 import { NOTE, useCanvasMenu } from "./canvasMenu";
@@ -21,6 +21,7 @@ import { TrashPanel } from "./TrashPanel";
 import { readingOrder } from "./tidy";
 import { type Tool, useCanvasKeys, useHand } from "./useCanvasKeys";
 import { useCardDrag } from "./useCardDrag";
+import { useCards } from "./useCards";
 import { DropLayer, useDrop } from "./useDrop";
 import { useFrameGuard } from "./useFrameGuard";
 import { useFraming } from "./useFraming";
@@ -33,6 +34,7 @@ import { usePlaces } from "./usePlaces";
 import { GroupContext, nodeTypes, useSelect } from "./useSelect";
 import { useSubmit } from "./useSubmit";
 import { useUndo } from "./useUndo";
+import { useVersions } from "./useVersions";
 import { inputProps, useWheel } from "./useWheel";
 import "./canvas.css";
 import "./links.css";
@@ -57,7 +59,6 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
   const snapshotRef = useRef<Snapshot | null>(null);
   const client = useMemo(() => leanClient(rpc, () => snapshotRef.current?.artifacts ?? []), [rpc]);
   const noteSaves = useRef(new Set<() => Promise<boolean>>());
-  const resizeFrom = useRef<Box | null>(null);
   const handsOn = useRef(0);
   const folderRef = useRef(folder);
   /** Where the user left the canvas when they opened a folder. */
@@ -73,11 +74,17 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
     return false;
   }, []);
 
+  const all = snapshot?.artifacts ?? [];
+  const fullCard = all.find((a) => a.id === full?.id);
+  const versions = useVersions({ client, threadId, card: fullCard, fail });
+  const { show: showVersions, leave: leaveVersion } = versions;
+
   const { frame, visible, middle, untouched } = useFraming({ root, dock, handsOn, adapts: useCallback(() => !!snapshotRef.current?.artifacts.length && !view.current.full, []) });
 
   const applyRef = useRef<(s: Snapshot) => void>(() => {});
   const goRef = useRef<(to: string | null, focus?: string[]) => void>(() => {});
-  const undo = useUndo({ say, fail, show: useCallback((surface: string | null) => {
+  const undo = useUndo({ say, fail, show: useCallback((surface: string | null, inFull?: string) => {
+    if (inFull && view.current.full?.id === inFull) return;
     if (surface !== null && !snapshotRef.current?.artifacts.some((a) => a.id === surface && a.kind === "folder")) return;
     if (surface !== folderRef.current || view.current.full) goRef.current(surface);
   }, []) });
@@ -88,7 +95,7 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
     handsOn.current = Date.now();
     setEditingId(id);
   }, []);
-  const setFull = useCallback((id: string | null) => {
+  const setFull = useCallback((id: string | null, withVersions = false) => {
     handsOn.current = Date.now();
     setEditingId(null);
     const before = view.current.full;
@@ -101,8 +108,9 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
     }
     const from = before?.from ?? root.current?.querySelector(`.react-flow__node[data-id="${id}"]`)?.getBoundingClientRect() ?? null;
     setFullCard({ id, from });
+    if (withVersions) showVersions();
     setNodes((prev) => prev.map((n) => (n.selected === (n.id === id) ? n : { ...n, selected: n.id === id })));
-  }, [flow, frame, visible, setNodes]);
+  }, [flow, frame, visible, setNodes, showVersions]);
   /** Shows a surface. `carry` = cards the user holds in the hand, `focus` = cards to bring into view. */
   const go = useCallback((to: string | null, focus?: string[], carry: readonly string[] = []) => {
     setFullCard(null);
@@ -201,11 +209,16 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
   // biome-ignore lint/correctness/useExhaustiveDependencies: `changed` is the signal to read again
   useEffect(() => { if (start) load(); }, [threadId, changed, !!start]);
 
-  const organize = useOrganize({ client, threadId, folder: folderRef, snapshot: snapshotRef, setNodes, setEditing, go, say, fail, places, undo });
+  const organize = useOrganize({ client, threadId, folder: folderRef, snapshot: snapshotRef, setNodes, setEditing, go, say, fail, places, undo, notes: noteSaves });
   const { remove, rename } = organize;
   const keys = useKeyMoves({ onNodesChange, save, hold: useCallback((ids: string[]) => { remember(ids); hold(ids); }, [remember, hold]) });
   const drop = useDrop({ root, folder: folderRef, open: useCallback((to: string | null, carry: readonly string[]) => go(to, undefined, carry), [go]) });
-  const [tool, setTool] = useState<Tool>("select");
+  const [tool, setToolOnly] = useState<Tool>("select");
+  const setTool = useCallback((next: Tool) => {
+    // Comments are about the card on the canvas.
+    if (next === "comment") leaveVersion();
+    setToolOnly(next);
+  }, [leaveVersion]);
   useHand(root, !!full, tool === "hand");
   const { startDrag, stopDrag } = useCardDrag({ drop, places, organize, folder: folderRef, go });
 
@@ -222,10 +235,6 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
     }
   }, [client, threadId, apply, run, fail, undo]);
 
-  const offerSave = useCallback((note: () => Promise<boolean>) => {
-    noteSaves.current.add(note);
-    return () => void noteSaves.current.delete(note);
-  }, []);
   const working = useMemo(() => (thread?.busy ? new Set(snapshot?.working) : NONE), [thread?.busy, snapshot?.working]);
   const comments = useAnnotations({ root, threadId, snapshot, apply, setEditing, fail }, tool === "comment", setTool);
   const pick = (next: Tool) => {
@@ -238,36 +247,13 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
   const { selected, many, mark, ...select } = useSelect({ root, nodes, setNodes, handsOn, surface: folderRef, off, onStart: () => setEditing(null) });
   const links = useLinks({ root, client, threadId, folder, snapshot, nodes, marked: selected.length, mark, off, places, undo, fail });
   useWheel({ root, handsOn, surface: folderRef, full: !!full, dragging: !!drop.drag || select.drawing || links.pulling });
-  const cards = useMemo(() => ({
-    working,
-    many: false,
-    editing,
-    setEditing,
-    full: full?.id ?? null,
-    setFull,
-    enter: go,
-    rename,
-    offerSave,
-    saveNote: (id: string, baseRev: number, text: string) => client.call("saveNote", { threadId, id, baseRev, text }),
-    readNote: async (id: string) => (await client.call("canvas", { threadId })).artifacts?.find((a) => a.id === id),
-    onResizeStart: (id: string, from: Box) => {
-      resizeFrom.current = from;
-      gesture([id]);
-    },
-    onResizeEnd: (id: string, to: Box) => {
-      const from = resizeFrom.current;
-      const changed = (["x", "y", "w", "h"] as const).filter((k) => to[k] !== from?.[k]);
-      save([{ id, ...Object.fromEntries(changed.map((k) => [k, to[k]])) }]);
-    },
-  }), [working, editing, setEditing, full, setFull, go, rename, offerSave, client, threadId, save, gesture]);
+  const cards = useCards({ client, threadId, notes: noteSaves, working, editing, setEditing, full: full?.id ?? null, setFull, enter: go, rename, gesture, save });
 
-  const all = snapshot?.artifacts ?? [];
-  const fullCard = all.find((a) => a.id === full?.id);
   const menu = useCanvasMenu({ nodes, mark, folder, folders: all.filter((a) => a.kind === "folder"), editing, setEditing, setFull, go, comments, addNote, frame, organize });
-  const submit = useSubmit({ client, threadId, folder, ids: fullCard ? [fullCard.id] : selected.map((n) => n.id), comments, notes: noteSaves, links: links.flush, setNodes, apply, fail });
+  const submit = useSubmit({ client, threadId, folder, ids: fullCard ? [fullCard.id] : selected.map((n) => n.id), viewing: fullCard && versions.n !== null ? { id: fullCard.id, n: versions.n } : undefined, comments, notes: noteSaves, links: links.flush, setNodes, apply, fail });
 
   const { press, own } = useCanvasKeys({
-    root, selected, folder, full: !!full, editing, tool, pick, mark, setEditing, setFull, go, organize, links,
+    root, selected, folder, full: !!full, editing, tool, pick, mark, setEditing, setFull, back: versions.back, go, organize, links,
     undo: () => {
       if (!undo.any()) return false;
       dismiss();
@@ -332,7 +318,16 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
         </ReactFlow>
         </GroupContext.Provider>
         </DropContext.Provider>
-        {fullCard ? <FullView artifact={fullCard} cards={readingOrder(all.filter((a) => a.parent === fullCard.parent && a.kind !== "folder"))} from={full?.from ?? null} /> : null}
+        {fullCard ? (
+          <FullView
+            artifact={fullCard}
+            cards={readingOrder(all.filter((a) => a.parent === fullCard.parent && a.kind !== "folder"))}
+            from={full?.from ?? null}
+            versions={versions}
+            look={(n) => { pick("select"); versions.choose(n); }}
+            putBack={(n) => void organize.revert(fullCard.id, n)}
+          />
+        ) : null}
       </CardContext.Provider>
       {error ? <div className="ds-banner p-error" role="alert"><span>{error}</span><button type="button" className="ds-btn" onClick={load}>Try again</button></div> : null}
       {snapshot && nodes.length === 0 && !drop.drag ? <EmptySurface folder={folder !== null} /> : null}
@@ -353,6 +348,7 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
           threadId={threadId}
           selected={fullCard ? [fullCard] : selected.map((n) => n.data.artifact)}
           full={!!fullCard}
+          version={versions.n}
           notice={notice}
           onUnselect={(id) => mark((n) => id !== undefined && n.id !== id && !!n.selected)}
           onSubmit={submit}

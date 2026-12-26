@@ -7,8 +7,9 @@ import { Body } from "./Content";
 import { useNeeded } from "./host";
 import { Mark } from "./Mark";
 import type { ArtifactNode } from "./nodes";
+import { VersionChip } from "./Versions";
 
-type CardActions = {
+export type CardActions = {
   working: ReadonlySet<string>;
   /** The user marks more cards: no corners to resize 1 of them. */
   many: boolean;
@@ -17,7 +18,8 @@ type CardActions = {
   setEditing(id: string | null): void;
   /** The card in the full view. */
   full: string | null;
-  setFull(id: string | null): void;
+  /** `versions` = with the panel of its versions. */
+  setFull(id: string | null, versions?: boolean): void;
   /** Opens a folder. */
   enter(id: string): void;
   rename(id: string, title: string): void;
@@ -74,7 +76,11 @@ export function Note({ artifact, editing, onClose }: { artifact: Artifact; editi
     });
     return queue.current;
   };
-  useEffect(() => offerSave(() => save.current()), [offerSave]);
+  useEffect(() => {
+    const withdraw = offerSave(() => save.current());
+    // The note may go away in the middle of a save, a message still waits for it.
+    return () => void save.current().then(withdraw);
+  }, [offerSave]);
   // Only the moment the editing starts matters: the agent's change during typing must not replace the text.
   // biome-ignore lint/correctness/useExhaustiveDependencies: see above
   useEffect(() => {
@@ -155,6 +161,7 @@ export const ArtifactCard = memo(function ArtifactCard({ id, data, selected, wid
             <header className="p-head">
               <h3 title={artifact.title}>{artifact.title}</h3>
               <span>{working ? "agent is working" : artifact.kind}</span>
+              {artifact.kept > 0 ? <VersionChip artifact={artifact} open={() => card.setFull(id, true)} /> : null}
             </header>
             {/* Only players ask: other contents would be drawn again with every change of a mode. */}
             <div className="p-body"><Body artifact={artifact} width={width} height={height - HEAD_H - 1} {...((artifact.kind === "video" || artifact.kind === "audio") && { place: card.full === null ? "card" : "covered", commenting: parts.mode })} /></div>
