@@ -1,4 +1,5 @@
 // The content of 1 version of a card in the full view: over the whole place, or in the size of the card next to another one.
+import type { Viewport } from "@xyflow/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Artifact, HEAD_H } from "../shared/model";
 import { Note } from "./ArtifactCard";
@@ -17,10 +18,12 @@ type SheetProps = {
   next?: { artifact: Artifact; loaded(): void };
   label?: string;
   pair: boolean;
+  /** How close a picture is, see `usePicture`. */
+  view: Viewport;
   working: boolean;
 };
 
-export function Sheet({ artifact, still, onEdit, next, label, pair, working }: SheetProps) {
+export function Sheet({ artifact, still, onEdit, next, label, pair, view, working }: SheetProps) {
   const parts = useParts(artifact);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [writing, setWriting] = useState(false);
@@ -50,6 +53,14 @@ export function Sheet({ artifact, still, onEdit, next, label, pair, working }: S
   const box = asCard ? { width: artifact.w, height: artifact.h - HEAD_H - 1 } : size;
   const scale = Math.min(GROW_MAX, size.width / box.width, size.height / box.height);
   const place = asCard ? { ...box, left: (size.width - box.width * scale) / 2, top: (size.height - box.height * scale) / 2, transform: `scale(${scale})` } : undefined;
+  const content = layers.map((a) => {
+    const loaded = a === next?.artifact ? next.loaded : undefined;
+    return (
+      <div key={kind === "image" ? kind : a.n} className="p-layer" style={place} data-next={a === next?.artifact || undefined} onLoadCapture={loaded} onLoadedMetadataCapture={loaded} onErrorCapture={loaded}>
+        <Body artifact={a} {...box} place="full" active={!parts.mode} commenting={parts.mode} />
+      </div>
+    );
+  });
   return (
     <>
       <article
@@ -66,14 +77,8 @@ export function Sheet({ artifact, still, onEdit, next, label, pair, working }: S
       >
         <div className="p-body" ref={body}>
           {note ? still ? <div className="p-note-text">{artifact.content}</div> : <Note artifact={artifact} editing={writing} onClose={() => setWriting(false)} />
-            : size.width > 0 ? layers.map((a) => {
-              const loaded = a === next?.artifact ? next.loaded : undefined;
-              return (
-                <div key={kind === "image" ? kind : a.n} className="p-layer" style={place} data-next={a === next?.artifact || undefined} onLoadCapture={loaded} onLoadedMetadataCapture={loaded} onErrorCapture={loaded}>
-                  <Body artifact={a} {...box} place="full" active={!parts.mode} commenting={parts.mode} />
-                </div>
-              );
-            }) : null}
+            : size.width === 0 ? null
+              : kind === "image" ? <div className="p-picture" style={{ transform: `translate(${view.x * 100}%, ${view.y * 100}%) scale(${view.zoom})` }}>{content}</div> : content}
           {/* The browser also reports a move when only the layout under the pointer changed. */}
           {typing && kind === "page" && !parts.mode ? <div className="p-shield" onPointerMove={(e) => { if (e.movementX || e.movementY) uncover(); }} onPointerDown={uncover} onWheel={uncover} /> : null}
         </div>

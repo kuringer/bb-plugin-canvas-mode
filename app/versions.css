@@ -24,6 +24,7 @@
 .p-app .p-versions .ds-btn[aria-pressed=true] { background: var(--ds-sec); }
 
 /* What the user looks at */
+.p-picture { position: absolute; inset: 0; transform-origin: 0 0; }
 .p-layer { position: absolute; inset: 0; transform-origin: 0 0; }
 .p-layer[data-next] { opacity: 0; pointer-events: none; }
 .p-app .p-full-card[data-version=old][data-version] { box-shadow: 0 0 0 2px var(--ds-violet); }

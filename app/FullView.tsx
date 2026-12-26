@@ -1,18 +1,19 @@
 // One card on the whole canvas. The message below is about this card only; arrows go to its neighbours, Escape goes back.
 import { ReactFlowProvider } from "@xyflow/react";
-import { useEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 import type { Artifact } from "../shared/model";
 import { useCard } from "./ArtifactCard";
 import { CommentMode } from "./Comments";
 import { useHost } from "./host";
 import { motion } from "./motion";
 import { Sheet } from "./Sheet";
+import { type Picture, usePicture } from "./usePicture";
 import type { useVersions } from "./useVersions";
 import { VersionPanel } from "./Versions";
 
 const GROW_MS = 220;
 
-export function FullView({ artifact, cards, from, versions, look, putBack }: {
+export function FullView({ artifact, cards, from, versions, look, putBack, picture }: {
   artifact: Artifact;
   cards: readonly Artifact[];
   /** Where the card is on the canvas, for the way in. */
@@ -20,10 +21,13 @@ export function FullView({ artifact, cards, from, versions, look, putBack }: {
   versions: ReturnType<typeof useVersions>;
   look(n: number, pair?: boolean): void;
   putBack(n: number): void;
+  /** For `useWheel`. */
+  picture: RefObject<Picture | null>;
 }) {
   const { Icon } = useHost();
   const { setFull, working } = useCard();
   const box = useRef<HTMLDivElement>(null);
+  const { view, close: near, whole, drag } = usePicture(artifact.kind === "image" ? artifact.id : null, box, picture);
   const close = () => setFull(null);
   const at = cards.findIndex((c) => c.id === artifact.id);
   const step = (by: number) => {
@@ -75,11 +79,11 @@ export function FullView({ artifact, cards, from, versions, look, putBack }: {
   }, []);
   return (
     <div className="p-full" data-panel={panel || undefined}>
-      <section className="p-full-area" ref={box} tabIndex={-1} aria-label={`Full view: ${artifact.title}`}>
+      <section className="p-full-area" data-near={near || undefined} {...drag} ref={box} tabIndex={-1} aria-label={`Full view: ${artifact.title}`}>
         {/* A provider of its own: the pins read the zoom, here it is always 1. */}
         <ReactFlowProvider key={artifact.id}>
-          <Sheet artifact={old ?? artifact} still={!!old} onEdit={versions.leave} next={versions.next} label={old && `Version ${old.n}`} pair={pair} working={!old && working.has(artifact.id)} />
-          {pair ? <Sheet artifact={artifact} still label="Now" pair working={working.has(artifact.id)} /> : null}
+          <Sheet artifact={old ?? artifact} still={!!old} view={view} onEdit={versions.leave} next={versions.next} label={old && `Version ${old.n}`} pair={pair} working={!old && working.has(artifact.id)} />
+          {pair ? <Sheet artifact={artifact} still view={view} label="Now" pair working={working.has(artifact.id)} /> : null}
         </ReactFlowProvider>
       </section>
       {panel ? <VersionPanel now={artifact.n} versions={versions} look={look} putBack={putBack} /> : null}
@@ -91,6 +95,7 @@ export function FullView({ artifact, cards, from, versions, look, putBack }: {
             <span className="p-tool-tip" aria-hidden="true">Versions</span>
           </button>
         ) : null}
+        {artifact.kind === "image" ? <button type="button" className="ds-icon-btn" aria-label="Show whole picture" title="Show whole picture" disabled={!near} onClick={whole}><Icon name="Maximize2" className="ds-ic" /></button> : null}
         <span className="p-sep" />
         <button type="button" className="ds-icon-btn" aria-label="Previous card" title="Previous card (←)" disabled={cards.length < 2} onClick={() => step(-1)}><Icon name="ArrowLeft" className="ds-ic" /></button>
         <span className="p-zoom p-count">{at + 1} / {cards.length}</span>

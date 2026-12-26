@@ -2,6 +2,7 @@
 // above React Flow and the dock, so neither a new target nor the end of a scroll steals it.
 import { useReactFlow, type Viewport } from "@xyflow/react";
 import { type RefObject, useEffect, useRef } from "react";
+import type { Picture } from "./usePicture";
 
 const PAUSE = 150;
 export const MIN_ZOOM = 0.1;
@@ -15,7 +16,7 @@ export const inputProps = {
   minZoom: MIN_ZOOM,
   maxZoom: MAX_ZOOM,
 };
-type Delta = { x: number; y: number };
+export type Delta = { x: number; y: number };
 type Wheel = Pick<WheelEvent, "deltaMode" | "deltaX" | "deltaY" | "shiftKey" | "ctrlKey">;
 type Scroll = Pick<Element, "scrollTop" | "scrollLeft" | "scrollHeight" | "scrollWidth" | "clientHeight" | "clientWidth">;
 
@@ -48,8 +49,8 @@ export function scrollCard(el: Scroll, delta: Delta, onlySelected: boolean) {
   return by < 0 ? pos > 0 : by > 0 && pos < end;
 }
 
-export function zoomAt(view: Viewport, at: Delta, factor: number): Viewport {
-  const zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, view.zoom * factor));
+export function zoomAt(view: Viewport, at: Delta, factor: number, min = MIN_ZOOM, max = MAX_ZOOM): Viewport {
+  const zoom = Math.max(min, Math.min(max, view.zoom * factor));
   const ratio = zoom / view.zoom;
   return { x: at.x + (view.x - at.x) * ratio, y: at.y + (view.y - at.y) * ratio, zoom };
 }
@@ -77,10 +78,12 @@ type Options = {
   /** The surface on screen. It changes at once, before React draws it. */
   surface: RefObject<string | null>;
   full: boolean;
+  /** In the full view: a picture takes the gestures over it. */
+  picture: RefObject<Picture | null>;
   dragging: boolean;
 };
 
-export function useWheel({ root, handsOn, surface, full, dragging }: Options) {
+export function useWheel({ root, handsOn, surface, full, picture, dragging }: Options) {
   const flow = useReactFlow();
   // A drag can end in the middle of a wheel gesture or a cumulative pinch.
   const inDrag = useRef(dragging);
@@ -107,8 +110,10 @@ export function useWheel({ root, handsOn, surface, full, dragging }: Options) {
         if (next) void flow.setViewport(next);
       });
     }
+    const overPicture = (e: Event) => (full && e.target instanceof Element && e.target.closest(".p-full-area") ? picture.current : null);
     function pinch(e: MouseEvent, scale: number, rect: DOMRect) {
-      if (!el || full || !Number.isFinite(scale) || scale <= 0) return;
+      if (!el || !Number.isFinite(scale) || scale <= 0) return;
+      if (full) return overPicture(e)?.move({ x: e.clientX, y: e.clientY }, { scale });
       // Cache the raster only while scaling. Redraw at the final resolution once the fingers lift.
       if (!timer) el.dataset.zooming = "";
       window.clearTimeout(timer);
@@ -117,7 +122,8 @@ export function useWheel({ root, handsOn, surface, full, dragging }: Options) {
     }
     el.addEventListener("wheel", (e) => {
       handsOn.current = Date.now();
-      if (full) {
+      const inPicture = overPicture(e);
+      if (full && !inPicture) {
         if (e.ctrlKey || e.metaKey) e.preventDefault();
         return;
       }
@@ -131,6 +137,12 @@ export function useWheel({ root, handsOn, surface, full, dragging }: Options) {
       cmd = e.metaKey && (cmd || e.timeStamp - last >= PAUSE);
       const area = el.getBoundingClientRect();
       const delta = wheelDelta(e, area, cmd);
+      if (inPicture) {
+        last = e.timeStamp;
+        e.preventDefault();
+        inPicture.move({ x: e.clientX, y: e.clientY }, delta);
+        return;
+      }
       const route = wheelOwner(delta, e.timeStamp - last, inDrag.current);
       if (route === "ignore") return;
       last = e.timeStamp;
@@ -186,5 +198,5 @@ export function useWheel({ root, handsOn, surface, full, dragging }: Options) {
       window.clearTimeout(timer);
       delete el.dataset.zooming;
     };
-  }, [root, handsOn, surface, full, flow]);
+  }, [root, handsOn, surface, full, picture, flow]);
 }

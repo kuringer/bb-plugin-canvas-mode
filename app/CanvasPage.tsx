@@ -32,6 +32,7 @@ import { useLastView } from "./useLastView";
 import { useLinks } from "./useLinks";
 import { addedText, useFailure, useNotice } from "./useNotice";
 import { useOrganize } from "./useOrganize";
+import type { Picture } from "./usePicture";
 import { usePlaces } from "./usePlaces";
 import { GroupContext, nodeTypes, useSelect } from "./useSelect";
 import { useSubmit } from "./useSubmit";
@@ -237,7 +238,8 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
   const off = tool !== "select" || !!full;
   const { selected, many, mark, ...select } = useSelect({ root, nodes, setNodes, handsOn, surface: folderRef, off, onStart: () => setEditing(null) });
   const links = useLinks({ root, client, threadId, folder, snapshot, nodes, marked: selected.length, mark, off, places, undo, fail });
-  useWheel({ root, handsOn, surface: folderRef, full: !!full, dragging: !!drop.drag || select.drawing || links.pulling });
+  const picture = useRef<Picture | null>(null);
+  useWheel({ root, handsOn, surface: folderRef, full: !!full, picture, dragging: !!drop.drag || select.drawing || links.pulling });
   const cards = useCards({ client, threadId, offerSave, working, editing, setEditing, full: full?.id ?? null, setFull, enter: go, rename, gesture, save });
 
   const menu = useCanvasMenu({ nodes, mark, folder, folders: all.filter((a) => a.kind === "folder"), editing, setEditing, setFull, go, comments, addNote, frame, files, organize });
@@ -313,6 +315,7 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
         </DropContext.Provider>
         {fullCard ? (
           <FullView
+            picture={picture}
             artifact={fullCard}
             cards={readingOrder(all.filter((a) => a.parent === fullCard.parent && a.kind !== "folder"))}
             from={full?.from ?? null}

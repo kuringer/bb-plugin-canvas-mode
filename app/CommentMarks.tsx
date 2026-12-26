@@ -1,7 +1,7 @@
 // Comments on 1 card: the gestures that pick a part, the marks of the parts and the pins.
 import { useViewport } from "@xyflow/react";
-import { type MouseEvent, type PointerEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { Annotation } from "../shared/comments";
+import { type MouseEvent, type PointerEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { Anchor, Annotation } from "../shared/comments";
 import type { Artifact, Box } from "../shared/model";
 import { type Hit, labelOf, locate, pick } from "./anchors";
 import { useComments } from "./Comments";
@@ -78,11 +78,9 @@ function Outline({ hit, hover = false, pin }: { hit: Hit; hover?: boolean; pin?:
 }
 
 type Props = { card: Card; artifact: Artifact };
-function Pin({ card, artifact, comment, index }: Props & { comment: Annotation; index: number }) {
-  const { edit, locations } = useComments();
-  const { zoom } = useViewport();
+/** Where the part is now: again after each load, resize and scroll. `found` has to stay the same function. */
+function useBoxes({ card, artifact }: Props, anchor: Anchor, found?: (hit: Hit | null | undefined) => void) {
   const [boxes, setBoxes] = useState<Box[] | null | undefined>();
-  const { anchor, n, state, text, id } = comment;
   useLayoutEffect(() => {
     const node = card.current;
     if (!node) return;
@@ -91,8 +89,7 @@ function Pin({ card, artifact, comment, index }: Props & { comment: Annotation; 
       const current = ++request;
       void locate({ card: node, artifact }, anchor).then((next) => {
         if (current !== request) return;
-        if (next && state === "draft") locations.current.set(id, { id, seq: comment.seq, anchor: next.anchor });
-        else locations.current.delete(id);
+        found?.(next);
         setBoxes(next ? next.boxes : next);
       });
     };
@@ -105,13 +102,30 @@ function Pin({ card, artifact, comment, index }: Props & { comment: Annotation; 
     node.addEventListener("scroll", measure, true);
     return () => {
       request++;
-      locations.current.delete(id);
+      found?.(null);
       observer.disconnect();
       node.removeEventListener("load", measure, true);
       node.removeEventListener("loadedmetadata", measure, true);
       node.removeEventListener("scroll", measure, true);
     };
-  }, [card, artifact, anchor, state, id, comment.seq, locations]);
+  }, [card, artifact, anchor, found]);
+  return boxes;
+}
+
+/** The part of a comment that is being written. */
+function Preview({ hit, ...at }: Props & { hit: Hit }) {
+  const boxes = useBoxes(at, hit.anchor);
+  return <Outline hit={{ ...hit, boxes: boxes ?? hit.boxes }} />;
+}
+
+function Pin({ card, artifact, comment, index }: Props & { comment: Annotation; index: number }) {
+  const { edit, locations } = useComments();
+  const { zoom } = useViewport();
+  const { anchor, n, state, text, id, seq } = comment;
+  const boxes = useBoxes({ card, artifact }, anchor, useCallback((hit: Hit | null | undefined) => {
+    if (hit && state === "draft") locations.current.set(id, { id, seq, anchor: hit.anchor });
+    else locations.current.delete(id);
+  }, [locations, id, seq, state]));
 
   const done = state === "done";
   const reason = boxes === null ? "the part changed" : boxes === undefined ? "page does not respond" : !boxes.length ? "out of view" : "";
@@ -142,7 +156,7 @@ export function CommentMarks({ card, artifact, hover }: Props & { hover: Hit | n
   return <>
     {comments.filter((c) => c.artifactId === artifact.id).map((comment, index) =>
       <Pin key={comment.id} card={card} artifact={artifact} comment={comment} index={index} />)}
-    {preview && <Outline hit={preview} />}
+    {preview && <Preview card={card} artifact={artifact} hit={preview} />}
     {mode && hover && !editor && <Outline hit={hover} hover />}
   </>;
 }

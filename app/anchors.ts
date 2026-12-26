@@ -33,6 +33,9 @@ export function geometry(card: HTMLElement) {
     area.h = h;
   }
   const point = (p: Point) => ({ x: (p.x - r.left) / zoom - area.x, y: (p.y - r.top) / zoom - area.y });
+  const frame = local((card.querySelector(".p-body") ?? card).getBoundingClientRect());
+  /** Not in the part of a close picture that is on the screen. */
+  const seen = (b: Box) => { const x = b.x + b.w / 2 - frame.x, y = b.y + b.h / 2 - frame.y; return x > -1 && y > -1 && x < frame.w + 1 && y < frame.h + 1; };
   const dot = (a: Point) => [{ x: area.x + area.w * a.x / 100 - 3, y: area.y + area.h * a.y / 100 - 3, w: 6, h: 6 }];
   const boxes = (el: Element | Range) => {
     const rects = el instanceof Range ? Array.from(el.getClientRects()).slice(0, 32) : [el.getBoundingClientRect()];
@@ -42,7 +45,7 @@ export function geometry(card: HTMLElement) {
     }).filter((b) => b.w > 0 && b.h > 0);
   };
   const pageBoxes = (rs: Box[]) => rs.map((b) => ({ ...b, x: b.x + area.x, y: b.y + area.y }));
-  return { area, point, dot, boxes, pageBoxes, zoom };
+  return { area, point, dot, boxes, pageBoxes, seen, zoom };
 }
 
 function words(root: Element, anchor: Anchor, changed = false) {
@@ -145,7 +148,7 @@ export async function locate({ card, artifact }: Location, anchor: Anchor): Prom
   const rev = artifact.rev;
   const changed = rev !== anchor.rev;
   if (changed && !anchor.quote.trim()) return null;
-  if (anchor.kind === "point") return changed ? null : { anchor, boxes: g.dot(anchor) };
+  if (anchor.kind === "point") return changed ? null : { anchor, boxes: g.dot(anchor).filter(g.seen) };
   const frame = card.querySelector<HTMLIFrameElement>(".p-frame");
   if (frame) {
     const reply = await probe(frame, { x: 0, y: 0 }, undefined, anchor, changed);

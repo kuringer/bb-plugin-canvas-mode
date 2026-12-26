@@ -95,6 +95,8 @@
 .p-canvas:has(> .p-full) > .react-flow { content-visibility: hidden; }
 .p-app .p-full-area { position: absolute; inset: 60px 16px calc(var(--p-dock-h, 120px) + 28px); display: flex; gap: 12px; outline: none; }
 .p-app .p-full-area:focus-visible { outline: none; }
+.p-canvas:not([data-commenting]) .p-full-area[data-near] .p-picture { cursor: grab; }
+.p-canvas:not([data-commenting]) .p-full-area[data-near]:active .p-picture { cursor: grabbing; }
 .p-app .p-full-card[data-live] { box-shadow: 0 0 0 1px var(--p-line); }
 .p-app .p-full-card[data-working] { box-shadow: 0 0 0 2px var(--p-work); }
 .p-full-card.p-note { padding: clamp(20px, 5%, 56px); font-size: 20px; }
