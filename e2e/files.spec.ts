@@ -250,3 +250,14 @@ test("undo right after the drop takes back the file, not the note before it", as
   await expect(page.getByRole("progressbar")).toHaveCount(0);
   expect((await cardsOf(agent)).map((a) => a.kind)).toEqual(["note"]);
 });
+
+test("an error stays readable when the canvas changes right after it", async ({ page }) => {
+  const agent = await start(page, [text("Plan", 0)]);
+  await page.route("**/api/rpc/layout", (route) => route.abort());
+  await card(page, "Plan").locator(".p-head").click();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("alert")).toContainText("The layout was not saved");
+  await agent.tool("canvas_mode_create", { name: "News", text: "Hi" });
+  await expect(card(page, "News")).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText("The layout was not saved");
+});

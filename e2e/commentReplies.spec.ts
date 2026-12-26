@@ -150,7 +150,7 @@ test("reading a pin at the snapshot limit does not close the answer when the nex
     await a.tool("canvas_mode_reply", { items: Array.from({ length: count }, (_, i) => ({ comment: count === 1 ? 51 : i + 1, text: "Answer" })) });
     await a.idle();
   }
-  const last = page.getByRole("button", { name: /^Comment 51:/ });
+  const last = page.getByRole("button", { name: /^Comment 51: Unread, answer/ });
   await last.click();
   await expect(last).toHaveCount(0);
   await expect(dialog(page)).toContainText("Answer");

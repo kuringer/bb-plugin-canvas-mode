@@ -30,7 +30,7 @@ import { useFraming } from "./useFraming";
 import { useKeyMoves } from "./useKeyMoves";
 import { useLastView } from "./useLastView";
 import { useLinks } from "./useLinks";
-import { addedText, useNotice } from "./useNotice";
+import { addedText, useFailure, useNotice } from "./useNotice";
 import { useOrganize } from "./useOrganize";
 import { usePlaces } from "./usePlaces";
 import { GroupContext, nodeTypes, useSelect } from "./useSelect";
@@ -50,7 +50,6 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
   const flow = useReactFlow<ArtifactNode>();
   const [nodes, setNodes, onNodesChange] = useNodesState<ArtifactNode>([]);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [editing, setEditingId] = useState<string | null>(null);
   /** The open folder, null = the canvas. */
   const [folder, setFolder] = useState<string | null>(null);
@@ -70,11 +69,7 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
   useFrameGuard();
 
   const { notice, say, dismiss } = useNotice();
-  /** Answers false, so that a save can end with it: `.then(() => true, fail("..."))`. */
-  const fail = useCallback((what: string) => (e: unknown) => {
-    setError(`${what}: ${e instanceof Error ? e.message : String(e)}`);
-    return false;
-  }, []);
+  const { error, fail, wasRead, clearRead } = useFailure();
 
   const all = snapshot?.artifacts ?? [];
   const fullCard = all.find((a) => a.id === full?.id);
@@ -161,7 +156,7 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
     const surface = folderRef.current;
     snapshotRef.current = next;
     setSnapshot(next);
-    setError(null);
+    clearRead();
     const known = !before && !showRef.current ? goBack(next.artifacts) : null;
     const gone = (id: string) => !next.artifacts.some((a) => a.id === id);
     // Someone deleted what is open.
@@ -198,7 +193,7 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
       }
     }
     tell(unseen.length ? unseen : added.filter((a) => !here.includes(a)));
-  }, [frame, visible, say, settle, showCards, goBack]);
+  }, [frame, visible, say, settle, showCards, goBack, clearRead]);
   applyRef.current = apply;
 
   // The first load also compares the queue with bb, so it repeats until it succeeds; every later signal only reads.
@@ -207,8 +202,11 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
     client.call(opened.current ? "canvas" : "open", { threadId }).then((s) => {
       opened.current = true;
       apply(s);
-    }, fail("The canvas did not load"));
-  }, [client, threadId, apply, fail]);
+    }, (e) => {
+      fail("The canvas did not load")(e);
+      wasRead();
+    });
+  }, [client, threadId, apply, fail, wasRead]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `changed` is the signal to read again
   useEffect(() => { if (start) load(); }, [threadId, changed, !!start]);
 
@@ -324,7 +322,7 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
           />
         ) : null}
       </CardContext.Provider>
-      {error ? <div className="ds-banner p-error" role="alert"><span>{error}</span><button type="button" className="ds-btn" onClick={load}>Try again</button></div> : null}
+      {error ? <div className="ds-banner p-error" role="alert"><span>{error}</span><button type="button" className="ds-btn" onClick={() => { wasRead(); load(); }}>Try again</button></div> : null}
       {snapshot && nodes.length === 0 && !drop.drag && !files.coming.length ? <EmptySurface folder={folder !== null} /> : null}
       <TopBar
         folder={all.find((a) => a.id === folder)}

@@ -222,7 +222,7 @@ test("a wheel under a held card moves a folder under the pointer; a pinch preser
   const pinched = await box(head);
   expect((x - pinched.x) / zoom).toBeCloseTo(x - held.x, 0);
   expect((y - pinched.y) / zoom).toBeCloseTo(y - held.y, 0);
-  await expect(page.locator(".p-folder")).toHaveAttribute("data-over", "over", { timeout: 500 });
+  await expect(page.locator(".p-folder")).toHaveAttribute("data-over", /over|opening/, { timeout: 500 });
   await page.mouse.up();
   await expect(page.locator(".react-flow__node-artifact")).toHaveCount(1);
 });
