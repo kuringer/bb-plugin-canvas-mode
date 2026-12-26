@@ -1,5 +1,5 @@
 // A message from the dock: what must be saved before it, what the agent gets with it, and what the server hears after.
-import type { Dispatch, RefObject, SetStateAction } from "react";
+import { type Dispatch, type RefObject, type SetStateAction, useRef } from "react";
 import type { Snapshot } from "../shared/model";
 import type { useAnnotations } from "./Comments";
 import { type Client, type SendRequest, useHost } from "./host";
@@ -22,21 +22,41 @@ type Options = {
   fail(what: string): (e: unknown) => false;
 };
 
+export type Submission = SendRequest | "comments" | "now";
+
 /** A refusal here puts the message back into the composer. */
 export function useSubmit({ client, threadId, folder, ids, comments, notes, links, setNodes, apply, fail }: Options) {
   const { send } = useHost();
-  return async (request: SendRequest) => {
+  const tail = useRef<Promise<boolean> | null>(null);
+  async function deliver(request: Submission, previous: Promise<boolean> | null) {
+    // Save even while another message is on the wire. Compose only after its pins have left the drafts.
     if (!await comments.flush()) throw new Error("The comment was not saved. Try to send it again.");
+    if (previous && !await previous) throw new Error("Check the previous message before sending again.");
     // A note the user has just written belongs to this message.
     if ((await Promise.all([...notes.current].map((note) => note()))).includes(false)) {
       throw new Error("The note was not saved. Try to send it again.");
     }
     if (!await links()) throw new Error("The arrow was not saved. Try to send it again.");
-    const context = await client.call("compose", { threadId, selected: ids, folder, locations: [...comments.locations.current.values()] });
-    const delivered = await send(threadId, { ...request, input: [...request.input, { type: "text", text: context.text, mentions: [], visibility: "agent-only" }] });
+    const selected = request === "now" ? [] : ids;
+    const context = await client.call("compose", { threadId, selected, folder, locations: [...comments.locations.current.values()] });
+    // Another send may already have taken all the drafts.
+    if (typeof request === "string" && !context.comments.length) return true;
+    const message = typeof request === "string" ? { input: [{ type: "text", text: context.visible, mentions: [] }], mode: "queue-if-active" as const } : request;
+    const delivered = await send(threadId, { ...message, input: [...message.input, { type: "text", text: context.text, mentions: [], visibility: "agent-only" }] });
     const at = delivered.delivery === "queued" ? { queueId: delivered.queuedMessage.id } : delivered.messageSequence === null ? {} : { sequence: delivered.messageSequence };
-    if (context.comments.length && ids.length) setNodes((prev) => prev.map((n) => ids.includes(n.id) ? { ...n, selected: false } : n));
+    if (context.comments.length && selected.length) setNodes((prev) => prev.map((n) => selected.includes(n.id) ? { ...n, selected: false } : n));
     // The message is out: a failure here must not put it back into the composer. The changes only repeat next time.
-    await client.call("sent", { threadId, version: context.version, selected: ids, comments: context.comments, ...at }).then(apply, fail("The message was sent, but its confirmation was not saved"));
+    return client.call("sent", { threadId, version: context.version, selected, comments: context.comments, ...at })
+      .then((s) => { apply(s); return true; }, fail("The message was sent, but its confirmation was not saved"));
+  }
+  return async (request: Submission) => {
+    const next = deliver(request, tail.current);
+    const settled = next.catch(() => true);
+    tail.current = settled;
+    try {
+      await next;
+    } finally {
+      if (tail.current === settled) tail.current = null;
+    }
   };
 }

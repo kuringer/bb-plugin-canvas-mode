@@ -1,9 +1,10 @@
 // Bottom of the canvas: last messages (collapsible), undo / new-artifact notices, bb's composer with chips of the marked artifacts.
-import { type Ref, useEffect, useRef, useState } from "react";
+import { type Ref, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Artifact } from "../shared/model";
 import { CommentChips, useComments } from "./Comments";
 import { nameOf } from "./Content";
-import { type SendRequest, useHost } from "./host";
+import { useHost } from "./host";
+import type { Submission } from "./useSubmit";
 
 export type Notice = { id: number; text: string; action: string; run(): void };
 const KEY = "canvas-mode.messages";
@@ -59,16 +60,15 @@ export function Dock({ threadId, selected, full, notice, onUnselect, onSubmit, r
   notice: Notice | null;
   /** Without an id all of them. */
   onUnselect(id?: string): void;
-  onSubmit(request: SendRequest): Promise<void>;
+  onSubmit(request: Submission): Promise<void>;
   ref: Ref<HTMLDivElement>;
 }) {
   const { Composer, Timeline, Icon, toChat, thread } = useHost();
-  const { comments } = useComments();
+  const { comments, sendNow } = useComments();
   const [sendError, setSendError] = useState("");
-  const [sending, setSending] = useState(false);
-  const submit = async (request: SendRequest) => {
-    if (sending) throw new Error("A message is already on its way.");
-    setSending(true);
+  const [sending, setSending] = useState(0);
+  const submit = async (request: Submission) => {
+    setSending((n) => n + 1);
     setSendError("");
     try {
       await onSubmit(request);
@@ -76,9 +76,14 @@ export function Dock({ threadId, selected, full, notice, onUnselect, onSubmit, r
       setSendError(`The message was not sent: ${e instanceof Error ? e.message : String(e)}`);
       throw e;
     } finally {
-      setSending(false);
+      setSending((n) => n - 1);
     }
   };
+  // The editor is outside the dock but uses the same delivery and error handling as the chips.
+  useLayoutEffect(() => {
+    sendNow.current = () => { void submit("now").catch(() => {}); };
+    return () => { sendNow.current = null; };
+  });
   const [opened, setOpen] = useState(readOpen);
   const [openFull, setOpenFull] = useState(false);
   const open = full ? openFull : opened;
@@ -131,7 +136,7 @@ export function Dock({ threadId, selected, full, notice, onUnselect, onSubmit, r
                   {full ? null : <button type="button" aria-label={`Unselect: ${nameOf(a)}`} onClick={() => onUnselect(a.id)}><Icon name="X" className="ds-ic" /></button>}
                 </li>
               ))}
-              <CommentChips send={empty ? submit : undefined} sending={sending} />
+              <CommentChips send={empty ? () => { void submit("comments").catch(() => {}); } : undefined} sending={sending > 0} />
             </ul>
           ) : null
         }

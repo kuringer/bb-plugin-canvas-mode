@@ -65,7 +65,10 @@ test("prototype: page element, selected words, bar, drafts after reload, one mes
   await expect(page.frameLocator("iframe").frameLocator("iframe").locator("h1")).toHaveText("Warm bread");
   await shot(page, "4-done");
   await page.locator(".p-pin").first().click();
+  await expect(page.getByRole("dialog")).toContainText("Changed. The agent left no note.");
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
   await expect(page.locator(".p-pin")).toHaveCount(2);
+  await expect(page.locator(".p-canvas")).toBeFocused();
 });
 
 test("table, image, note, line series and page words at reduced zoom; selection and message go together", async ({ page }) => {
@@ -129,6 +132,11 @@ test("draft edit, failed and queued delivery, missing part, delete and undo", as
   await page.reload();
   await expect(page.getByText(/waits in the queue/)).toBeVisible();
   await expect(send).toHaveCount(0);
+  await page.locator(".p-pin").click();
+  await expect(page.getByRole("dialog")).toContainText("Queued");
+  await expect(page.getByRole("dialog")).toContainText("Fix\nprice");
+  await expect(field(page)).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await a.post("cancel/q_test");
   await expect(send).toBeEnabled();
   await page.keyboard.press("c");
@@ -147,7 +155,7 @@ test("draft edit, failed and queued delivery, missing part, delete and undo", as
 
 test("comment mode keeps pan and zoom but not node selection or drag; Escape cancels the editor first", async ({ page }) => {
   await start(page, [{ name: "Text", text: "# Head\n\nParagraph" }]);
-  const trigger = page.getByRole("button", { name: "Comment C" });
+  const trigger = page.getByRole("button", { name: /^Comment\b/ });
   await trigger.click();
   const node = page.locator(".react-flow__node");
   const place = () => node.evaluate((e) => (e as HTMLElement).style.transform);
@@ -266,7 +274,7 @@ test("review: offscreen and unresponsive pages do not claim the part changed", a
   const shield = page.locator(".p-shield");
   await shield.dblclick();
   await inner(page, ".p-full").locator("body").evaluate(() => window.scrollTo(0, 600));
-  await page.getByRole("button", { name: "Comment C" }).click();
+  await page.getByRole("button", { name: /^Comment\b/ }).click();
   await page.locator(".p-full .p-shield").click({ position: { x: 30, y: 60 } });
   await add(page, "Paragraph", "Row");
   await page.reload();
