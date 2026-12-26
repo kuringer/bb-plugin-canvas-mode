@@ -10,6 +10,7 @@ import type { Artifact, MediaContent } from "../shared/model";
 import { CanvasError } from "./db";
 
 type Media = "image" | "video" | "audio";
+export const isFile = (kind: string | null): kind is Media => kind === "image" || kind === "video" || kind === "audio";
 /** No SVG: opened as its own document it could run script on bb's origin. An SVG belongs into a page artifact. */
 const MIME: Record<Media, Record<string, string>> = {
   image: { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif" },
@@ -132,7 +133,7 @@ export function registerMedia(bb: BbPluginApi) {
       }
     },
     async drop(artifacts: readonly Pick<Artifact, "kind" | "content">[]) {
-      for (const a of artifacts) if (a.kind === "image" || a.kind === "video" || a.kind === "audio") await unlink(pathOf((JSON.parse(a.content) as MediaContent).file)).catch(() => {});
+      for (const a of artifacts) if (isFile(a.kind)) await unlink(pathOf((JSON.parse(a.content) as MediaContent).file)).catch(() => {});
     },
   };
 }

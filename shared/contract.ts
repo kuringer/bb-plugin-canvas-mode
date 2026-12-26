@@ -2,7 +2,7 @@
 import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { COMMENT_COUNT, commentSchema, draftSchema } from "./comments";
-import { KINDS, LABEL_MAX, NOTE_MAX, type Snapshot, TITLE_MAX, type Trashed, type Turn } from "./model";
+import { KINDS, LABEL_MAX, NOTE_MAX, type Snapshot, TITLE_MAX, type Trashed, type Turn, type Version } from "./model";
 
 const threadId = z.string().min(1).max(64);
 /** Cards in 1 call: "Select all" and "Empty trash" send everything at once. */
@@ -11,9 +11,11 @@ const MANY = 5000;
 const PLACED = 500;
 const ids = z.array(z.string().max(12)).max(MANY);
 const actor = z.enum(["agent", "user"]);
+const author = z.enum(["user", "agent", "both"]);
+const n = z.int().positive();
 const artifact = z.object({
   id: z.string(), kind: z.enum(KINDS), title: z.string(), content: z.string(), parent: z.string().nullable(), rev: z.number(),
-  x: z.number(), y: z.number(), w: z.number(), h: z.number(), placedBy: actor, createdBy: actor, writtenBy: z.enum(["user", "agent", "both"]),
+  x: z.number(), y: z.number(), w: z.number(), h: z.number(), placedBy: actor, createdBy: actor, writtenBy: author, n, kept: z.int().nonnegative(),
 });
 const receipt = z.object({ id: z.int().positive(), seq: z.int().positive() });
 const comments = z.array(z.int().positive()).max(COMMENT_COUNT);
@@ -23,6 +25,7 @@ const snapshot = z.object({ same: z.array(z.string()).optional(), comments: z.ar
 const version = z.object({ version: z.number() });
 const at = z.number().finite();
 const cardId = z.string().min(1).max(12);
+const saved = z.object({ n, at, by: author }) satisfies z.ZodType<Version>;
 const trashed = z.object({ artifact, count: z.number(), from: z.string().nullable() }) satisfies z.ZodType<Trashed>;
 
 const turn = z.object({ after: z.number(), until: z.number().nullable(), cards: z.array(z.object({ id: z.string(), rev: z.number(), title: z.string(), isNew: z.boolean() })) }) satisfies z.ZodType<Turn>;
@@ -39,6 +42,9 @@ export const contract = defineRpcContract({
   turns: { input: z.object({ threadId }), output: z.array(turn), tags: (input) => [chatTag(input.threadId)] },
   /** For the chat: the content of the cards it shows, also from the trash: a card that comes back from there has the same `rev`. No tag: a new `rev` is a new question, a move of a card is not. */
   cards: { input: z.object({ threadId, cards: z.array(z.object({ id: cardId, rev: z.number() })).max(4) }), output: z.array(artifact) },
+  versions: { input: z.object({ threadId, id: cardId }), output: z.array(saved) },
+  version: { input: z.object({ threadId, id: cardId, n }), output: z.object({ content: z.string() }) },
+  revert: { input: canvas.extend({ id: cardId, n, rev: z.int().optional() }), output: snapshot },
   layout: { input: z.object({ threadId, items: z.array(z.object({ id: z.string(), x: at.optional(), y: at.optional(), w: at.optional(), h: at.optional() })).max(MANY) }), output: version },
   addNote: { input: z.object({ threadId, text: z.string().max(NOTE_MAX), x: at, y: at, parent: cardId.nullable().optional() }), output: artifact },
   saveNote: { input: z.object({ threadId, id: z.string(), baseRev: z.number(), text: z.string().max(NOTE_MAX) }), output: artifact },

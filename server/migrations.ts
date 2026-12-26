@@ -56,4 +56,12 @@ export const MIGRATIONS = [
   "ALTER TABLE comments ADD COLUMN previous_reply TEXT",
   // Existing sessions need canvas_mode_reply.
   "UPDATE canvases SET reload = 1 WHERE enabled = 1 AND reload = 0",
+  `CREATE TABLE versions (
+    artifact_id TEXT NOT NULL, n INTEGER NOT NULL, written_by TEXT NOT NULL, at INTEGER NOT NULL,
+    content TEXT NOT NULL, PRIMARY KEY (artifact_id, n)
+  )`,
+  "ALTER TABLE artifacts ADD COLUMN n INTEGER NOT NULL DEFAULT 1",
+  "ALTER TABLE artifacts ADD COLUMN kept INTEGER NOT NULL DEFAULT 0",
+  // Existing sessions need version on read and update.
+  "UPDATE canvases SET reload = 1 WHERE enabled = 1 AND reload = 0",
 ];

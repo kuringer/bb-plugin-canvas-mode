@@ -4,7 +4,7 @@ import { z } from "zod";
 import { COMMENT_COUNT, REPLY_MAX } from "../shared/comments";
 import { type Artifact, chartSchema, HEAD_H, type Kind, LABEL_MAX, type Link, NOTE_MAX, overlaps, TEXT_MAX, TITLE_MAX, tableSchema } from "../shared/model";
 import { CanvasError, MissingArtifact } from "./db";
-import type { MediaFiles } from "./media";
+import { isFile, type MediaFiles } from "./media";
 import type { Store } from "./store";
 import { contents, isShortened, oneLine, pageOf, quote, READ_MAX } from "./words";
 
@@ -37,7 +37,6 @@ const contentFields = {
 };
 const FIELD_KIND = { html: "page", text: "text", table: "table", chart: "chart", image: "image", video: "video", audio: "audio", note: "note" } as const satisfies Record<string, Kind>;
 type Field = keyof typeof FIELD_KIND;
-const isFile = (field: Field | null): field is "image" | "video" | "audio" => field === "image" || field === "video" || field === "audio";
 type Content = z.infer<z.ZodObject<typeof contentFields>>;
 
 const WRITTEN = { agent: "", user: " | written by the user", both: " | written by the agent, edited by the user" };
@@ -82,7 +81,7 @@ export function registerTools(bb: BbPluginApi, store: Store, media: MediaFiles) 
     return within(FIELD_KIND[field], typeof value === "string" ? value : JSON.stringify(value));
   };
   /** Writes the artifact; a copied file is dropped when the write fails or the thread is gone meanwhile. */
-  const keep = async (field: Field | null, content: string | undefined, signal: AbortSignal, write: () => Artifact): Promise<Artifact> => {
+  const keep = async <T>(field: Field | null, content: string | undefined, signal: AbortSignal, write: () => T): Promise<T> => {
     try {
       if (signal.aborted) throw new CanvasError("The call was cancelled, nothing changed on the canvas.");
       return write();
@@ -165,19 +164,17 @@ export function registerTools(bb: BbPluginApi, store: Store, media: MediaFiles) 
     presentation: present("Changing an artifact", "Changed an artifact"),
     execute: ({ id: target, rev, name: title, edits, ...input }, { threadId, signal }) =>
       run(async () => {
-        const now = store.get(threadId, target);
+        const now = store.get(threadId, target, rev);
         const field = onlyField(input);
         if (field && FIELD_KIND[field] !== now.kind) throw new CanvasError(`${target} is of the kind ${now.kind}, the field ${field} does not fit it.`);
         if (field && edits) throw new CanvasError("Give either the full content or edits, not both.");
         if (edits && !["page", "text", "note"].includes(now.kind)) throw new CanvasError(`edits work for html, text and note. For the kind ${now.kind} give the full content.`);
         if (!field && !edits && title === undefined) throw new CanvasError("Nothing to change: give name, content or edits.");
-        // Check rev before edits: a text not found because of a newer version must say so.
-        if (now.rev !== rev) store.update(threadId, target, rev, {});
         const previousFile = isFile(field) ? await media.legacyDigest(now.content) : undefined;
         const content = edits ? within(now.kind, applyEdits(now.content, edits)) : field ? await stored(threadId, field, input) : undefined;
-        const changed = await keep(field, content, signal, () => store.update(threadId, target, rev, { title, content }, previousFile));
-        if (isFile(field)) await media.drop([now]);
-        return `Changed: ${line(changed)}`;
+        const { artifact, dropped } = await keep(field, content, signal, () => store.update(threadId, target, rev, { title, content }, previousFile));
+        await media.drop(dropped);
+        return `Changed: ${line(artifact)}`;
       }),
   });
   bb.agents.registerTool({

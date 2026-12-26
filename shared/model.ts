@@ -42,11 +42,15 @@ export type Artifact = Box & {
   content: string;
   /** Grows with every content or title change. Position and size never touch it. */
   rev: number;
+  /** Number of the content on the canvas, and how many other versions the card keeps. */
+  n: number;
+  kept: number;
   placedBy: Actor;
   createdBy: Actor;
   /** Whose words the content is now: a note of one may be rewritten by the other. "both" = the user edited a text of the agent. */
   writtenBy: Actor | "both";
 };
+export type Version = { n: number; at: number; by: Artifact["writtenBy"] };
 /** An arrow between 2 cards. It belongs to the cards: moving them, a folder or the trash never changes it. */
 export type Link = { from: string; to: string; /** A few words on it, may be empty. */ label: string; madeBy: Actor };
 export type Snapshot = {

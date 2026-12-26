@@ -12,6 +12,7 @@ export type Row = {
   /** First rev with a text of the agent. A text the user saves over such a rev is not only theirs: user_mixed. */
   agent_rev: number | null; user_mixed: number;
   parent: string | null;
+  n: number; kept: number; updated_at: number;
   /** Where the card lay on the canvas before it went into a folder. */
   home_x: number | null; home_y: number | null;
   /** JSON: when the agent changed the content after it made the card. */
@@ -20,6 +21,9 @@ export type Row = {
 export type CardName = Pick<Artifact, "id" | "title" | "kind" | "rev">;
 export type Footprint = Box & { id: string };
 export type NewArtifact = { kind: Kind; title: string; content: string; parent?: string | null } & Partial<Box>;
+
+/** One line: a title goes into lists for the agent, where a new line would start a made-up entry. */
+export const titleOf = (s: string) => s.replace(/\s+/g, " ").trim() || "Untitled";
 
 /** Lowercase without look-alikes. A pending notice still refers to the old card by id. */
 export function newId(db: Db) {
@@ -39,8 +43,24 @@ export const LIVE = "a.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM artifact
 export class CanvasError extends Error {}
 export class MissingArtifact extends CanvasError {}
 
+export function rowsOf(db: Db) {
+  const row = (threadId: string, id: string) => {
+    const r = db.prepare("SELECT * FROM artifacts WHERE id = ? AND thread_id = ?").get(id, threadId) as Row | undefined;
+    if (!r) throw new MissingArtifact(`Artifact ${id} is not on this thread's canvas.`);
+    return r;
+  };
+  const gone = (threadId: string, r: Row) => r.deleted_at !== null || (r.parent !== null && row(threadId, r.parent).deleted_at !== null);
+  const liveRow = (threadId: string, id: string, rev?: number) => {
+    const r = row(threadId, id);
+    if (gone(threadId, r)) throw new CanvasError(`Artifact ${id} is deleted.`);
+    if (rev !== undefined && r.rev !== rev) throw new CanvasError(`Artifact ${id} changed meanwhile (rev ${r.rev}, you have ${rev}). Version ${r.n} is now on the canvas. Read it with canvas_mode_read before changing it.`);
+    return r;
+  };
+  return { row, gone, liveRow };
+}
+
 export const toArtifact = (r: Row): Artifact => ({
-  id: r.id, kind: r.kind, parent: r.parent, title: r.title, content: r.content, rev: r.rev,
+  id: r.id, kind: r.kind, parent: r.parent, title: r.title, content: r.content, rev: r.rev, n: r.n, kept: r.kept,
   x: r.x, y: r.y, w: r.w, h: r.h, placedBy: r.placed_by, createdBy: r.created_by,
   writtenBy: r.user_text !== r.content ? "agent" : r.user_mixed ? "both" : "user",
 });

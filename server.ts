@@ -49,6 +49,9 @@ export default function plugin(bb: BbPluginApi) {
     counts: ({ keys }) => Object.fromEntries(keys.map((id) => [id, store.count(id)])),
     turns: ({ threadId }) => turns.list(threadId),
     cards: ({ threadId, cards }) => store.cards(threadId, cards.map((c) => c.id)),
+    versions: ({ threadId, id }) => store.versions(threadId, id),
+    version: ({ threadId, id, n }) => ({ content: store.version(threadId, id, n) }),
+    revert: shown(({ threadId, id, n, rev }) => store.revert(threadId, id, n, "user", rev)),
     layout: ({ threadId, items }) => ({ version: store.layout(threadId, items, "user") }),
     addNote({ threadId, text, x, y, parent }) {
       store.enable(threadId);
@@ -70,8 +73,8 @@ export default function plugin(bb: BbPluginApi) {
     trash: ({ threadId }) => store.folders.trash(threadId),
     async purge({ threadId, ids, known }) {
       const gone = store.folders.purge(threadId, ids);
-      await media.drop(gone);
-      return { ids: gone.map((a) => a.id), snapshot: store.snapshot(threadId, known) };
+      await media.drop(gone.files);
+      return { ids: gone.ids, snapshot: store.snapshot(threadId, known) };
     },
     putComment: shown(({ threadId, draft, edit }) => store.putComment(threadId, draft, edit)),
     seenComment: shown(({ threadId, id, seq }) => store.seenComment(threadId, id, seq)),

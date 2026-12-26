@@ -56,6 +56,6 @@ export async function canvasHost(opts: { status?: "idle" | "active"; files?: Rec
     current = (await current.lifecycle.reload(plugin)).harness;
   };
   const rows = (sql: string) => bb.storage.database().prepare(sql).all();
-  return { rows, dir: () => bb.storage.experimental_directory(), dispatch, turns, get harness() { return current; }, state, rpc, tool, canvas, compose, idle, only, reload };
+  return { rows, db: bb.storage.database(), dir: () => bb.storage.experimental_directory(), dispatch, turns, get harness() { return current; }, state, rpc, tool, canvas, compose, idle, only, reload };
 }
 export type CanvasHost = Awaited<ReturnType<typeof canvasHost>>;

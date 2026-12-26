@@ -2,6 +2,7 @@ import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import { expect, it, onTestFinished } from "vitest";
 import { MIGRATIONS } from "../server/migrations";
 import { openStore } from "../server/store";
+import { contract } from "../shared/contract";
 import { T } from "./fixture";
 
 it("upgrades a 0.4.1 canvas without treating older edits as renames or empty notes as clears", () => {
@@ -49,4 +50,23 @@ it("upgrades existing pins and requests the reply tool only for enabled sessions
     { n: 4, state: "queued", reply: null },
   ]);
   expect(store.queued(T)).toEqual(["q"]);
+});
+
+it("starts 0.6.0 cards at version 1 and refreshes the tools of enabled canvases only", () => {
+  const { bb, harness } = createFakePluginHost({ pluginId: "canvas-mode" });
+  onTestFinished(() => harness.lifecycle.dispose());
+  const db = bb.storage.database();
+  bb.storage.migrate(db, MIGRATIONS.slice(0, MIGRATIONS.findIndex((sql) => sql.startsWith("CREATE TABLE versions "))));
+  db.prepare("INSERT INTO canvases (thread_id, enabled, version) VALUES (?, 1, 8), ('other', 0, 0)").run(T);
+  db.prepare(`INSERT INTO artifacts (thread_id, id, kind, title, content, rev, body_rev, placed_by, created_by, x, y, w, h, created_at, updated_at)
+    VALUES (?, 'old', 'page', 'Page', 'Before', 7, 6, 'user', 'agent', 0, 0, 220, 96, 1, 5)`).run(T);
+  const store = openStore(bb, () => {});
+  expect(store.needsReload(T)).toBe(true);
+  expect(store.needsReload("other")).toBe(false);
+  expect(contract.canvas.output.parse(store.snapshot(T))).toMatchObject({
+    version: 8, artifacts: [{ id: "old", rev: 7, n: 1, kept: 0, content: "Before" }],
+  });
+  expect(store.versions(T, "old")).toEqual([{ n: 1, at: 5, by: "agent" }]);
+  store.update(T, "old", 7, { content: "After" });
+  expect(store.version(T, "old", 1)).toBe("Before");
 });

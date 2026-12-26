@@ -2,6 +2,7 @@
 // All writes run inside the store's versioned transaction.
 import { type Actor, type Artifact, type Box, defaultSize, overlaps, placeFree, type Trashed } from "../shared/model";
 import { CanvasError, type CardName, type Db, type Footprint, type NewArtifact, type Row, toArtifact } from "./db";
+import type { File } from "./versions";
 
 type Deps = {
   db: Db;
@@ -13,8 +14,8 @@ type Deps = {
   insert(threadId: string, a: NewArtifact, by: Actor, userSeq: number): Artifact;
   setTitle(id: string, title: string): void;
   change<T>(threadId: string, work: (version: number) => T): T;
-  /** Comments and arrows of a card deleted for good. */
-  forgetCard(id: string): void;
+  /** Comments, arrows and versions of a card deleted for good. */
+  forgetCard(r: Row): File[];
 };
 
 export function foldersOf({ db, row, liveRow, folder, surface, insert, setTitle, change, forgetCard }: Deps) {
@@ -92,7 +93,7 @@ export function foldersOf({ db, row, liveRow, folder, surface, insert, setTitle,
       change(threadId, () => setTitle(folder(threadId, id), title));
     },
     /** Deletes for good; only what is in the trash, a folder with everything in it. Returns it for the files. */
-    purge: (threadId: string, ids: readonly string[]): Artifact[] =>
+    purge: (threadId: string, ids: readonly string[]) =>
       change(threadId, () => {
         const out = new Map<string, Row>();
         for (const id of ids) {
@@ -105,12 +106,13 @@ export function foldersOf({ db, row, liveRow, folder, surface, insert, setTitle,
         const remember = db.prepare(`INSERT INTO pending_deletions (thread_id, id, title, kind, rev, user_seq)
           SELECT thread_id, id, title, kind, rev, user_seq FROM artifacts JOIN canvases USING (thread_id)
           WHERE id = ? AND deleted_by = 'user' AND user_seq > sent_version`);
-        for (const id of out.keys()) {
+        const files: File[] = [];
+        for (const [id, r] of out) {
           remember.run(id);
-          forgetCard(id);
+          files.push(...forgetCard(r));
           db.prepare("DELETE FROM artifacts WHERE id = ?").run(id);
         }
-        return [...out.values()].map(toArtifact);
+        return { ids: [...out.keys()], files };
       }),
   };
 }

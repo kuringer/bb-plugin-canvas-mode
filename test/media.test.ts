@@ -59,7 +59,8 @@ it.each([
   const next = await h.only();
   expect(next.rev).toBe(2);
   expect(JSON.parse(next.content)).toMatchObject({ source: replacement, digest: expect.any(String) });
-  expect((await get(h, name)).status).toBe(404);
+  expect(await h.rpc("version", { id: a.id, n: 1 })).toEqual({ content: a.content });
+  expect((await get(h, name)).status).toBe(200);
 });
 
 it("rejects disguised sounds and discards the copies", async () => {
@@ -99,8 +100,8 @@ it("refuses what is not a video and leaves no copy behind", async () => {
   await h.tool("canvas_mode_create", { name: "Film", video: file });
   const a = await h.only();
   await h.tool("canvas_mode_update", { id: a.id, rev: 1, video: file });
-  // The new copy replaced the old one.
-  expect((await get(h, nameOf(a.content))).status).toBe(404);
+  // A second copy of the same bytes does not replace the first.
+  expect(await h.only()).toMatchObject({ content: a.content, n: 1, kept: 0 });
   expect((await get(h, nameOf((await h.only()).content))).status).toBe(200);
   expect(await copies()).toHaveLength(1);
 });

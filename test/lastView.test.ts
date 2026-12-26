@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { type LastView, placeNow, readLast, saveLast } from "../app/lastView";
 import type { Artifact } from "../shared/model";
 
-const art = (id: string, over: Partial<Artifact> = {}): Artifact => ({ id, kind: "text", title: id, parent: null, content: "a", rev: 1, x: 0, y: 0, w: 300, h: 200, placedBy: "agent", createdBy: "agent", writtenBy: "agent", ...over });
+const art = (id: string, over: Partial<Artifact> = {}): Artifact => ({ id, kind: "text", title: id, parent: null, content: "a", rev: 1, n: 1, kept: 0, x: 0, y: 0, w: 300, h: 200, placedBy: "agent", createdBy: "agent", writtenBy: "agent", ...over });
 const size = { w: 1000, h: 600 };
 const left = (over: Partial<LastView> = {}): LastView => ({ folder: null, full: null, view: { x: 100, y: 50, zoom: 1 }, canvas: null, cards: ["a"], ...over });
 
