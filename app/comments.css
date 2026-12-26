@@ -1,6 +1,3 @@
-.p-canvas .p-controls .p-comment-mode[aria-pressed=true] { color: var(--ds-violet); background: var(--ds-violet-bg); box-shadow: none; }
-.p-canvas .p-controls .p-select-mode[aria-pressed=true] { color: var(--ds-bg); background: var(--ds-fg); box-shadow: none; }
-.p-app :is(.p-comment-mode, .p-select-mode) .ds-kbd { color: inherit; background: color-mix(in srgb, currentColor 10%, transparent); }
 .p-comment-tip { pointer-events: none; font-size: var(--ds-fs-head); color: var(--ds-mfg); }
 @container (max-width: 760px) { .p-comment-tip { display: none; } }
 

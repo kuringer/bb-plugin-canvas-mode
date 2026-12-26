@@ -1,9 +1,21 @@
-// Marking many cards: a frame drawn over them, or a click. In the Select mode each one starts a new selection, Shift
-// adds to it or takes out, with the mode or without. A finger has no Shift, so in the mode it always adds.
+// The mouse draws a frame from the empty pane. With Shift it can start on a card too.
 // React Flow's own frame takes only cards that fit in whole, and leaves a box over the cards that eats the next click.
-import { useReactFlow, type XYPosition } from "@xyflow/react";
-import { type Dispatch, type MouseEvent, type RefObject, type SetStateAction, useCallback, useEffect, useRef, useState } from "react";
+import { type NodeProps, type NodeTypes, useReactFlow, type XYPosition } from "@xyflow/react";
+import { createContext, createElement, type Dispatch, type MouseEvent, type RefObject, type SetStateAction, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { ArtifactCard, CardContext, useCard } from "./ArtifactCard";
+import { FolderCard } from "./Folder";
 import type { ArtifactNode } from "./nodes";
+
+// Crossing from one mark to a group changes the handles of selected cards, not the other cards.
+export const GroupContext = createContext(false);
+function CanvasNode(props: NodeProps<ArtifactNode>) {
+  const Card = props.type === "folder" ? FolderCard : ArtifactCard;
+  const cards = useCard();
+  const many = useContext(GroupContext) && props.selected;
+  const value = useMemo(() => many ? { ...cards, many } : cards, [cards, many]);
+  return createElement(CardContext.Provider, { value }, createElement(Card, props));
+}
+export const nodeTypes: NodeTypes = { artifact: CanvasNode, folder: CanvasNode };
 
 type Rect = { x: number; y: number; w: number; h: number };
 type Card = Pick<ArtifactNode, "id" | "position" | "width" | "height">;
@@ -30,29 +42,17 @@ type Options = {
   setNodes: Dispatch<SetStateAction<ArtifactNode[]>>;
   handsOn: RefObject<number>;
   surface: RefObject<string | null>;
-  /** The comment mode has its own clicks. */
-  commenting: boolean;
-  /** The full view covers the canvas. */
   off: boolean;
   /** The frame starts: a note or a name that is open closes. */
   onStart(): void;
 };
 
-export function useSelect({ root, nodes, setNodes, handsOn, surface, commenting, off: covered, onStart }: Options) {
+export function useSelect({ root, nodes, setNodes, handsOn, surface, off, onStart }: Options) {
   const flow = useReactFlow<ArtifactNode>();
-  /** The Select mode. */
-  const [mode, setMode] = useState(false);
-  // Two modes of a click cannot be on at once.
-  if (mode && commenting) setMode(false);
-  const off = covered || commenting;
-  const modeRef = useRef(mode);
-  modeRef.current = mode;
   /** The frame is on the screen: a wheel moves the canvas, not a card. */
   const [drawing, setDrawing] = useState(false);
   /** The drawn frame. */
   const box = useRef<HTMLDivElement>(null);
-  /** The last press was a finger. */
-  const finger = useRef(false);
   const start = useRef(onStart);
   start.current = onStart;
   const selected = nodes.filter((n) => n.selected);
@@ -70,11 +70,7 @@ export function useSelect({ root, nodes, setNodes, handsOn, surface, commenting,
   }, [root]);
   /** Only a press on a card that was already marked does something here: React Flow and the frame leave it as it is. */
   const click = (e: MouseEvent, node: ArtifactNode) => {
-    if (!node.selected || e.metaKey || e.ctrlKey || e.shiftKey || commenting) return;
-    if (mode && finger.current) {
-      mark((n) => n.id !== node.id && !!n.selected);
-      focus(new Set(selected.map((n) => n.id).filter((id) => id !== node.id)));
-    } else if (selected.length > 1) mark((n) => n.id === node.id);
+    if (!off && node.selected && selected.length > 1 && !e.metaKey && !e.ctrlKey && !e.shiftKey) mark((n) => n.id === node.id);
   };
   useEffect(() => {
     const el = root.current;
@@ -84,10 +80,8 @@ export function useSelect({ root, nodes, setNodes, handsOn, surface, commenting,
     type Gesture = { id: number; card: string | undefined; before: ReadonlySet<string>; adds: boolean; from: XYPosition; down: XYPosition; at: XYPosition; on: string | null; drawing: boolean; marked: ReadonlySet<string> };
     let now: Gesture | null = null;
     let frame = 0;
-    /** The press belongs to us, React Flow must not hear of it. */
-    let mine = false;
     let eatClick = false;
-    const inField = (t: EventTarget | null) => t instanceof Element && !!t.closest(".react-flow") && !!t.closest("textarea,input");
+    const inField = (t: EventTarget | null) => t instanceof Element && el.contains(t) && !!t.closest(".react-flow") && !!t.closest("textarea,input:not([type=range])");
 
     const markIds = (ids: ReadonlySet<string>) => mark((n) => ids.has(n.id));
     const draw = () => {
@@ -128,9 +122,9 @@ export function useSelect({ root, nodes, setNodes, handsOn, surface, commenting,
       if (!g) return;
       if (!g.drawing) {
         stop();
-        if (!keep || (g.adds && !g.card)) return;
-        const ids = new Set(g.adds ? g.before : []);
-        if (g.card && !ids.delete(g.card)) ids.add(g.card);
+        if (!keep || !g.card) return;
+        const ids = new Set(g.before);
+        if (!ids.delete(g.card)) ids.add(g.card);
         markIds(ids);
         return focus(ids, g.card);
       }
@@ -142,38 +136,28 @@ export function useSelect({ root, nodes, setNodes, handsOn, surface, commenting,
       focus(keep ? g.marked : g.before);
     };
 
-    // A frame by touch and a lost button have no click: the next press anywhere has its own.
+    // A lost button has no click: the next press anywhere has its own.
     window.addEventListener("pointerdown", () => { eatClick = false; }, capture);
     el.addEventListener("pointerdown", (e) => {
       if (!e.isPrimary) return;
-      mine = false;
-      finger.current = e.pointerType === "touch";
       const t = e.target;
-      // With Cmd, Ctrl, Alt or Space it is React Flow's click or a pan.
-      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.altKey || !(modeRef.current || e.shiftKey) || el.dataset.hand) return;
+      // Leave touch (including a pinch), card drags and the controls on arrows to their owners.
+      if (e.pointerType === "touch" || e.button !== 0 || e.metaKey || e.ctrlKey || e.altKey || el.dataset.hand) return;
       if (!(t instanceof Element) || !t.closest(".react-flow") || inField(t)) return;
       const card = t.closest<HTMLElement>(".react-flow__node")?.dataset.id;
+      if (!t.classList.contains("react-flow__pane") && !(e.shiftKey && card)) return;
       const before = new Set(flow.getNodes().filter((n) => n.selected).map((n) => n.id));
-      // In the mode a marked card is the handle of the whole group.
-      if (!e.shiftKey && card && before.has(card)) return;
-      mine = true;
-      eatClick = true;
+      // A plain click still belongs to the pane: it clears cards and arrows and can start a double click.
+      eatClick = e.shiftKey;
       const at = { x: e.clientX, y: e.clientY };
-      now = { id: e.pointerId, card, before, adds: e.shiftKey || finger.current, from: flow.screenToFlowPosition(at), down: at, at, on: surface.current, drawing: false, marked: before };
+      now = { id: e.pointerId, card, before, adds: e.shiftKey, from: flow.screenToFlowPosition(at), down: at, at, on: surface.current, drawing: false, marked: before };
       el.focus({ preventScroll: true });
       start.current();
     }, capture);
     el.addEventListener("mousedown", (e) => {
-      if (!mine) return;
+      if (!now) return;
       e.preventDefault();
       e.stopPropagation();
-    }, capture);
-    el.addEventListener("touchstart", (e) => {
-      if (!mine) return;
-      if (e.touches.length === 1) return e.stopPropagation();
-      // The second finger: a pinch.
-      mine = false;
-      end(false);
     }, capture);
     window.addEventListener("pointermove", (e) => {
       if (e.pointerId !== now?.id) return;
@@ -181,6 +165,7 @@ export function useSelect({ root, nodes, setNodes, handsOn, surface, commenting,
       if (!e.buttons) return end(true);
       now.at = { x: e.clientX, y: e.clientY };
       if (now.drawing || Math.hypot(now.at.x - now.down.x, now.at.y - now.down.y) < THRESHOLD) return;
+      eatClick = true;
       now.drawing = true;
       setDrawing(true);
       draw();
@@ -196,21 +181,21 @@ export function useSelect({ root, nodes, setNodes, handsOn, surface, commenting,
     }, capture);
     window.addEventListener("click", (e) => {
       // A click into the text of a note is only for its caret, React Flow would leave the note marked alone.
-      if (inField(e.target) && (modeRef.current || e.shiftKey)) return e.stopPropagation();
+      if (inField(e.target)) return e.stopPropagation();
       // The keyboard clicks too (detail 0), also after a gesture that ended without a click.
       if (!eatClick || e.detail === 0) return;
       eatClick = false;
       e.preventDefault();
       e.stopPropagation();
     }, capture);
-    // Two quick clicks here mark and unmark. They do not open a card or add a note.
+    // Two quick Shift clicks mark and unmark.
     el.addEventListener("dblclick", (e) => {
-      if ((modeRef.current || e.shiftKey) && e.target instanceof Element && e.target.closest(".react-flow") && !inField(e.target)) e.stopPropagation();
+      if (e.shiftKey && e.target instanceof Element && e.target.closest(".react-flow") && !inField(e.target)) e.stopPropagation();
     }, capture);
     return () => {
       controller.abort();
       stop();
     };
   }, [root, handsOn, surface, off, flow, mark, focus]);
-  return { box, selected, many: mode || selected.length > 1, drawing, selecting: mode, setSelecting: setMode, mark, click };
+  return { box, selected, many: selected.length > 1, drawing, mark, click };
 }

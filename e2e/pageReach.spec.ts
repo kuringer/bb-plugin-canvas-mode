@@ -213,7 +213,7 @@ test("a comment stays on its part after a scroll and in a window of another size
   await page.mouse.wheel(3000, 3000);
   const part = f.getByText("Part", { exact: true });
   await expect(part).toBeInViewport({ ratio: 0.99 });
-  await page.getByRole("button", { name: "Comment C" }).click();
+  await page.getByRole("button", { name: "Comment", exact: true }).click();
   const at = await part.boundingBox();
   if (!at) throw new Error("no part");
   await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);

@@ -16,7 +16,7 @@
 /* Contain history swipes only. Containing the vertical axis also eats End in Chromium textareas. */
 .p-canvas { position: absolute; inset: 0; overflow: hidden; overscroll-behavior-x: none; touch-action: pan-x pan-y; }
 .p-canvas[data-zooming] .react-flow__viewport { will-change: transform; }
-/* Make the pane itself the hit target for Space + drag, even above a shield or a resize handle. */
+/* Make the pane itself the hit target for Hand and Space + drag, even above a shield or a resize handle. */
 .p-canvas[data-hand] .react-flow__pane::after { content: ""; position: absolute; inset: 0; z-index: 5; cursor: inherit; }
 .p-canvas[data-hand="ready"] .react-flow__pane { cursor: grab; }
 .p-canvas[data-hand="down"] .react-flow__pane { cursor: grabbing; }
@@ -25,9 +25,7 @@
 .p-app .react-flow__node { font: inherit; text-align: left; cursor: default; }
 .p-app .react-flow__node:focus-visible { outline: 2px solid var(--ds-ring); outline-offset: 3px; border-radius: 10px; }
 .p-select-box { position: absolute; left: 0; top: 0; z-index: 4; box-sizing: border-box; border: 1px solid var(--ds-fg); border-radius: 2px; background: color-mix(in srgb, var(--ds-fg) 10%, transparent); pointer-events: none; }
-.p-canvas[data-selecting] :is(.react-flow, .p-scroll) { touch-action: none; }
-.p-canvas[data-selecting]:not([data-hand]) .react-flow :is(.react-flow__pane, .react-flow__node, .p-head) { cursor: crosshair; }
-.p-canvas[data-selecting]:not([data-hand]) .react-flow__node.selected, .p-canvas[data-selecting]:not([data-hand]) .selected .p-head { cursor: grab; }
+.p-canvas:not([data-commenting]) .react-flow__pane::before { cursor: default; }
 
 /* Cards */
 .p-card, .p-note { position: relative; box-sizing: border-box; width: 100%; height: 100%; overflow: hidden; }
@@ -60,8 +58,6 @@
 .p-play svg { width: 34px; height: 34px; fill: currentColor; }
 .p-app .p-play:hover { background: rgb(0 0 0 / .8); }
 .p-video-error { position: absolute; inset: auto 16px 16px; margin: 0; color: #fff; font-size: var(--ds-fs-control); text-align: center; }
-/* Marking cards: a drag over a playing video draws the frame, it does not jump in the video. */
-.p-canvas[data-selecting] :is(.p-video, .p-play) { pointer-events: none; }
 .p-table { width: 100%; border-collapse: collapse; font-size: var(--ds-fs-head); }
 .p-table th { position: sticky; top: 0; z-index: 1; padding: 8px 12px; background: var(--ds-raised); box-shadow: inset 0 -1px 0 var(--p-line); color: var(--ds-mfg); font-size: var(--ds-fs-meta); font-weight: 600; text-align: left; }
 .p-table td { padding: 7px 12px; border-bottom: 1px solid color-mix(in srgb, var(--p-line) 60%, transparent); vertical-align: top; overflow-wrap: anywhere; }
@@ -88,7 +84,35 @@
 
 /* View controls, empty and error state */
 .p-controls { position: absolute; top: 12px; right: 12px; z-index: 5; display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: var(--ds-r-col); background: var(--ds-raised); box-shadow: 0 0 0 1px var(--p-line); }
-.p-controls .ds-tab { gap: 6px; }
+.p-controls button { position: relative; }
+.p-app .p-controls .ds-icon-btn[aria-pressed=true] { color: var(--ds-bg); background: var(--ds-fg); }
+.p-tool-tip {
+  position: absolute; top: calc(100% + 10px); left: 50%; transform: translateX(-50%); pointer-events: none;
+  display: flex; align-items: center; gap: 7px; height: var(--ds-h-control-sm); padding: 0 9px; border-radius: var(--ds-radius);
+  background: var(--ds-fg); color: var(--ds-bg); font-size: var(--ds-fs-meta); font-weight: 500; white-space: nowrap;
+  visibility: hidden;
+}
+.p-tool-tip .ds-kbd { color: inherit; background: color-mix(in srgb, currentColor 17%, transparent); }
+.p-controls button:last-child .p-tool-tip { left: auto; right: -3px; transform: none; }
+.p-controls button:focus-visible .p-tool-tip { visibility: visible; }
+@media (hover: hover) {
+  .p-controls button:hover:not(:focus-visible) .p-tool-tip { visibility: visible; transition: visibility 0s .25s; }
+  .p-controls:has(button:hover) button:focus-visible:not(:hover) .p-tool-tip { visibility: hidden; }
+}
+@container ds (max-width: 680px) {
+  .p-tools { gap: 0; }
+  .p-tools .p-zoom { height: var(--ds-tap); min-width: var(--ds-tap); padding: 0; }
+  .p-tools .p-sep { margin: 0 1px; }
+  .p-tools button:first-child .p-tool-tip { left: -3px; transform: none; }
+}
+@container ds (max-width: 388px) {
+  .p-tools { right: 50%; transform: translateX(50%); }
+  .p-tools .p-sep { margin: 0; }
+}
+@container ds (max-width: 367px) {
+  .p-tools { max-width: calc(100% - 14px); }
+  .p-tools .ds-icon-btn { flex-shrink: 1; }
+}
 .p-zoom { min-width: 52px; height: var(--ds-h-control-sm); border: 0; border-radius: var(--ds-radius); background: none; color: var(--ds-mfg); font: inherit; font-size: var(--ds-fs-meta); font-variant-numeric: tabular-nums; cursor: pointer; }
 .p-zoom:hover { background: var(--ds-sec); color: var(--ds-fg); }
 .p-sep { width: 1px; height: 18px; margin: 0 4px; background: var(--p-line); }

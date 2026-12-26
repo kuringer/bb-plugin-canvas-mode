@@ -1,12 +1,13 @@
-// Top of the canvas. Left: where the user is and what they can do with the marked cards. Right: select, comment, note, view.
+// Top of the canvas. Left: where the user is and what they can do with the marked cards. Right: the tools, a note and the view.
 import { useReactFlow, useViewport } from "@xyflow/react";
 import type { Artifact } from "../shared/model";
 import { CommentMode, useComments } from "./Comments";
 import type { MenuItem } from "./ContextMenu";
 import { useHost } from "./host";
 import { motion } from "./motion";
+import type { Tool } from "./useCanvasKeys";
 
-export function TopBar({ folder, full, working, over, actions, marking, marked, onMark, onGo }: {
+export function TopBar({ folder, full, working, over, actions, marked, onClear, onGo }: {
   folder: Artifact | undefined;
   full: Artifact | undefined;
   /** The agent works on the card in the full view. */
@@ -14,11 +15,9 @@ export function TopBar({ folder, full, working, over, actions, marking, marked, 
   /** Dragged cards are over the path. */
   over: boolean;
   actions: MenuItem[];
-  /** The Select mode is on. */
-  marking: boolean;
   /** How many cards. */
   marked: number;
-  onMark(all: boolean): void;
+  onClear(): void;
   /** null = the canvas. */
   onGo(folder: string | null): void;
 }) {
@@ -33,16 +32,12 @@ export function TopBar({ folder, full, working, over, actions, marking, marked, 
           {full ? <><i>/</i><strong>{full.title}</strong>{working ? <span className="p-crumb-work">agent is working</span> : null}</> : null}
         </nav>
       ) : null}
-      {actions.length > 0 || marking ? (
+      {marked > 0 ? (
         <div className="p-bar" role="toolbar" aria-label="Selection">
-          {marked > 1 || (marking && marked > 0) ? (
-            <span className="p-marked">
-              <span role="status">{marked} selected</span>
-              <button type="button" aria-label="Clear the selection" title="Clear the selection" onClick={() => onMark(false)}><Icon name="X" className="ds-ic" /></button>
-            </span>
-          ) : null}
-          {marking && marked === 0 ? <span className="p-select-tip">Click a card or drag a frame. Shift adds more.</span> : null}
-          {marking ? <button type="button" onClick={() => onMark(true)}>Select all</button> : null}
+          <span className="p-marked">
+            <span role="status">{marked} selected</span>
+            <button type="button" aria-label="Clear the selection" title="Clear the selection" onClick={onClear}><Icon name="X" className="ds-ic" /></button>
+          </span>
           {actions.map((a) => <button key={a.label} type="button" data-danger={a.danger || undefined} onClick={(e) => a.run(e.currentTarget)}>{a.label}</button>)}
         </div>
       ) : null}
@@ -51,20 +46,31 @@ export function TopBar({ folder, full, working, over, actions, marking, marked, 
   );
 }
 
-export function ViewControls({ selecting, onSelect, onFit, onNote }: { selecting: boolean; onSelect(): void; onFit(): void; onNote(): void }) {
+function Control({ name, icon, keys, pressed, run, zoom }: {
+  name: string; icon?: string; keys?: string; pressed?: boolean; run(): void; zoom?: string;
+}) {
   const { Icon } = useHost();
+  return <button type="button" className={icon ? "ds-icon-btn" : "p-zoom"} aria-label={name} aria-keyshortcuts={keys} aria-pressed={pressed} onClick={run}>
+    {icon ? <Icon name={icon} className="ds-ic" /> : zoom}
+    <span className="p-tool-tip" aria-hidden="true">{name}{keys && <kbd className="ds-kbd">{keys[0]}</kbd>}</span>
+  </button>;
+}
+
+export function ViewControls({ tool, pick, onFit, onNote }: { tool: Tool; pick(next: Tool): void; onFit(): void; onNote(): void }) {
   const flow = useReactFlow();
   const { zoom } = useViewport();
   return (
-    <div className="p-controls" role="toolbar" aria-label="Canvas">
-      <button type="button" className="ds-tab p-select-mode" aria-pressed={selecting} aria-keyshortcuts="S" onClick={onSelect}>Select <kbd className="ds-kbd">S</kbd></button>
+    <div className="p-controls p-tools" role="toolbar" aria-label="Canvas">
+      <Control name="Select" keys="V S" icon="canvas-mode/select" pressed={tool === "select"} run={() => pick("select")} />
+      <Control name="Hand" keys="H" icon="canvas-mode/hand" pressed={tool === "hand"} run={() => pick("hand")} />
       <CommentMode />
-      <button type="button" className="ds-tab" onClick={onNote}><Icon name="canvas-mode/note" className="ds-ic" />Note</button>
       <span className="p-sep" />
-      <button type="button" className="ds-icon-btn" aria-label="Zoom out" onClick={() => void flow.zoomOut({ duration: motion(150) })}><Icon name="Minus" className="ds-ic" /></button>
-      <button type="button" className="p-zoom" aria-label="Zoom to 100%" title="Zoom to 100%" onClick={() => void flow.zoomTo(1, { duration: motion(150) })}>{Math.round(zoom * 100)}%</button>
-      <button type="button" className="ds-icon-btn" aria-label="Zoom in" onClick={() => void flow.zoomIn({ duration: motion(150) })}><Icon name="Plus" className="ds-ic" /></button>
-      <button type="button" className="ds-icon-btn" aria-label="Show whole canvas" title="Show whole canvas" onClick={onFit}><Icon name="Maximize2" className="ds-ic" /></button>
+      <Control name="Add a note" icon="canvas-mode/note" run={onNote} />
+      <span className="p-sep" />
+      <Control name="Zoom out" icon="Minus" run={() => void flow.zoomOut({ duration: motion(150) })} />
+      <Control name="Zoom to 100%" zoom={`${Math.round(zoom * 100)}%`} run={() => void flow.zoomTo(1, { duration: motion(150) })} />
+      <Control name="Zoom in" icon="Plus" run={() => void flow.zoomIn({ duration: motion(150) })} />
+      <Control name="Show whole canvas" icon="Maximize2" run={onFit} />
     </div>
   );
 }

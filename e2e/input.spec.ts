@@ -136,30 +136,35 @@ test("Mac Ctrl wheel on the pane does not jump; Shift wheel moves horizontally",
   expect(await view(page)).toEqual({ ...zoomed, x: zoomed.x - 60 });
 });
 
-for (const button of ["left", "middle"] as const) {
-  test(`${button === "left" ? "Space" : "middle"} drag pans from a card without moving it`, async ({ page }) => {
-    await start(page, [long]);
-    const before = await view(page), pos = await placeOf(page, "Long");
-    const at = await roundedCenter(page.locator(".p-scroll"));
-    await page.mouse.move(at.x, at.y);
-    if (button === "left") await page.keyboard.down("Space");
-    const cursor = () => page.evaluate(({ x, y }) => getComputedStyle(document.elementFromPoint(x, y) as Element).cursor, at);
-    if (button === "left") expect.soft(await cursor()).toBe("grab");
-    await page.mouse.down({ button });
-    await page.mouse.move(at.x + 60, at.y - 20, { steps: 4 });
-    expect.soft(await cursor()).toBe("grabbing");
-    await page.mouse.up({ button });
-    if (button === "left") await page.keyboard.up("Space");
-    await painted(page);
-    expect(await view(page)).toEqual({ ...before, x: before.x + 60, y: before.y - 20 });
-    expect(await placeOf(page, "Long")).toEqual(pos);
-    await expect(page.locator("article[data-selected]")).toHaveCount(0);
-  });
+for (const [tool, key] of [["Select", "v"], ["Hand", "h"], ["Comment", "c"]] as const) {
+  for (const button of ["left", "middle"] as const) {
+    test(`${tool}: ${button === "left" ? "Space" : "middle"} drag pans from a card without moving it`, async ({ page }) => {
+      await start(page, [long]);
+      await page.keyboard.press(key);
+      const before = await view(page), pos = await placeOf(page, "Long");
+      const at = await roundedCenter(page.locator(".p-scroll"));
+      await page.mouse.move(at.x, at.y);
+      if (button === "left") await page.keyboard.down("Space");
+      const cursor = () => page.evaluate(({ x, y }) => getComputedStyle(document.elementFromPoint(x, y) as Element).cursor, at);
+      if (button === "left") expect.soft(await cursor()).toBe("grab");
+      await page.mouse.down({ button });
+      await page.mouse.move(at.x + 60, at.y - 20, { steps: 4 });
+      expect.soft(await cursor()).toBe("grabbing");
+      await page.mouse.up({ button });
+      if (button === "left") await page.keyboard.up("Space");
+      await painted(page);
+      expect(await view(page)).toEqual({ ...before, x: before.x + 60, y: before.y - 20 });
+      expect(await placeOf(page, "Long")).toEqual(pos);
+      await expect(page.locator("article[data-selected]")).toHaveCount(0);
+      await expect(page.locator(".p-tools [aria-pressed=true]")).toHaveAccessibleName(tool);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+    });
+  }
 }
 
 test("Space still presses a focused button and types; editing a note keeps its scroll", async ({ page }) => {
   await start(page, [long]);
-  await page.getByRole("button", { name: "Note", exact: true }).press("Space");
+  await page.getByRole("button", { name: "Add a note", exact: true }).press("Space");
   const note = page.getByLabel("Note text");
   await note.pressSequentially("one two");
   await expect(note).toHaveValue("one two");

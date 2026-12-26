@@ -54,7 +54,7 @@ test("a cumulative WebKit pinch does not restart at a drop", async ({ page }) =>
   await expect.poll(async () => (await view(page)).zoom / before.zoom).toBeCloseTo(1.52);
 });
 
-for (const over of ["pane", "card", "card in Select mode"]) {
+for (const over of ["pane", "card"]) {
   test(`Escape keeps the group marked on release over the ${over}`, async ({ page }) => {
     await start(page, [text("Alpha", 0), text("Beta", 300), text("Gamma", 600)]);
     const head = card(page, "Beta").locator(".p-head");
@@ -62,7 +62,6 @@ for (const over of ["pane", "card", "card in Select mode"]) {
     await page.keyboard.press("ControlOrMeta+a");
     const marks = page.locator(".react-flow__node.selected");
     await expect(marks).toHaveCount(3);
-    if (over.endsWith("Select mode")) await page.locator(".p-select-mode").click();
     const original = await placeOf(page, "Beta");
     const at = await hold(page, head, 200);
     await page.keyboard.press("Escape");

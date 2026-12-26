@@ -22,10 +22,11 @@ bb plugin install git:https://github.com/kuringer/bb-plugin-canvas-mode
 | Comment on a part | `C`, then click an element or select words. `Enter` saves a draft, `Shift+Enter` starts a new line |
 | Send comments | **Send now** (`Cmd/Ctrl+Enter`) sends all drafts without selected cards. Or send them with your next message |
 | Read an answer | Click the pin. A green check means the card changed, three dots mean an answer without a change. **Reply** continues at the same pin. **Clear** removes it |
-| Add a note | double-click the canvas, or the Note button |
+| Add a note | double-click the empty canvas in Select, or click Add a note |
 | Move, resize | drag a card, drag the corner of a selected card |
 | Delete | drag to the trash in the corner, or `Backspace` |
-| Select many cards | `S`, then drag a frame over cards or click one (`Esc` ends it). Each frame starts a new selection; hold `Shift` to add cards or take them out. `Shift` works without `S` too. Then drag, move, delete or ask for a change of all of them |
+| Select cards | Select (`V` or `S`) is on when the canvas opens. Drag from empty space to draw a new frame. Hold `Shift` to add a frame or toggle a card. Click empty space to clear the selection |
+| Switch tools | Select, Hand and Comment are exclusive. `Esc` closes the editor or clears the selection first, then returns to Select. `C` in Comment returns to Select |
 | Make a folder | select cards, then drag them to the other corner, or `Cmd/Ctrl+G` |
 | Put a card into a folder | drop it on the folder; stay over the folder and it opens |
 | Open a folder, go back | double-click it, `Esc` |
@@ -41,7 +42,7 @@ bb plugin install git:https://github.com/kuringer/bb-plugin-canvas-mode
 | Play or pause a sound | click its round button, or press `Space` or `Enter` on it |
 | Jump in a sound | click or drag on the waveform, or focus it and use the arrow keys |
 | Comment on a sound | press `C` to pause, then click a time on the waveform or click beside it for the paused time |
-| Pan | slide two fingers, turn the wheel, or drag with the middle button or `Space` held down |
+| Pan | Hand (`H`): drag anywhere, even on a card. In any tool, slide two fingers, turn the wheel, or drag with the middle button or `Space` held down |
 | Pan sideways with a mouse | `Shift` + wheel |
 | Zoom at the pointer | pinch or `Cmd/Ctrl` + wheel |
 | See all cards | the **Show whole canvas** button |

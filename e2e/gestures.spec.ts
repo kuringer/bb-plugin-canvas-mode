@@ -1,6 +1,45 @@
 // Gestures cut in the middle: a switch of the window, of the surface, of a key.
 import { expect, test } from "@playwright/test";
-import { box, flap, makeFolder, painted, settled, start, text, view } from "./actions";
+import { box, card, flap, makeFolder, marked, painted, placeOf, settled, start, text, three, view } from "./actions";
+
+test("Hand pans from a card or the pane without opening, moving or selecting cards", async ({ page }) => {
+  await start(page, three);
+  await card(page, "One").locator(".p-head").click();
+  const old = await placeOf(page, "Two");
+  const b = await box(card(page, "Two").locator(".p-body"));
+  await page.getByRole("button", { name: "Hand", exact: true }).click();
+  for (const [x, y] of [[b.x + 30, b.y + 20], [90, 150]] as const) {
+    await page.mouse.click(x, y);
+    await page.mouse.dblclick(x, y);
+    await expect(marked(page)).toHaveText([/One/]);
+    await expect(page.locator(".p-full,.p-note")).toHaveCount(0);
+    const cursor = () => page.evaluate(({ x, y }) => getComputedStyle(document.elementFromPoint(x, y) as Element).cursor, { x, y });
+    const before = await view(page);
+    expect(await cursor()).toBe("grab");
+    await page.mouse.down();
+    expect(await cursor()).toBe("grabbing");
+    await page.mouse.move(x + 40, y + 30, { steps: 4 });
+    await page.mouse.up();
+    expect(await cursor()).toBe("grab");
+    await expect.poll(() => view(page)).toEqual({ ...before, x: before.x + 40, y: before.y + 30 });
+    expect(await placeOf(page, "Two")).toEqual(old);
+    await expect(marked(page)).toHaveText([/One/]);
+  }
+});
+
+for (const name of ["Hand", "Comment"]) {
+  test(`Escape clears the selection before leaving ${name}`, async ({ page }) => {
+    await start(page, three);
+    await card(page, "One").locator(".p-head").click();
+    await page.getByRole("button", { name, exact: true }).click();
+    await page.keyboard.press("Escape");
+    await expect(marked(page)).toHaveCount(0);
+    const active = page.locator(".p-tools [aria-pressed=true]");
+    await expect(active).toHaveAccessibleName(name);
+    await page.keyboard.press("Escape");
+    await expect(active).toHaveAccessibleName("Select");
+  });
+}
 
 // A discrete navigation arrives before the wheel batch is committed.
 test("back from a folder wins over its queued wheel batch", async ({ page }) => {

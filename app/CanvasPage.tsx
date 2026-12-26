@@ -1,15 +1,15 @@
 // The canvas of one thread: React Flow with the cards of 1 surface (the canvas or an open folder), the full view of a
 // card, the bars, the trash and the dock with bb's composer.
-import { Background, BackgroundVariant, type NodeTypes, ReactFlow, ReactFlowProvider, useNodesState, useReactFlow, type Viewport } from "@xyflow/react";
+import { Background, BackgroundVariant, ReactFlow, ReactFlowProvider, useNodesState, useReactFlow, type Viewport } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Artifact, Box, Snapshot } from "../shared/model";
-import { ArtifactCard, CardContext } from "./ArtifactCard";
+import { CardContext } from "./ArtifactCard";
 import { CommentContext, CommentOverlay, useAnnotations } from "./Comments";
 import { NOTE, useCanvasMenu } from "./canvasMenu";
 import { Dock } from "./Dock";
 import { EmptySurface } from "./EmptySurface";
-import { DropContext, FolderCard } from "./Folder";
+import { DropContext } from "./Folder";
 import { FullView } from "./FullView";
 import { type Host, HostContext, LookContext, ShowContext, useHost } from "./host";
 import { Links } from "./Links";
@@ -19,7 +19,7 @@ import { type ArtifactNode, keepSame, NONE } from "./nodes";
 import { TopBar, ViewControls } from "./TopBar";
 import { TrashPanel } from "./TrashPanel";
 import { readingOrder } from "./tidy";
-import { useCanvasKeys, useHand } from "./useCanvasKeys";
+import { type Tool, useCanvasKeys, useHand } from "./useCanvasKeys";
 import { useCardDrag } from "./useCardDrag";
 import { DropLayer, useDrop } from "./useDrop";
 import { useFrameGuard } from "./useFrameGuard";
@@ -30,7 +30,7 @@ import { useLinks } from "./useLinks";
 import { addedText, useNotice } from "./useNotice";
 import { useOrganize } from "./useOrganize";
 import { usePlaces } from "./usePlaces";
-import { useSelect } from "./useSelect";
+import { GroupContext, nodeTypes, useSelect } from "./useSelect";
 import { useSubmit } from "./useSubmit";
 import { useUndo } from "./useUndo";
 import { inputProps, useWheel } from "./useWheel";
@@ -38,7 +38,6 @@ import "./canvas.css";
 import "./links.css";
 import "./organize.css";
 
-const nodeTypes: NodeTypes = { artifact: ArtifactCard, folder: FolderCard };
 /** The user touched the view this recently: a new artifact must not move it away from them. */
 const HANDS_ON_MS = 4000;
 
@@ -206,7 +205,8 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
   const { remove, rename } = organize;
   const keys = useKeyMoves({ onNodesChange, save, hold: useCallback((ids: string[]) => { remember(ids); hold(ids); }, [remember, hold]) });
   const drop = useDrop({ root, folder: folderRef, open: useCallback((to: string | null, carry: readonly string[]) => go(to, undefined, carry), [go]) });
-  useHand(root, !!full);
+  const [tool, setTool] = useState<Tool>("select");
+  useHand(root, !!full, tool === "hand");
   const { startDrag, stopDrag } = useCardDrag({ drop, places, organize, folder: folderRef, go });
 
   const addNote = useCallback(async (at: { x: number; y: number }) => {
@@ -227,15 +227,20 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
     return () => void noteSaves.current.delete(note);
   }, []);
   const working = useMemo(() => (thread?.busy ? new Set(snapshot?.working) : NONE), [thread?.busy, snapshot?.working]);
-  const comments = useAnnotations({ root, threadId, snapshot, apply, setEditing, fail });
-  const stopComments = () => { if (comments.mode) comments.toggle(); };
-  const { selected, many, selecting, setSelecting, mark, ...select } = useSelect({ root, nodes, setNodes, handsOn, surface: folderRef, commenting: comments.mode, off: !!full, onStart: () => setEditing(null) });
-  const off = comments.mode || !!full;
+  const comments = useAnnotations({ root, threadId, snapshot, apply, setEditing, fail }, tool === "comment", setTool);
+  const pick = (next: Tool) => {
+    if (next === tool) return;
+    void comments.flush();
+    setEditing(null);
+    setTool(next);
+  };
+  const off = tool !== "select" || !!full;
+  const { selected, many, mark, ...select } = useSelect({ root, nodes, setNodes, handsOn, surface: folderRef, off, onStart: () => setEditing(null) });
   const links = useLinks({ root, client, threadId, folder, snapshot, nodes, marked: selected.length, mark, off, places, undo, fail });
   useWheel({ root, handsOn, surface: folderRef, full: !!full, dragging: !!drop.drag || select.drawing || links.pulling });
   const cards = useMemo(() => ({
     working,
-    many,
+    many: false,
     editing,
     setEditing,
     full: full?.id ?? null,
@@ -254,7 +259,7 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
       const changed = (["x", "y", "w", "h"] as const).filter((k) => to[k] !== from?.[k]);
       save([{ id, ...Object.fromEntries(changed.map((k) => [k, to[k]])) }]);
     },
-  }), [working, many, editing, setEditing, full, setFull, go, rename, offerSave, client, threadId, save, gesture]);
+  }), [working, editing, setEditing, full, setFull, go, rename, offerSave, client, threadId, save, gesture]);
 
   const all = snapshot?.artifacts ?? [];
   const fullCard = all.find((a) => a.id === full?.id);
@@ -262,7 +267,7 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
   const submit = useSubmit({ client, threadId, folder, ids: fullCard ? [fullCard.id] : selected.map((n) => n.id), comments, notes: noteSaves, links: links.flush, setNodes, apply, fail });
 
   const { press, own } = useCanvasKeys({
-    root, selected, folder, full: !!full, editing, commenting: comments.mode, selecting, setSelecting, mark, setEditing, setFull, go, organize, links,
+    root, selected, folder, full: !!full, editing, tool, pick, mark, setEditing, setFull, go, organize, links,
     undo: () => {
       if (!undo.any()) return false;
       dismiss();
@@ -277,15 +282,14 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
     <div
       className="p-canvas"
       data-commenting={comments.mode || undefined}
-      data-selecting={selecting || undefined}
-      data-marked={(many && selected.length > 0 && !comments.mode) || undefined}
+      data-marked={(many && !comments.mode) || undefined}
       data-over={drop.target ? "" : undefined}
       ref={root}
       tabIndex={-1}
       onPointerDownCapture={() => { handsOn.current = Date.now(); own(); }}
       onFocusCapture={own}
       onDoubleClick={(e) => {
-        if (!comments.mode && (e.target as HTMLElement).classList.contains("react-flow__pane")) void addNote(flow.screenToFlowPosition({ x: e.clientX, y: e.clientY }));
+        if (!off && (e.target as HTMLElement).classList.contains("react-flow__pane")) void addNote(flow.screenToFlowPosition({ x: e.clientX, y: e.clientY }));
       }}
       onKeyDownCapture={(e) => {
         if (e.key.startsWith("Arrow")) handsOn.current = Date.now();
@@ -298,6 +302,7 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
       <CommentContext.Provider value={comments}>
       <CardContext.Provider value={cards}>
         <DropContext.Provider value={drop.target?.kind === "folder" ? { id: drop.target.id, opening: drop.opening } : null}>
+        <GroupContext.Provider value={many}>
         <ReactFlow<ArtifactNode>
           nodes={nodes}
           nodeTypes={nodeTypes}
@@ -323,8 +328,9 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
           proOptions={{ hideAttribution: true }}
         >
           <Background variant={BackgroundVariant.Dots} gap={22} size={1.5} />
-          <Links root={root} nodes={nodes} actions={links} handsOn={handsOn} off={off} busy={!!busy || many || links.editing} />
+          <Links root={root} nodes={nodes} actions={links} handsOn={handsOn} off={off} busy={!!busy || off || many || links.editing} />
         </ReactFlow>
+        </GroupContext.Provider>
         </DropContext.Provider>
         {fullCard ? <FullView artifact={fullCard} cards={readingOrder(all.filter((a) => a.parent === fullCard.parent && a.kind !== "folder"))} from={full?.from ?? null} /> : null}
       </CardContext.Provider>
@@ -336,12 +342,11 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
         working={!!fullCard && working.has(fullCard.id)}
         over={drop.target?.kind === "canvas"}
         actions={busy ? [] : menu.actions()}
-        marking={selecting && !fullCard && !drop.drag}
         marked={busy ? 0 : selected.length}
-        onMark={(on) => mark(() => on)}
+        onClear={() => mark(() => false)}
         onGo={(to) => (to === folder ? setFull(null) : go(to))}
       />
-      {fullCard ? null : <ViewControls selecting={selecting} onSelect={() => { stopComments(); setSelecting(!selecting); }} onFit={() => frame()} onNote={() => { stopComments(); void addNote(middle()); }} />}
+      {fullCard ? null : <ViewControls tool={tool} pick={pick} onFit={() => frame()} onNote={() => { pick("select"); void addNote(middle()); }} />}
       <ShowContext.Provider value={showCards}>
         <Dock
           ref={dock}

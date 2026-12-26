@@ -4,6 +4,8 @@ import type { ArtifactNode } from "./nodes";
 import type { LinkActions } from "./useLinks";
 import type { useOrganize } from "./useOrganize";
 
+export type Tool = "select" | "hand" | "comment";
+
 type Key = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey" | "repeat" | "target">;
 type Options = {
   root: RefObject<HTMLElement | null>;
@@ -13,10 +15,8 @@ type Options = {
   full: boolean;
   /** The note or the folder name the user writes. */
   editing: string | null;
-  commenting: boolean;
-  /** The Select mode. */
-  selecting: boolean;
-  setSelecting(on: boolean): void;
+  tool: Tool;
+  pick(tool: Tool): void;
   mark(is: (n: ArtifactNode) => boolean): void;
   setEditing(id: string | null): void;
   setFull(id: string | null): void;
@@ -31,8 +31,8 @@ type Options = {
 export const takesLetter = (t: EventTarget | null, root: Element | null) => t instanceof Element && (t === document.body || !!root?.contains(t))
   && !t.closest("input:not([type=range]),textarea,select,[contenteditable],[role=textbox],[role=menu],[role=listbox]");
 
-/** Let React Flow pan by dragging the pane. While Space is down it also covers the cards. */
-export function useHand(root: RefObject<HTMLElement | null>, full: boolean) {
+/** Hand and Space put the pane above the cards. React Flow still handles the drag. */
+export function useHand(root: RefObject<HTMLElement | null>, full: boolean, hand: boolean) {
   useEffect(() => {
     const el = root.current;
     if (!el || full) return;
@@ -40,9 +40,16 @@ export function useHand(root: RefObject<HTMLElement | null>, full: boolean) {
     const options = { capture: true, signal: controller.signal };
     let space = false, down = false;
     const cursor = () => {
-      if (down || space) el.dataset.hand = down ? "down" : "ready";
+      if (down || space || hand) el.dataset.hand = down ? "down" : "ready";
       else delete el.dataset.hand;
     };
+    cursor();
+    // React Flow clears the selection on a pane click. A hand never changes it.
+    const block = (e: MouseEvent) => {
+      if (el.dataset.hand && e.target instanceof Element && e.target.closest(".react-flow")) e.stopPropagation();
+    };
+    el.addEventListener("click", block, options);
+    el.addEventListener("dblclick", block, options);
     window.addEventListener("keydown", (e) => {
       const t = e.target;
       if (e.code !== "Space" || e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || !(t instanceof Element)) return;
@@ -58,7 +65,7 @@ export function useHand(root: RefObject<HTMLElement | null>, full: boolean) {
     }, options);
     el.addEventListener("pointerdown", (e) => {
       if (!(e.target instanceof Element && e.target.closest(".react-flow"))) return;
-      if (e.button === 1 || (space && e.button === 0)) { down = true; cursor(); }
+      if (e.button === 1 || ((space || hand) && e.button === 0)) { down = true; cursor(); }
     }, options);
     const release = () => { down = false; cursor(); };
     window.addEventListener("pointerup", release, options);
@@ -72,11 +79,11 @@ export function useHand(root: RefObject<HTMLElement | null>, full: boolean) {
     // Captured, a blur of any element passes here too.
     window.addEventListener("blur", (e) => { if (e.target === window) { space = false; lost(); } }, options);
     return () => { controller.abort(); delete el.dataset.hand; };
-  }, [root, full]);
+  }, [root, full, hand]);
 }
 
 /** `press` says false for a key it does not know. `own` = the user clicked or focused something on the canvas. */
-export function useCanvasKeys({ root, selected, folder, full, editing, commenting, selecting, setSelecting, mark, setEditing, setFull, go, organize, links, undo }: Options) {
+export function useCanvasKeys({ root, selected, folder, full, editing, tool, pick, mark, setEditing, setFull, go, organize, links, undo }: Options) {
   const press = (e: Key): boolean => {
     const target = e.target as HTMLElement;
     if (target.closest("textarea,input:not([type=range]),[contenteditable=true],[role=menu]")) return false;
@@ -85,7 +92,8 @@ export function useCanvasKeys({ root, selected, folder, full, editing, commentin
     if (mod && key === "z" && !e.shiftKey && undo()) return true;
     if (full) {
       if (e.key !== "Escape") return false;
-      setFull(null);
+      if (tool === "comment") pick("select");
+      else setFull(null);
       return true;
     }
     if (links.press(e)) return true;
@@ -94,14 +102,17 @@ export function useCanvasKeys({ root, selected, folder, full, editing, commentin
     if (e.key === "Escape") {
       if (editing) setEditing(null);
       else if (ids.length) mark(() => false);
-      else if (selecting) setSelecting(false);
+      else if (tool !== "select") pick("select");
       else if (folder !== null) go(null);
       else return false;
       return true;
     }
-    if (commenting) return false;
-    if (key === "s" && !mod && !e.shiftKey && !e.altKey && takesLetter(e.target, root.current)) { if (!e.repeat) setSelecting(!selecting); }
-    else if (mod && key === "a") mark(() => true);
+    if ((key === "v" || key === "s" || key === "h") && !mod && !e.shiftKey && !e.altKey && takesLetter(e.target, root.current)) {
+      if (!e.repeat) pick(key === "h" ? "hand" : "select");
+      return true;
+    }
+    if (tool === "comment") return false;
+    if (mod && key === "a") mark(() => true);
     else if (mod && key === "g" && e.shiftKey && one?.type === "folder" && ids.length === 1) organize.ungroup(one.id);
     else if (mod && key === "g" && !e.shiftKey && one && !selected.some((n) => n.type === "folder")) void organize.group(ids);
     else if (e.key === "F2" && one?.type === "folder" && ids.length === 1) setEditing(one.id);
@@ -114,7 +125,7 @@ export function useCanvasKeys({ root, selected, folder, full, editing, commentin
   };
   // The button or the field that had the focus is gone: the key comes to the body, but it belongs to the canvas,
   // unless the last click or focus was elsewhere in bb. React also sends the events of the canvas's menus and dialogs to `own`.
-  const owned = useRef(false);
+  const owned = useRef(true);
   const own = useCallback(() => { owned.current = true; }, []);
   const latest = useRef(press);
   latest.current = press;

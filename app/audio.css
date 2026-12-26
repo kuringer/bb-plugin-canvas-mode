@@ -13,7 +13,6 @@
 .p-sound-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .p-sound-time b { font-weight: 500; color: var(--ds-fg); }
 .p-sound-still { position: absolute; inset: 0; margin: auto; width: 40%; height: 55%; color: var(--ds-mfg); }
-.p-canvas[data-selecting] .p-sound { pointer-events: none; }
 @container sound (width < 165px) {
   .p-sound-time.ds-meta { font-size: var(--ds-fs-kbd); white-space: normal; }
 }

@@ -10,16 +10,16 @@ export const PAGE_PROBE = `<style>html{overscroll-behavior-x:none;touch-action:p
       if (name !== "wheel" || e.ctrlKey || e.metaKey) e.preventDefault();
     }, { capture: true, passive: false });
   }
-  // Only these keys leave the page, and never what the user writes in it.
+  // Only Escape and C leave the page, and never what the user writes in it.
   addEventListener("keydown", e => {
     if (!e.isTrusted) return;
     const send = key => host.postMessage("canvas-mode:key:" + key, "*");
     if (e.key === "Escape") return send("Escape");
-    const key = e.key.toLowerCase(), t = e.composedPath()[0];
-    if (!["c", "v", "s", "h"].includes(key) || e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    const t = e.composedPath()[0];
+    if (e.key.toLowerCase() !== "c" || e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
     if (document.designMode === "on" || t.isContentEditable || t.closest?.("input:not([type=range]),textarea,select,[role=textbox],[role=menu],[role=listbox]")) return;
     // After all listeners of the page: a key it used is its own.
-    setTimeout(() => { if (!e.defaultPrevented) send(key); });
+    setTimeout(() => { if (!e.defaultPrevented) send("c"); });
   }, true);
   function path(target) {
     const parts = [];

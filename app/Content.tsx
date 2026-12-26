@@ -32,7 +32,7 @@ const Table = memo(function Table({ table }: { table: TableContent }) {
   );
 });
 
-const PAGE_KEYS = new Set(["Escape", "c", "v", "s", "h"]);
+const PAGE_KEYS = new Set(["Escape", "c"]);
 
 function Page({ html, title, active, full }: { html: string; title: string; active: boolean; full: boolean }) {
   const doc = useMemo(() => sandboxDoc(html, full), [html, full]);

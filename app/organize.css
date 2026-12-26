@@ -13,7 +13,6 @@
 .p-bar button[data-danger] { color: var(--ds-danger); }
 .p-marked { display: inline-flex; flex: none; align-items: center; padding-left: 9px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .p-bar .p-marked button { display: inline-flex; align-items: center; padding: 0 6px; color: var(--ds-mfg); }
-.p-select-tip { flex: 0 1 auto; min-width: 0; padding: 0 8px; overflow: hidden; color: var(--ds-mfg); text-overflow: ellipsis; white-space: nowrap; }
 .p-crumb { flex-wrap: nowrap; padding-right: 10px; }
 .p-crumb button { flex: 0 1 auto; min-width: 44px; overflow: hidden; text-overflow: ellipsis; }
 .p-crumb i { color: var(--ds-mfg); font-style: normal; }
