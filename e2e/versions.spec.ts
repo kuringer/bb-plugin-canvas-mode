@@ -254,10 +254,28 @@ test("the agent writes while the user looks at an old version: the look stays, t
   await expect(picked(page)).toContainText("v6");
 });
 
+test("the message and chip describe the visible version while the selected one loads", async ({ page }) => {
+  const a = await four(page);
+  const { release } = await slow(page, "version", { all: true });
+  await open(page);
+  await pick(page, 1);
+  await expect(picked(page)).toContainText("v1");
+  await expect(shown(page)).toContainText("Text 4");
+  const chip = page.locator(".p-chips > li");
+  expect((await a.say("Use what I see")).context).not.toContain("looking at version");
+  await expect(chip).toHaveText("Alpha");
+  release();
+  await expect(chip).toContainText("looking at version 1");
+});
+
 test("a message says which old version the user looks at", async ({ page }) => {
   const a = await four(page);
   await open(page);
-  await expect(page.locator(".p-chips")).not.toContainText("looking at");
+  const padding = await page.locator(".p-chips > li").evaluate((el) => {
+    const { paddingLeft, paddingRight } = getComputedStyle(el);
+    return { paddingLeft, paddingRight };
+  });
+  expect(padding.paddingRight).toBe(padding.paddingLeft);
   await pick(page, 2);
   await expect(page.locator(".p-chips")).toContainText("Alpha, looking at version 2");
   const old = await a.say("Take the title from here");
@@ -277,7 +295,10 @@ test("the old page stays until the next one has loaded, a late answer never show
     Object.assign(window, { seen, watch: true });
     const look = () => {
       const front = Array.from(document.querySelectorAll(".p-full .p-layer:not([data-next]) iframe"));
-      seen.push(front.length === 1 ? front[0]?.getAttribute("srcdoc")?.match(/Page (\d)/)?.[1] ?? "?" : "");
+      const number = front.length === 1 ? front[0]?.getAttribute("srcdoc")?.match(/Page (\d)/)?.[1] : undefined;
+      const label = document.querySelector(".p-version-tag")?.textContent ?? "Version 4";
+      const chip = document.querySelector(".p-chip-version")?.textContent ?? ", looking at version 4";
+      seen.push(label === `Version ${number}` && chip === `, looking at version ${number}` ? String(number) : `${number}: ${label}, ${chip}`);
       if ((window as unknown as { watch: boolean }).watch) requestAnimationFrame(look);
     };
     look();
@@ -326,4 +347,12 @@ test("a narrow window puts the panel under the card and the versions one above t
   expect(bottom.y).toBeGreaterThan(top.y + top.height);
   expect((await box(panel(page))).y).toBeGreaterThan(bottom.y + bottom.height - 1);
   await expect(card(page, "Alpha")).toHaveCount(1);
+  await page.getByRole("button", { name: "Latest messages" }).click();
+  await expect(page.locator(".p-timeline")).toBeVisible();
+  await expect.poll(async () => (await box(shown(page).first())).height).toBeGreaterThan(120);
+  const tag = await box(full(page).locator(".p-version-tag").first());
+  expect((await box(shown(page).first())).y).toBeGreaterThanOrEqual(tag.y + tag.height);
+  await expect(putBack(page, 1)).toBeInViewport({ ratio: 1 });
+  await pair(page).click();
+  await expect(picked(page)).toBeVisible();
 });

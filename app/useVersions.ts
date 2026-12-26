@@ -2,18 +2,35 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Artifact, Version } from "../shared/model";
 import type { Client } from "./host";
+import { afterPaint } from "./motion";
 
 type Options = {
   client: Client;
   threadId: string;
   /** The card in the full view. */
   card: Artifact | undefined;
+  commenting: boolean;
   saveNotes(id: string): Promise<boolean>;
   fail(what: string): (e: unknown) => false;
 };
 const EMPTY: readonly Version[] = [];
 
-export function useVersions({ client, threadId, card, fail, saveNotes }: Options) {
+/** Until a page or video has drawn, the previous one is both visible and the subject of a message. */
+function useLayers(target: Artifact | undefined, hold: boolean) {
+  const [front, setFront] = useState<Artifact>();
+  const next = hold && target && front?.id === target.id && front.n !== target.n ? target : undefined;
+  const latest = useRef(next);
+  latest.current = next;
+  useEffect(() => { if (!next) setFront(hold ? target : undefined); }, [next, hold, target]);
+  return {
+    shown: next ? front : target,
+    next: next && { artifact: next, loaded: () => afterPaint(() => {
+      if (latest.current?.id === next.id && latest.current.n === next.n) setFront(latest.current);
+    }) },
+  };
+}
+
+export function useVersions({ client, threadId, card, fail, saveNotes, commenting }: Options) {
   const id = card?.id;
   const choice = useRef(0);
   const [open, setOpen] = useState(false);
@@ -84,12 +101,16 @@ export function useVersions({ client, threadId, card, fail, saveNotes }: Options
     setLook(null);
     setPair(false);
   }, []);
+  const panel = open && !!card?.kept;
+  const target = useMemo(() => (card && n !== null && got?.id === card.id ? { ...card, n: got.n, content: got.content } : card), [card, n, got]);
+  // At most two pages are alive. Comments measure the only content there is.
+  const { shown, next } = useLayers(target, panel && !pair && !commenting && (card.kind === "page" || card.kind === "video"));
   return {
-    panel: open && !!card?.kept,
+    panel,
     items,
     n,
-    /** The card as it was in that version, once its content is here. */
-    old: useMemo(() => (card && n !== null && got?.id === card.id ? { ...card, n: got.n, content: got.content } : undefined), [card, n, got]),
+    old: shown?.n !== now ? shown : undefined,
+    next,
     pair,
     beside,
     leave,

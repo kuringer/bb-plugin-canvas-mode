@@ -137,8 +137,9 @@
 .p-timeline { height: clamp(96px, 16vh, 160px); border-top: 1px solid var(--p-line); }
 .p-notice { align-self: center; display: flex; align-items: center; gap: 12px; padding: 5px 6px 5px 14px; border-radius: 10px; background: var(--ds-raised); box-shadow: 0 0 0 1px var(--p-line), 0 6px 20px -8px rgb(0 0 0 / .25); font-size: var(--ds-fs-head); }
 .p-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 10px 12px 0; list-style: none; }
-.p-chips > li:is(.ds-tag-neutral, .ds-tag-violet:not(.p-chip)) { max-width: 240px; height: 24px; padding-right: 2px; }
-.p-chips > li.ds-tag-violet:not(.p-chip) { max-width: 100%; gap: 0; padding-right: 7px; }
+.p-chips > li:is(.ds-tag-neutral, .ds-tag-violet:not(.p-chip)) { max-width: 240px; height: 24px; }
+.p-chips > li.ds-tag-neutral:has(> button) { padding-right: 2px; }
+.p-chips > li.ds-tag-violet:not(.p-chip) { max-width: 100%; gap: 0; }
 .p-chips li > span { max-width: 212px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .p-chips li > .p-chip-version { flex: none; max-width: none; }
 .p-chips button { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-left: 2px; border: 0; border-radius: var(--ds-r-sm); background: none; color: inherit; cursor: pointer; }

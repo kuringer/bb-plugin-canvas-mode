@@ -37,6 +37,10 @@
 @container ds (max-width: 680px) {
   .p-full { --p-panel-h: 36%; }
   .p-full:has([data-pair]) { --p-panel-h: 24%; }
+  .p-full-card[data-pair] { padding-top: 38px; }
+  /* With the chat open, keep the actions and give the list's space to the comparison. */
+  .p-canvas:has(.p-timeline) .p-full:has([data-pair]) { --p-panel-h: calc(var(--ds-tap) + 21px); }
+  .p-canvas:has(.p-timeline) .p-full:has([data-pair]) .p-versions > :not(footer) { display: none; }
   .p-app .p-full[data-panel] > .p-full-area { right: 16px; bottom: calc(var(--p-dock-h, 120px) + 40px + var(--p-panel-h)); flex-direction: column; }
   .p-versions { top: auto; left: 16px; width: auto; height: var(--p-panel-h); }
   .p-versions > footer { min-height: 0; grid-auto-flow: column; grid-auto-columns: 1fr; }

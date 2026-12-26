@@ -76,7 +76,8 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
 
   const all = snapshot?.artifacts ?? [];
   const fullCard = all.find((a) => a.id === full?.id);
-  const versions = useVersions({ client, threadId, card: fullCard, fail, saveNotes });
+  const [tool, setToolOnly] = useState<Tool>("select");
+  const versions = useVersions({ client, threadId, card: fullCard, fail, saveNotes, commenting: tool === "comment" });
   const { show: showVersions, leave: leaveVersion } = versions;
 
   const { frame, visible, middle, untouched } = useFraming({ root, dock, handsOn, adapts: useCallback(() => !!snapshotRef.current?.artifacts.length && !view.current.full, []) });
@@ -213,7 +214,6 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
   const { remove, rename } = organize;
   const keys = useKeyMoves({ onNodesChange, save, hold: useCallback((ids: string[]) => { remember(ids); hold(ids); }, [remember, hold]) });
   const drop = useDrop({ root, folder: folderRef, open: useCallback((to: string | null, carry: readonly string[]) => go(to, undefined, carry), [go]) });
-  const [tool, setToolOnly] = useState<Tool>("select");
   const setTool = useCallback((next: Tool) => {
     // Comments are about the card on the canvas.
     if (next === "comment") leaveVersion();
@@ -250,7 +250,8 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
   const cards = useCards({ client, threadId, offerSave, working, editing, setEditing, full: full?.id ?? null, setFull, enter: go, rename, gesture, save });
 
   const menu = useCanvasMenu({ nodes, mark, folder, folders: all.filter((a) => a.kind === "folder"), editing, setEditing, setFull, go, comments, addNote, frame, organize });
-  const submit = useSubmit({ client, threadId, folder, ids: fullCard ? [fullCard.id] : selected.map((n) => n.id), viewing: fullCard && versions.n !== null ? { id: fullCard.id, n: versions.n } : undefined, comments, saveNotes, links: links.flush, setNodes, apply, fail });
+  const viewing = versions.old && { id: versions.old.id, n: versions.old.n };
+  const submit = useSubmit({ client, threadId, folder, ids: fullCard ? [fullCard.id] : selected.map((n) => n.id), viewing, comments, saveNotes, links: links.flush, setNodes, apply, fail });
 
   const { press, own } = useCanvasKeys({
     root, selected, folder, full: !!full, editing, tool, pick, mark, setEditing, setFull, back: versions.back, go, organize, links,
@@ -348,7 +349,7 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
           threadId={threadId}
           selected={fullCard ? [fullCard] : selected.map((n) => n.data.artifact)}
           full={!!fullCard}
-          version={versions.n}
+          version={viewing?.n ?? null}
           notice={notice}
           onUnselect={(id) => mark((n) => id !== undefined && n.id !== id && !!n.selected)}
           onSubmit={submit}

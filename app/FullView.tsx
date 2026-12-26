@@ -78,8 +78,8 @@ export function FullView({ artifact, cards, from, versions, look, putBack }: {
       <section className="p-full-area" ref={box} tabIndex={-1} aria-label={`Full view: ${artifact.title}`}>
         {/* A provider of its own: the pins read the zoom, here it is always 1. */}
         <ReactFlowProvider key={artifact.id}>
-          <Sheet artifact={old ?? artifact} still={n !== null} browsing={panel} label={old && `Version ${old.n}`} pair={pair} working={!old && working.has(artifact.id)} />
-          {pair ? <Sheet artifact={artifact} still browsing={panel} label="Now" pair working={working.has(artifact.id)} /> : null}
+          <Sheet artifact={old ?? artifact} still={n !== null || !!old} next={versions.next} label={old && `Version ${old.n}`} pair={pair} working={!old && working.has(artifact.id)} />
+          {pair ? <Sheet artifact={artifact} still label="Now" pair working={working.has(artifact.id)} /> : null}
         </ReactFlowProvider>
       </section>
       {panel ? <VersionPanel now={artifact.n} versions={versions} look={look} putBack={putBack} /> : null}

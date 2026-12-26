@@ -4,36 +4,23 @@ import { type Artifact, HEAD_H } from "../shared/model";
 import { Note } from "./ArtifactCard";
 import { CommentMarks, useParts } from "./CommentMarks";
 import { Body } from "./Content";
-import { afterPaint } from "./motion";
+
 
 /** Side by side a small card grows at most this much. */
 const GROW_MAX = 1.2;
-
-/** What to draw: a page or a video that still loads waits unseen behind the previous one, so a change does not blink. */
-function useLayers(artifact: Artifact, hold: boolean) {
-  const [front, setFront] = useState(artifact);
-  const latest = useRef(artifact);
-  latest.current = artifact;
-  useEffect(() => { if (!hold) setFront(artifact); }, [hold, artifact]);
-  return {
-    // The key is the number and the order never changes: a frame moved in the document would load again.
-    layers: hold && front.n !== artifact.n ? [front, artifact] : [artifact],
-    loaded: ({ n }: Artifact) => afterPaint(() => { if (latest.current.n === n) setFront(latest.current); }),
-  };
-}
 
 type SheetProps = {
   artifact: Artifact;
   /** Only to look at: an older version, or a card next to one. */
   still: boolean;
-  /** The user goes through the versions: the previous page stays until the next one has loaded. */
-  browsing: boolean;
+  /** Drawn behind the visible version until it loads. */
+  next?: { artifact: Artifact; loaded(): void };
   label?: string;
   pair: boolean;
   working: boolean;
 };
 
-export function Sheet({ artifact, still, browsing, label, pair, working }: SheetProps) {
+export function Sheet({ artifact, still, next, label, pair, working }: SheetProps) {
   const parts = useParts(artifact);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [writing, setWriting] = useState(false);
@@ -42,8 +29,8 @@ export function Sheet({ artifact, still, browsing, label, pair, working }: Sheet
   const body = useRef<HTMLDivElement>(null);
   const { kind } = artifact;
   const note = kind === "note";
-  // At most 2 pages are alive at a time. Comments measure the only content there is.
-  const { layers, loaded } = useLayers(artifact, browsing && (kind === "page" || kind === "video") && !pair && !parts.mode);
+  // Never move a frame in the document: it would load again.
+  const layers = next ? [artifact, next.artifact] : [artifact];
   useLayoutEffect(() => {
     const el = body.current;
     if (!el) return;
@@ -79,18 +66,21 @@ export function Sheet({ artifact, still, browsing, label, pair, working }: Sheet
       >
         <div className="p-body" ref={body}>
           {note ? still ? <div className="p-note-text">{artifact.content}</div> : <Note artifact={artifact} editing={writing} onClose={() => setWriting(false)} />
-            : size.width > 0 ? layers.map((a) => (
-              <div key={kind === "image" ? kind : a.n} className="p-layer" style={place} data-next={(layers.length > 1 && a === artifact) || undefined} onLoadCapture={() => loaded(a)} onLoadedMetadataCapture={() => loaded(a)} onErrorCapture={() => loaded(a)}>
-                <Body artifact={a} {...box} place="full" active={!parts.mode} commenting={parts.mode} />
-              </div>
-            )) : null}
+            : size.width > 0 ? layers.map((a) => {
+              const loaded = a === next?.artifact ? next.loaded : undefined;
+              return (
+                <div key={kind === "image" ? kind : a.n} className="p-layer" style={place} data-next={loaded && true} onLoadCapture={loaded} onLoadedMetadataCapture={loaded} onErrorCapture={loaded}>
+                  <Body artifact={a} {...box} place="full" active={!parts.mode} commenting={parts.mode} />
+                </div>
+              );
+            }) : null}
           {/* The browser also reports a move when only the layout under the pointer changed. */}
           {typing && kind === "page" && !parts.mode ? <div className="p-shield" onPointerMove={(e) => { if (e.movementX || e.movementY) uncover(); }} onPointerDown={uncover} onWheel={uncover} /> : null}
         </div>
         {label ? <span className="p-version-tag" aria-hidden="true">{label}</span> : null}
       </article>
       {/* On a page the user scrolls and clicks through, the marks would only be in the way. */}
-      {still || writing || layers.length > 1 || (kind === "page" && !parts.mode) ? null : <CommentMarks artifact={artifact} card={parts.card} hover={parts.hover} />}
+      {still || writing || next || (kind === "page" && !parts.mode) ? null : <CommentMarks artifact={artifact} card={parts.card} hover={parts.hover} />}
     </>
   );
 }
