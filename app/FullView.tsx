@@ -11,7 +11,7 @@ import { motion } from "./motion";
 
 const GROW_MS = 220;
 
-function Sheet({ artifact, working, onClose }: { artifact: Artifact; working: boolean; onClose(): void }) {
+function Sheet({ artifact, working }: { artifact: Artifact; working: boolean }) {
   const parts = useParts(artifact);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [writing, setWriting] = useState(false);
@@ -47,7 +47,7 @@ function Sheet({ artifact, working, onClose }: { artifact: Artifact; working: bo
       >
         <div className="p-body" ref={body}>
           {note ? <Note artifact={artifact} editing={writing} onClose={() => setWriting(false)} />
-            : size.width > 0 ? <Body artifact={artifact} {...size} place="full" active={!parts.mode} commenting={parts.mode} onEscape={onClose} /> : null}
+            : size.width > 0 ? <Body artifact={artifact} {...size} place="full" active={!parts.mode} commenting={parts.mode} /> : null}
           {/* The browser also reports a move when only the layout under the pointer changed. */}
           {typing && artifact.kind === "page" && !parts.mode ? <div className="p-shield" onPointerMove={(e) => { if (e.movementX || e.movementY) uncover(); }} onPointerDown={uncover} onWheel={uncover} /> : null}
         </div>
@@ -104,7 +104,7 @@ export function FullView({ artifact, cards, from }: { artifact: Artifact; cards:
     <div className="p-full">
       <section className="p-full-area" ref={box} tabIndex={-1} aria-label={`Full view: ${artifact.title}`}>
         {/* A provider of its own: the pins read the zoom, here it is always 1. */}
-        <ReactFlowProvider><Sheet key={artifact.id} artifact={artifact} working={working.has(artifact.id)} onClose={close} /></ReactFlowProvider>
+        <ReactFlowProvider><Sheet key={artifact.id} artifact={artifact} working={working.has(artifact.id)} /></ReactFlowProvider>
       </section>
       <div className="p-controls" role="toolbar" aria-label="Full view">
         <CommentMode />

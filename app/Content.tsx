@@ -32,19 +32,25 @@ const Table = memo(function Table({ table }: { table: TableContent }) {
   );
 });
 
-function Page({ html, title, active, full, onEscape }: { html: string; title: string; active: boolean; full: boolean; onEscape?(): void }) {
+const PAGE_KEYS = new Set(["Escape", "c", "v", "s", "h"]);
+
+function Page({ html, title, active, full }: { html: string; title: string; active: boolean; full: boolean }) {
   const doc = useMemo(() => sandboxDoc(html, full), [html, full]);
   const frame = useRef<HTMLIFrameElement>(null);
+  // Also under the shield: the page may still have the keyboard at the moment it goes on.
   useEffect(() => {
-    if (!active) return;
     const listen = (e: MessageEvent) => {
-      if (e.data !== "canvas-mode:escape" || !frame.current || document.activeElement !== frame.current || e.source !== innerWindow(frame.current)) return;
-      frame.current.blur();
-      onEscape?.();
+      const el = frame.current;
+      if (typeof e.data !== "string" || !e.data.startsWith("canvas-mode:key:") || !el || document.activeElement !== el || e.source !== innerWindow(el)) return;
+      const key = e.data.slice("canvas-mode:key:".length);
+      const target = el.closest<HTMLElement>("[tabindex]");
+      if (!PAGE_KEYS.has(key) || !target) return;
+      // As if pressed on the card. The page keeps the keyboard when nobody here wanted the key.
+      if (!target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }))) target.focus({ preventScroll: true });
     };
     window.addEventListener("message", listen);
     return () => window.removeEventListener("message", listen);
-  }, [active, onEscape]);
+  }, []);
   // The shield keeps drag, zoom and comments working over the frame.
   return (
     <>
@@ -54,13 +60,13 @@ function Page({ html, title, active, full, onEscape }: { html: string; title: st
   );
 }
 
-type BodyProps = { artifact: Artifact; width: number; height: number; /** The page takes the pointer and the keyboard. */ active?: boolean; /** Where sound or video plays. */ place?: PlayerPlace; commenting?: boolean; onEscape?(): void };
+type BodyProps = { artifact: Artifact; width: number; height: number; /** The page takes the pointer and the keyboard. */ active?: boolean; /** Where sound or video plays. */ place?: PlayerPlace; commenting?: boolean };
 /** Everything but a note, which is only its text. `height` without the head. */
-export const Body = memo(function Body({ artifact, width, height, active = false, place = "card", commenting = false, onEscape }: BodyProps) {
+export const Body = memo(function Body({ artifact, width, height, active = false, place = "card", commenting = false }: BodyProps) {
   const { Markdown, mediaUrl } = useLook();
   const json = useMemo(() => (["table", "chart", "image", "video", "audio"].includes(artifact.kind) ? JSON.parse(artifact.content) : null), [artifact]);
   // A probe for a new revision must never use the previous srcdoc while the next document loads.
-  if (artifact.kind === "page") return <Page key={artifact.rev} html={artifact.content} title={artifact.title} active={active} full={place === "full"} onEscape={onEscape} />;
+  if (artifact.kind === "page") return <Page key={artifact.rev} html={artifact.content} title={artifact.title} active={active} full={place === "full"} />;
   if (artifact.kind === "chart") return <Chart chart={json as ChartContent} width={width} height={height} />;
   if (artifact.kind === "image") return <img className="p-image" src={mediaUrl((json as MediaContent).file)} alt={artifact.title} draggable={false} />;
   if (artifact.kind === "audio") {
