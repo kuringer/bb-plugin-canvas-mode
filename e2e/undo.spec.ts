@@ -168,7 +168,7 @@ test("undo of a new note waits for the saves before it", async ({ page }) => {
   });
   await drag(page, "Alpha", 0, 60);
   await expect.poll(() => calls).toEqual(["layout"]);
-  await page.getByRole("button", { name: "Note", exact: true }).click();
+  await page.getByRole("button", { name: "Add a note", exact: true }).click();
   await page.getByLabel("Note text").press("Escape");
   await undo(page);
   // There is nothing to wait for: the request must not go out.
