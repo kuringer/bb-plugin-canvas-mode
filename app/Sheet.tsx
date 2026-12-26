@@ -5,7 +5,6 @@ import { Note } from "./ArtifactCard";
 import { CommentMarks, useParts } from "./CommentMarks";
 import { Body } from "./Content";
 
-
 /** Side by side a small card grows at most this much. */
 const GROW_MAX = 1.2;
 
@@ -13,6 +12,7 @@ type SheetProps = {
   artifact: Artifact;
   /** Only to look at: an older version, or a card next to one. */
   still: boolean;
+  onEdit?(): void;
   /** Drawn behind the visible version until it loads. */
   next?: { artifact: Artifact; loaded(): void };
   label?: string;
@@ -20,7 +20,7 @@ type SheetProps = {
   working: boolean;
 };
 
-export function Sheet({ artifact, still, next, label, pair, working }: SheetProps) {
+export function Sheet({ artifact, still, onEdit, next, label, pair, working }: SheetProps) {
   const parts = useParts(artifact);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [writing, setWriting] = useState(false);
@@ -62,14 +62,14 @@ export function Sheet({ artifact, still, next, label, pair, working }: SheetProp
         data-version={label && (label === "Now" ? "now" : "old")}
         data-pair={pair || undefined}
         aria-label={label}
-        onDoubleClick={() => { if (note && !still && !parts.mode) setWriting(true); }}
+        onDoubleClick={() => { if (note && !still && !parts.mode) { onEdit?.(); setWriting(true); } }}
       >
         <div className="p-body" ref={body}>
           {note ? still ? <div className="p-note-text">{artifact.content}</div> : <Note artifact={artifact} editing={writing} onClose={() => setWriting(false)} />
             : size.width > 0 ? layers.map((a) => {
               const loaded = a === next?.artifact ? next.loaded : undefined;
               return (
-                <div key={kind === "image" ? kind : a.n} className="p-layer" style={place} data-next={loaded && true} onLoadCapture={loaded} onLoadedMetadataCapture={loaded} onErrorCapture={loaded}>
+                <div key={kind === "image" ? kind : a.n} className="p-layer" style={place} data-next={a === next?.artifact || undefined} onLoadCapture={loaded} onLoadedMetadataCapture={loaded} onErrorCapture={loaded}>
                   <Body artifact={a} {...box} place="full" active={!parts.mode} commenting={parts.mode} />
                 </div>
               );

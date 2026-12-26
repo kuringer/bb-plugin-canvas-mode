@@ -347,7 +347,7 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
         <Dock
           ref={dock}
           threadId={threadId}
-          selected={fullCard ? [fullCard] : selected.map((n) => n.data.artifact)}
+          selected={fullCard ? [versions.old ?? fullCard] : selected.map((n) => n.data.artifact)}
           full={!!fullCard}
           version={viewing?.n ?? null}
           notice={notice}

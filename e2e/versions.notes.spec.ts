@@ -16,6 +16,7 @@ test("the right click opens the versions of a note too", async ({ page }) => {
   await openNote(page);
   await pick(page, 1);
   await expect(full(page).locator(".p-note-text")).toHaveText("one");
+  await expect(page.locator(".p-chips")).toHaveText("one, looking at version 1");
   await full(page).locator(".p-note-text").dblclick();
   await expect(full(page).locator("textarea")).toHaveCount(0);
 });
@@ -36,6 +37,23 @@ test("a note being written is a version that steps back, not a second note", asy
   await undo(page);
   await expect.poll(async () => (await saved(a, "Memo")).content).toBe("two and mine");
   await expect(page.locator(".react-flow__node")).toHaveCount(1);
+});
+
+test("resuming a note cancels the version choice waiting for its save", async ({ page }) => {
+  await openNote(page);
+  const { calls, release } = await slow(page, "saveNote");
+  const field = full(page).locator("textarea");
+  const note = full(page).locator(".p-note-text");
+  await note.dblclick();
+  await field.fill("First edit");
+  await pick(page, 1);
+  await expect.poll(calls).toBe(1);
+  await note.dblclick();
+  await field.fill("Still typing");
+  release();
+  await expect(rows(page)).toHaveCount(3);
+  await expect(field).toHaveValue("Still typing");
+  await expect(picked(page)).toContainText("v3");
 });
 
 for (const how of ["click", "arrow"]) test(`a failed save keeps the note and its error in view on a version ${how}`, async ({ page }) => {
