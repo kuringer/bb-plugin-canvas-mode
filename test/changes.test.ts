@@ -72,7 +72,7 @@ it("does not let a stale receipt or a provider retry acknowledge a later swap", 
   await h.harness.behavior.emitThreadEvent("thread.failed", { thread: makeThreadResponse({ id: T }), error: "busy" });
   const before = await h.compose();
   await h.rpc("revert", { id, n: 1 });
-  const report = `Put back on the canvas by the user:\n- ${id} "One" (text, rev 3), now version 1`;
+  const report = `Put back on the canvas by the user:\n- ${id} "One" (text, rev 3). Version 1 is on the canvas now`;
   expect((await h.compose()).text).toContain(report);
   await h.rpc("sent", { version: before.version, selected: [] });
   const entry = makeQueueEntry({ id: "retry", threadId: T, payload: { kind: "retry", attempt: 2, retryOfTurnRequestId: "x", reason: "Overloaded" } });
@@ -82,4 +82,14 @@ it("does not let a stale receipt or a provider retry acknowledge a later swap", 
   expect((await h.compose()).text).toContain(report);
   await deliver(h);
   expect((await h.compose()).text).not.toContain("Put back");
+});
+
+it("does not say the user put back the version the agent put there later", async () => {
+  const h = await host();
+  const id = await card(h, "One");
+  await h.tool("canvas_mode_update", { id, rev: 1, text: "Two" });
+  await h.tool("canvas_mode_update", { id, rev: 2, text: "Three" });
+  await h.rpc("revert", { id, n: 2 });
+  await h.tool("canvas_mode_update", { id, rev: 4, version: 1 });
+  expect((await h.compose()).text).toContain(`Put back on the canvas by the user:\n- ${id} "One" (text, rev 5). Version 1 is on the canvas now`);
 });

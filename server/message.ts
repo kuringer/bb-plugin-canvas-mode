@@ -45,7 +45,7 @@ export function canvasContext({ selected, open, looking, changes, all, drafts }:
   };
   section("The user's notes, new or changed since the last message:", changes.notes.map(written));
   section("Deleted by the user (do not create them again):", changes.deleted.map((a) => `- ${name(a)}`));
-  section("Put back on the canvas by the user:", changes.restored.map((a) => `- ${name(a)}, now version ${a.n}`));
+  section("Put back on the canvas by the user:", changes.restored.map((a) => `- ${name(a)}${a.kept ? `. Version ${a.n} is on the canvas now` : ""}`));
   const arrow = ({ from, to, label, madeBy }: Link) => `- ${from} -> ${to}${label ? `, ${madeBy === "user" ? "on it" : "on it, words of the agent"}: ${oneLine(label)}` : ""}`;
   section("Arrows the user drew between artifacts or changed (from -> to):", changes.links.drawn.map(arrow));
   section("Arrows removed by the user (do not draw them again):", changes.links.removed.map(arrow));

@@ -356,3 +356,21 @@ test("a narrow window puts the panel under the card and the versions one above t
   await pair(page).click();
   await expect(picked(page)).toBeVisible();
 });
+
+test("a page put back from side by side stays until the agent's next one has loaded", async ({ page }) => {
+  const a = await four(page, "html");
+  await open(page);
+  await pick(page, 1);
+  await pair(page).click();
+  await expect(full(page).locator(".p-full-card")).toHaveCount(2);
+  await putBack(page, 1).click();
+  await expect(full(page).locator(".p-full-card")).toHaveCount(1);
+  await expect(pageIn(page)).toHaveText("Page 1");
+  await page.evaluate(() => {
+    const w = window as Window & { waited?: boolean };
+    new MutationObserver(() => { w.waited ||= !!document.querySelector(".p-full .p-layer[data-next]"); }).observe(document.body, { subtree: true, childList: true, attributes: true });
+  });
+  await rewrite(a, "Alpha", { html: html(5) });
+  await expect(pageIn(page)).toHaveText("Page 5");
+  expect(await page.evaluate(() => (window as Window & { waited?: boolean }).waited)).toBe(true);
+});

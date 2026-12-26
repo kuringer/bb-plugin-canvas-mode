@@ -33,6 +33,8 @@ function useLayers(target: Artifact | undefined, hold: boolean) {
 export function useVersions({ client, threadId, card, fail, saveNotes, commenting }: Options) {
   const id = card?.id;
   const choice = useRef(0);
+  /** The choice that waits for the save of a note. Any newer one cancels it. */
+  const waiting = useRef(-1);
   const [open, setOpen] = useState(false);
   const [pair, setPair] = useState(false);
   const [look, setLook] = useState<{ id: string; n: number } | null>(null);
@@ -104,7 +106,7 @@ export function useVersions({ client, threadId, card, fail, saveNotes, commentin
   const panel = open && !!card?.kept;
   const target = useMemo(() => (card && n !== null && got?.id === card.id ? { ...card, n: got.n, content: got.content } : card), [card, n, got]);
   // At most two pages are alive. Comments measure the only content there is.
-  const { shown, next } = useLayers(target, panel && !pair && !commenting && (card.kind === "page" || card.kind === "video"));
+  const { shown, next } = useLayers(target, panel && !(pair && n !== null) && !commenting && (card.kind === "page" || card.kind === "video"));
   return {
     panel,
     items,
@@ -122,12 +124,21 @@ export function useVersions({ client, threadId, card, fail, saveNotes, commentin
     choose: async (version: number, compare = pair) => {
       if (!id) return;
       const request = ++choice.current;
-      if (card.kind === "note" && (!await saveNotes(id) || request !== choice.current)) return;
+      // Not by its number: the save of a note may put a new one there.
+      if (version === now) return setLook(null);
+      if (card.kind === "note") {
+        waiting.current = request;
+        const ok = await saveNotes(id);
+        if (request !== choice.current) return;
+        waiting.current = -1;
+        if (!ok) return void fail(`Version ${version} did not open`)(new Error("the note was not saved"));
+      }
       setLook({ id, n: version });
       setPair(compare);
     },
     /** One step of Escape, false = the user already looks at the canvas alone. */
     back: () => {
+      if (waiting.current === choice.current) return !!++choice.current;
       if (n === null) return false;
       if (pair) setPair(false);
       else setLook(null);

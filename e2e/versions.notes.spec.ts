@@ -100,3 +100,77 @@ test("a cached note still matches its saved number after a round trip and an edi
   await expect(note).toHaveText(savedVersion.content);
   expect(savedVersion.content).toBe("Mine");
 });
+
+/** Holds the first save of a note until `release`, then the first `times` saves fail. */
+async function failing(page: Page, times: number) {
+  let calls = 0;
+  let release = () => {};
+  const held = new Promise<void>((done) => { release = done; });
+  await page.route("**/api/rpc/saveNote", async (r) => {
+    if (++calls > times) return r.continue();
+    await held;
+    await r.fulfill({ status: 500, json: { message: "Offline" } });
+  });
+  return { calls: () => calls, release: () => release() };
+}
+
+test("a save that fails while the full view closes is tried again", async ({ page }) => {
+  const a = await openNote(page);
+  const { calls, release } = await failing(page, 1);
+  await full(page).locator(".p-note-text").dblclick();
+  await full(page).locator("textarea").fill("My words");
+  await page.keyboard.press("Escape");
+  await expect.poll(calls).toBe(1);
+  await page.keyboard.press("Escape");
+  await expect(full(page)).toHaveCount(0);
+  release();
+  await expect.poll(async () => (await saved(a, "Memo")).content).toBe("My words");
+});
+
+test("Escape cancels only the version choice that waits for the save", async ({ page }) => {
+  await openNote(page);
+  const { calls, release } = await failing(page, Infinity);
+  const note = full(page).locator(".p-note-text");
+  await note.dblclick();
+  await full(page).locator("textarea").fill("My words");
+  await pick(page, 1);
+  await expect.poll(calls).toBe(1);
+  await page.keyboard.press("Escape");
+  release();
+  await expect(note).toContainText("My words");
+  await expect(note).toContainText("The last change was not saved");
+  await expect(picked(page)).toContainText("v2");
+  await page.keyboard.press("Escape");
+  await expect(full(page)).toHaveCount(0);
+});
+
+test("the row on the canvas stays the choice when the save gives it a new number", async ({ page }) => {
+  await openNote(page);
+  const { calls, release } = await slow(page, "saveNote");
+  const note = full(page).locator(".p-note-text");
+  await note.dblclick();
+  await full(page).locator("textarea").fill("third");
+  await pick(page, 2);
+  await expect.poll(calls).toBe(1);
+  release();
+  await expect(rows(page)).toHaveCount(3);
+  await painted(page);
+  await expect(picked(page)).toContainText("v3On the canvas now");
+  await expect(note).toHaveText("third");
+});
+
+test("a note on the canvas that cannot be saved says why no version opens", async ({ page }) => {
+  const a = await start(page, [{ name: "Memo", note: "one", x: 0, y: 0 }]);
+  await rewrite(a, "Memo", { note: "two" });
+  await a.idle();
+  await page.route("**/api/rpc/saveNote", (r) => r.fulfill({ status: 500, json: { message: "Offline" } }));
+  await node(page, "two").dblclick();
+  await page.locator("textarea.p-note-edit").fill("Draft");
+  await page.keyboard.press("Escape");
+  await expect(node(page, "Draft")).toContainText("was not saved");
+  await node(page, "Draft").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Versions" }).click();
+  await expect(rows(page)).toHaveCount(2);
+  await pick(page, 1);
+  await expect(page.getByText("Version 1 did not open")).toBeVisible();
+});

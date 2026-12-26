@@ -52,8 +52,6 @@ export function Note({ artifact, editing, onClose }: { artifact: Artifact; editi
 
   const save = useRef(() => queue.current);
   save.current = () => {
-    // A blur may already be saving these very words. Share its result, including a failure.
-    if (lost.current === latest.current && !failed) return queue.current;
     queue.current = queue.current.then(async () => {
       try {
         if (lost.current !== null) {
