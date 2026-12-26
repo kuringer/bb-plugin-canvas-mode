@@ -20,7 +20,7 @@ A thread in Canvas Mode: the agent has the tools `canvas_mode_*`, the user sees 
 - Right click: `app/canvasMenu.tsx` (what it offers), `app/ContextMenu.tsx` (place, keys, closing). After a delete the focus must stay on the canvas, otherwise Cmd+Z does not work.
 - `shared/pageReach.ts` runs in the page of the full view only: it gives scrolling back to a design of a fixed size with `overflow: hidden`. Slides, apps with their own scrollers and decorations over the edge must stay as they are (`e2e/pageReach.spec.ts`).
 - `shared/pageProbe.ts` runs in the untrusted page, `app/pageBridge.ts` checks its answers.
-- `app/bb-ds.css` - design tokens and base controls. Use the `ds-*` classes and tokens, not raw colors.
+- `app/bb-ds.css` - design tokens and base controls. Use the `ds-*` classes and tokens, not raw colors. Other plugins load the same sheet after ours: a rule that changes a `ds-*` element needs 3 classes.
 - `e2e/` - the page against the real `server.ts` on a fake host, the test plays the agent. What the specs share is in `e2e/actions.ts`.
 
 ## Rules

@@ -93,7 +93,7 @@
   background: var(--ds-fg); color: var(--ds-bg); font-size: var(--ds-fs-meta); font-weight: 500; white-space: nowrap;
   visibility: hidden;
 }
-.p-tool-tip .ds-kbd { color: inherit; background: color-mix(in srgb, currentColor 17%, transparent); }
+.p-app .p-tool-tip .ds-kbd { color: inherit; background: color-mix(in srgb, currentColor 17%, transparent); }
 .p-controls button:last-child .p-tool-tip { left: auto; right: -3px; transform: none; }
 .p-controls button:focus-visible .p-tool-tip { visibility: visible; }
 @media (hover: hover) {

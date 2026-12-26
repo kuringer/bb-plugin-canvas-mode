@@ -2,12 +2,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
-import "../../app/bb-ds.css";
 import { CanvasPage } from "../../app/CanvasPage";
 import { ChatCards } from "../../app/ChatCards";
 import { inRow } from "../../app/chatRow";
 import type { Client, ComposerProps, Host } from "../../app/host";
 import type { Artifact, Turn } from "../../shared/model";
+// Last: in bb the other plugins bring the same sheet after ours.
+import "../../app/bb-ds.css";
 
 const threadId = new URLSearchParams(location.search).get("t") ?? "thr_e2e";
 const start = new URLSearchParams(location.search).has("whole") ? "whole" : "last";

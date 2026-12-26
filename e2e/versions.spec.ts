@@ -64,6 +64,13 @@ test("up and down change the version in place, left and right the card", async (
   await page.keyboard.press("ArrowDown");
   await expect(shown(page)).toContainText("Text 4");
   const toggle = page.getByRole("button", { name: "Versions, now version 4" });
+  // The number stays inside the button, 8 px from its edge.
+  expect(await toggle.evaluate((el) => {
+    const text = document.createRange();
+    text.setStart(el, 1);
+    text.setEnd(el, el.childNodes.length - 1);
+    return Math.round(el.getBoundingClientRect().right - text.getBoundingClientRect().right);
+  })).toBe(8);
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await expect(rows(page)).toHaveCount(4);

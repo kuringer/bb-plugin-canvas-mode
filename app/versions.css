@@ -5,7 +5,7 @@
 .p-app .p-version-chip .ds-ic { width: 13px; height: 13px; }
 
 /* The panel beside the card in the full view */
-.p-app .p-versions-toggle { width: auto; padding: 0 8px; grid-auto-flow: column; gap: 6px; font-size: var(--ds-fs-head); font-weight: 500; font-variant-numeric: tabular-nums; }
+.p-app .ds-icon-btn.p-versions-toggle { width: auto; padding: 0 8px; grid-auto-flow: column; gap: 6px; font-size: var(--ds-fs-head); font-weight: 500; font-variant-numeric: tabular-nums; }
 .p-app .p-full[data-panel] > .p-full-area { right: 268px; }
 .p-versions { position: absolute; top: 60px; right: 16px; bottom: calc(var(--p-dock-h, 120px) + 28px); box-sizing: border-box; width: 240px; display: flex; flex-direction: column; border-radius: 10px; background: var(--ds-raised); box-shadow: 0 0 0 1px var(--p-line); overflow: hidden; }
 .p-versions h2 { flex: none; display: flex; align-items: center; justify-content: space-between; margin: 0; padding: 11px 12px 8px 14px; font-size: var(--ds-fs-head); font-weight: 600; }
@@ -20,7 +20,7 @@
 .p-version > small { color: var(--ds-mfg); font-size: var(--ds-fs-tag); }
 .p-versions > footer { flex: none; box-sizing: border-box; min-height: 97px; display: grid; align-content: start; gap: 6px; padding: 10px; border-top: 1px solid var(--p-line); }
 .p-versions > footer p { margin: 2px 4px; color: var(--ds-mfg); font-size: var(--ds-fs-meta); }
-.p-versions > footer .ds-btn { justify-content: center; height: 35px; }
+.p-app .p-versions > footer .ds-btn { justify-content: center; height: 35px; }
 .p-app .p-versions .ds-btn[aria-pressed=true] { background: var(--ds-sec); }
 
 /* What the user looks at */
@@ -44,11 +44,11 @@
   .p-app .p-full[data-panel] > .p-full-area { right: 16px; bottom: calc(var(--p-dock-h, 120px) + 40px + var(--p-panel-h)); flex-direction: column; }
   .p-versions { top: auto; left: 16px; width: auto; height: var(--p-panel-h); }
   .p-versions > footer { min-height: 0; grid-auto-flow: column; grid-auto-columns: 1fr; }
-  .p-versions > footer .ds-btn { height: var(--ds-tap); }
+  .p-app .p-versions > footer .ds-btn { height: var(--ds-tap); }
 }
 @media (pointer: coarse) {
-  .p-app .p-versions-toggle { min-width: var(--ds-tap); height: var(--ds-tap); }
-  .p-versions > footer .ds-btn { height: var(--ds-tap); }
+  .p-app .ds-icon-btn.p-versions-toggle { min-width: var(--ds-tap); height: var(--ds-tap); }
+  .p-app .p-versions > footer .ds-btn { height: var(--ds-tap); }
   .p-version { min-height: var(--ds-tap); box-sizing: border-box; }
   /* The head clips nothing, but the body lies over it. */
   .p-head:has(.p-version-chip) { position: relative; z-index: 1; }
