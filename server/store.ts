@@ -22,7 +22,7 @@ export type UserChanges = { version: number; notes: UserNote[]; deleted: CardNam
 export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId: string) => void) {
   const db: Db = bb.storage.database();
   bb.storage.migrate(db, MIGRATIONS);
-  const comments = commentsOf(db);
+  const comments = commentsOf(db, change);
 
   const canvas = (threadId: string) => db.prepare("SELECT * FROM canvases WHERE thread_id = ?").get(threadId) as CanvasRow | undefined;
   const live = (threadId: string) =>
@@ -140,9 +140,9 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
         comments.put(threadId, v, draft, edit);
       });
     },
-    dropComment(threadId: string, id: number, seq: number) {
-      change(threadId, () => comments.drop(threadId, id, seq));
-    },
+    seenComment: comments.seen,
+    dropComment: comments.drop,
+    reply: comments.reply,
     /** Every time the agent made or changed a card that is still there, oldest first. */
     written(threadId: string) {
       const rows = db.prepare(`SELECT id, rev, title, created_by, created_at, changes FROM artifacts a WHERE thread_id = ? AND (created_by = 'agent' OR changes <> '[]') AND ${LIVE} ORDER BY rowid`)

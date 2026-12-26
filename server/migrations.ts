@@ -50,4 +50,8 @@ export const MIGRATIONS = [
   "CREATE INDEX pending_deletions_thread ON pending_deletions (thread_id, user_seq)",
   // Existing sessions still have the create and update schemas without audio.
   "UPDATE canvases SET reload = 1 WHERE enabled = 1 AND reload = 0",
+  "ALTER TABLE comments ADD COLUMN reply TEXT",
+  "ALTER TABLE comments ADD COLUMN seen INTEGER NOT NULL DEFAULT 0",
+  // Existing sessions need canvas_mode_reply.
+  "UPDATE canvases SET reload = 1 WHERE enabled = 1 AND reload = 0",
 ];

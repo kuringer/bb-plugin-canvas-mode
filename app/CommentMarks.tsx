@@ -79,7 +79,7 @@ function Outline({ hit, hover = false, pin }: { hit: Hit; hover?: boolean; pin?:
 
 type Props = { card: Card; artifact: Artifact };
 function Pin({ card, artifact, comment, index }: Props & { comment: Annotation; index: number }) {
-  const { edit, drop, locations } = useComments();
+  const { edit, locations } = useComments();
   const { zoom } = useViewport();
   const [boxes, setBoxes] = useState<Box[] | null | undefined>();
   const { anchor, n, state, text, id } = comment;
@@ -116,6 +116,7 @@ function Pin({ card, artifact, comment, index }: Props & { comment: Annotation; 
   const done = state === "done";
   const reason = boxes === null ? "the part changed" : boxes === undefined ? "page does not respond" : !boxes.length ? "out of view" : "";
   const title = reason ? `${reason}: ${text}` : text;
+  const status = done ? `${comment.seen ? "Read" : "Unread"}, ${comment.changed ? "changed" : "answer"}` : state;
   const first = boxes?.[0], last = boxes?.at(-1);
   const words = anchor.kind === "words";
   const left = last && !words ? last.x + last.w - 6 / zoom : (card.current?.offsetWidth ?? 0) - (12 + (first ? 0 : index * 24)) / zoom;
@@ -123,14 +124,14 @@ function Pin({ card, artifact, comment, index }: Props & { comment: Annotation; 
   return <>
     {!done && boxes && <Outline pin={id} hit={{ anchor, boxes }} />}
     <button type="button" className="p-pin nodrag nopan" data-pin={id} data-state={state}
-      aria-label={`Comment ${n}: ${title}`} title={title} disabled={state === "working" || state === "queued"}
+      aria-label={`Comment ${n}: ${status}, ${title}`} title={title} aria-haspopup="dialog"
+      data-seen={comment.seen || undefined} data-changed={comment.changed || undefined}
       style={{ left, top, transform: `scale(${1 / zoom})` }}
       onClick={(e) => {
         e.stopPropagation();
-        if (done) void drop(comment);
-        else edit(comment, e.currentTarget);
+        edit(comment, e.currentTarget);
       }}>
-      {done ? "✓" : n}
+      {done ? comment.changed ? "✓" : "…" : n}
     </button>
   </>;
 }

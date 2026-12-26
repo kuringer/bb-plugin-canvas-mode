@@ -3,18 +3,18 @@ import { createContext, type RefObject, useEffect, useLayoutEffect, useMemo, use
 import { type Annotation, COMMENT_MAX, type Draft } from "../shared/comments";
 import type { Snapshot } from "../shared/model";
 import { geometry, type Hit, type Location, labelOf } from "./anchors";
-import { type SendRequest, useHost, useNeeded } from "./host";
+import { useHost, useNeeded } from "./host";
 import { takesLetter } from "./useCanvasKeys";
 import "./comments.css";
 
-type Editor = Pick<Draft, "artifactId" | "anchor"> & { at: DOMRect; comment?: Annotation; preview?: Hit };
+type Editor = Pick<Draft, "artifactId" | "anchor"> & { at: DOMRect; comment?: Annotation; replying?: boolean; preview?: Hit };
 type Options = {
   root: RefObject<HTMLElement | null>; threadId: string; snapshot: Snapshot | null;
   apply(s: Snapshot): void; setEditing(id: string | null): void; fail(what: string): (e: unknown) => false;
 };
 
 const NO_COMMENTS: Snapshot["comments"] = [];
-const isUnsaved = (editor: Editor | null, typed: string) => !!editor && !!typed.trim() && typed.trim() !== editor.comment?.text;
+const isUnsaved = (editor: Editor | null, typed: string) => !!editor && !!typed.trim() && (editor.replying || typed.trim() !== editor.comment?.text);
 
 export function useAnnotations({ root, threadId, snapshot, apply, setEditing, fail }: Options) {
   const { client } = useHost();
@@ -22,6 +22,7 @@ export function useAnnotations({ root, threadId, snapshot, apply, setEditing, fa
   const [editor, setEditor] = useState<Editor | null>(null);
   const [saving, setSaving] = useState(false);
   const comments = snapshot?.comments.length ? snapshot.comments : NO_COMMENTS;
+  const sendNow = useRef<(() => void) | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const locations = useRef(new Map<number, Pick<Annotation, "id" | "seq" | "anchor">>());
   const pending = useRef<Promise<boolean> | null>(null);
@@ -32,13 +33,27 @@ export function useAnnotations({ root, threadId, snapshot, apply, setEditing, fa
   const orphan = !card && isUnsaved(editor, typed.current);
   const shown = card || orphan ? editor : null;
   const title = card?.title;
+  // A pin opened while waiting can finish in front of the user. Never replace an edit this way.
+  const opened = shown?.comment && shown.comment.state !== "draft" && !shown.replying ? shown.comment : undefined;
+  const latest = opened && comments.find((c) => c.id === opened.id);
+  // Marking an answer as read can put it just outside the snapshot window.
+  const reading = latest ?? opened;
+  const unread = latest?.state === "done" && !latest.seen ? latest : undefined;
+  useEffect(() => {
+    if (unread) void client.call("seenComment", { threadId, id: unread.id, seq: unread.seq }).then(apply, fail("The answer was not marked as read"));
+  }, [client, threadId, unread, apply, fail]);
   // The same object until something in it changes: every card reads it, a new one draws them all again.
   const api = useMemo(() => {
     const show = (next: Editor) => {
-      typed.current = next.comment?.text ?? "";
+      typed.current = next.comment?.state === "draft" ? next.comment.text : "";
       setEditor(next);
     };
-    const close = () => {
+    const close = (removed = false) => {
+      const canvas = root.current;
+      if (canvas && (canvas.querySelector(".p-comment-pop")?.contains(document.activeElement) || (removed && document.activeElement === document.body))) {
+        const pin = !removed && editor?.comment ? canvas.querySelector<HTMLElement>(`[data-pin="${editor.comment.id}"]`) : null;
+        (pin ?? canvas).focus({ preventScroll: true });
+      }
       setEditor(null);
       window.getSelection()?.removeAllRanges();
     };
@@ -92,7 +107,7 @@ export function useAnnotations({ root, threadId, snapshot, apply, setEditing, fa
         }
         if (remove) {
           apply(await client.call("dropComment", { threadId, id: remove.id, seq: remove.seq }));
-          if (!save && !orphan) close();
+          if (!save && !orphan) close(true);
         }
         return true;
       }
@@ -103,8 +118,8 @@ export function useAnnotations({ root, threadId, snapshot, apply, setEditing, fa
       });
       return pending.current;
     }
-    return { mode, toggle, locations, editor: shown, orphan, typed, title, close, comments, add, edit, drop: flush, flush, saving, field };
-  }, [client, threadId, root, apply, setEditing, fail, mode, editor, shown, title, orphan, comments, saving]);
+    return { mode, toggle, locations, editor: shown, orphan, typed, title, close, comments, add, edit, drop: flush, flush, saving, field, sendNow, reading, show };
+  }, [client, threadId, root, apply, setEditing, fail, mode, editor, shown, title, orphan, comments, saving, reading]);
   const { toggle, close, flush } = api;
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -138,59 +153,90 @@ export function CommentMode() {
 }
 
 function Popup({ editor }: { editor: Editor }) {
-  const { flush, close, drop, saving, title, field, typed, orphan } = useComments();
+  const { flush, close, drop, saving, title, field, typed, orphan, sendNow, reading, show } = useComments();
   const { at, comment, anchor } = editor;
   const [text, setText] = useState(typed.current);
   const pop = useRef<HTMLDivElement>(null);
+  const done = reading?.state === "done";
+  const answer = (reading ?? comment)?.reply ?? (comment?.changed || reading?.changed ? "Changed. The agent left no note." : null);
+  const disabled = saving || orphan || !text.trim();
+  const submit = (now: boolean) => {
+    if (disabled) return;
+    if (now) sendNow.current?.();
+    else void flush();
+  };
   useLayoutEffect(() => {
     const el = pop.current;
     const canvas = el?.parentElement;
     if (!el || !canvas) return;
-    const r = canvas.getBoundingClientRect();
-    const bottom = (canvas.querySelector(".p-dock")?.getBoundingClientRect().top ?? r.bottom) - 12;
-    el.style.left = `${Math.max(12, Math.min(at.left - r.left, r.width - el.offsetWidth - 12))}px`;
-    const y = at.bottom + 10 + el.offsetHeight > bottom ? at.top - el.offsetHeight - 14 : at.bottom + 10;
-    el.style.top = `${Math.max(12, Math.min(y, bottom - el.offsetHeight) - r.top)}px`;
-    field.current?.focus({ preventScroll: true });
+    const place = () => {
+      const r = canvas.getBoundingClientRect();
+      const bottom = (canvas.querySelector(".p-dock")?.getBoundingClientRect().top ?? r.bottom) - 12;
+      el.style.left = `${Math.max(12, Math.min(at.left - r.left, r.width - el.offsetWidth - 12))}px`;
+      const y = at.bottom + 10 + el.offsetHeight > bottom ? at.top - el.offsetHeight - 14 : at.bottom + 10;
+      el.style.top = `${Math.max(12, Math.min(y, bottom - el.offsetHeight) - r.top)}px`;
+    };
+    place();
+    (field.current ?? el).focus({ preventScroll: true });
+    const input = field.current;
+    if (input) input.setSelectionRange(input.value.length, input.value.length);
+    const observer = new ResizeObserver(place);
+    observer.observe(el);
+    observer.observe(canvas);
+    return () => observer.disconnect();
   }, [at, field]);
-  const submit = () => { if (!saving && !orphan && text.trim()) void flush(); };
+  const editing = comment?.state === "draft";
   return (
-    <div ref={pop} className="p-comment-pop" role="dialog" aria-label="Comment">
-      {orphan ? <p role="status">The card was deleted. Your words stay here until it is back.</p> : <p><b>{title}</b> · {labelOf(anchor)}</p>}
-      <textarea ref={field} readOnly={saving} aria-label="Comment" placeholder="What should change here?" value={text} maxLength={COMMENT_MAX}
-        onChange={(e) => { typed.current = e.target.value; setText(e.target.value); }}
-        onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing) return;
-          if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
-          if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); }
-        }} />
-      <div>
-        {comment && !orphan && <button type="button" className="ds-btn" disabled={saving} onClick={() => void drop(comment)}>Delete</button>}
-        <button type="button" className="ds-btn" style={{ marginLeft: "auto" }} onClick={close}>Cancel</button>
-        <button type="button" className="ds-btn ds-btn-primary" disabled={saving || orphan || !text.trim()} onClick={submit}>{comment ? "Save" : "Add"}</button>
-      </div>
+    <div ref={pop} className="p-comment-pop" role="dialog" aria-label="Comment" tabIndex={-1}>
+      {orphan ? <p role="status">The card was deleted. Your words stay here until it is back.</p> :
+        <p><b>{title}</b> · {reading && anchor.quote ? `“${anchor.quote}”` : labelOf(anchor)}</p>}
+      {reading && <div className="p-comment-words">{reading.text}</div>}
+      {answer && (done || !reading) && <>
+        <strong className="p-agent-label">Agent</strong>
+        <div className="p-comment-words p-answer">{answer}</div>
+      </>}
+      {reading ? (
+        <footer>
+          {done ? <>
+            <button type="button" className="ds-btn" disabled={saving} onClick={() => void drop(reading)}>Clear</button>
+            <button type="button" className="ds-btn ds-btn-primary" disabled={saving} onClick={() => show({ ...editor, comment: reading, replying: true })}>Reply</button>
+          </> : <>
+            <span className="ds-meta">{reading.state === "queued" ? "Queued" : reading.state === "working" ? "Agent is working" : "Draft"}</span>
+            <button type="button" className="ds-btn" onClick={() => close()}>Close</button>
+          </>}
+        </footer>
+      ) : <>
+        <textarea ref={field} readOnly={saving} aria-label="Comment" placeholder="What should change here?" value={text} maxLength={COMMENT_MAX}
+          onChange={(e) => { typed.current = e.target.value; setText(e.target.value); }}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
+            if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
+            if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(e.metaKey || e.ctrlKey); }
+          }} />
+        <footer>
+          <button type="button" className="ds-btn" onClick={() => close()}>Cancel</button>
+          {editing && !orphan && <button type="button" className="ds-btn" disabled={saving} onClick={() => void drop(comment)}>Delete</button>}
+          <button type="button" className="ds-btn" style={{ marginLeft: "auto" }} disabled={disabled} onClick={() => submit(false)}>{editing ? "Save" : "Add"}</button>
+          <button type="button" className="ds-btn ds-btn-primary" aria-label="Send now" aria-keyshortcuts="Meta+Enter Control+Enter" disabled={disabled} onClick={() => submit(true)}>
+            Send now <kbd>{/Mac/.test(navigator.platform) ? "⌘" : "Ctrl"}↵</kbd>
+          </button>
+        </footer>
+      </>}
     </div>
   );
 }
 
 export function CommentOverlay() {
   const { editor } = useComments();
-  return editor ? <Popup key={editor.comment?.id ?? "new"} editor={editor} /> : null;
+  if (!editor) return null;
+  return <Popup key={`${editor.comment?.id ?? "new"}:${!!editor.replying}`} editor={editor} />;
 }
 
-export function CommentChips({ send, sending }: { send?(request: SendRequest): Promise<void>; sending: boolean }) {
+export function CommentChips({ send, sending }: { send?(): void; sending: boolean }) {
   const { comments, edit, drop, saving, locations } = useComments();
   const drafts = comments.filter((c) => c.state === "draft");
   const n = drafts.length;
   const count = `${n} ${n === 1 ? "comment" : "comments"}`;
-  const sendOnly = async () => {
-    try {
-      const input = [{ type: "text", text: "Work in my comments on the canvas.", mentions: [] }];
-      await send?.({ input, mode: "queue-if-active" });
-    } catch {
-      // Dock reports delivery failures; leave the editable chips in place.
-    }
-  };
   return <>
     {drafts.map((c) => {
       const text = `${c.n}  ${labelOf(locations.current.get(c.id)?.anchor ?? c.anchor)}: ${c.text}`;
@@ -199,6 +245,6 @@ export function CommentChips({ send, sending }: { send?(request: SendRequest): P
         <button type="button" className="p-chip-remove" disabled={saving || sending} aria-label={`Remove: ${text}`} onClick={() => void drop(c)}>×</button>
       </li>;
     })}
-    {n > 0 && send && <li className="p-send-comments"><button type="button" className="ds-btn ds-btn-primary" disabled={sending} onClick={() => void sendOnly()}>Send {count}</button></li>}
+    {n > 0 && send && <li className="p-send-comments"><button type="button" className="ds-btn ds-btn-primary" disabled={sending} onClick={send}>Send {count}</button></li>}
   </>;
 }

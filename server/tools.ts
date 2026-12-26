@@ -1,13 +1,14 @@
-// The agent's side of the canvas: 6 tools, given only to threads in canvas mode (configure at the end).
+// The agent's side of the canvas: tools given only to threads in canvas mode (configure at the end).
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
+import { COMMENT_COUNT, REPLY_MAX } from "../shared/comments";
 import { type Artifact, chartSchema, HEAD_H, type Kind, LABEL_MAX, type Link, NOTE_MAX, overlaps, TEXT_MAX, TITLE_MAX, tableSchema } from "../shared/model";
 import { CanvasError, MissingArtifact } from "./db";
 import type { MediaFiles } from "./media";
 import type { Store } from "./store";
 import { contents, isShortened, oneLine, pageOf, quote, READ_MAX } from "./words";
 
-const TOOLS = ["canvas_mode_read", "canvas_mode_create", "canvas_mode_update", "canvas_mode_move", "canvas_mode_link", "canvas_mode_delete"];
+const TOOLS = ["canvas_mode_read", "canvas_mode_create", "canvas_mode_update", "canvas_mode_move", "canvas_mode_link", "canvas_mode_reply", "canvas_mode_delete"];
 const INSTRUCTIONS = [
   "This thread is in Canvas Mode: the user sees an infinite canvas with artifacts and a message box below it, not the full chat.",
   "- Put results (a design, text, comparison, numbers, image, video, audio) on the canvas with canvas_mode_create. One artifact = one thing. Variants are separate artifacts side by side.",
@@ -210,6 +211,23 @@ export function registerTools(bb: BbPluginApi, store: Store, media: MediaFiles) 
           // The user may have written on it since the agent looked.
           return `${now ? `Arrow: ${arrow(now)}` : `Removed: ${i.from} -> ${i.to}`}${was?.label && was.madeBy === "user" && was.label !== now?.label ? `. The words of the user on it were ${oneLine(was.label)}` : ""}`;
         }).join("\n");
+      }),
+  });
+  bb.agents.registerTool({
+    name: "canvas_mode_reply",
+    description: "Answer comments you are working on by comment number. Plain text, up to 500 characters each. A new answer replaces the previous one.",
+    parameters: z.object({ items: z.array(z.object({ comment: z.int(), text: z.string().max(REPLY_MAX).trim().min(1) })).min(1).max(COMMENT_COUNT) }),
+    presentation: present("Answering comments", "Answered comments"),
+    execute: ({ items }, { threadId }) =>
+      run(() => {
+        const valid = store.reply(threadId, items);
+        const numbers = items.map((i) => i.comment);
+        const saved = numbers.filter((n) => valid.includes(n));
+        const refused = numbers.filter((n) => !valid.includes(n));
+        const result = `Answered: ${saved.join(", ") || "none"}.`;
+        const reason = `Refused: ${refused.join(", ")}. Working on: ${valid.join(", ") || "none"}.`;
+        if (!saved.length) throw new CanvasError(reason);
+        return refused.length ? `${result} ${reason}` : result;
       }),
   });
   bb.agents.registerTool({

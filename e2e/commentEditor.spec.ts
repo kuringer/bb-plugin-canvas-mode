@@ -13,6 +13,7 @@ test("review: send waits for the typed second comment even with slow storage", a
   await page.locator(".p-send-comments button").click();
   await expect.poll(async () => (await a.state()).sent.length).toBe(1);
   expect((await a.state()).sent[0]?.input[1]?.text).toContain("Second comment");
+  expect((await a.state()).sent[0]?.input[0]?.text).toBe("Comment 1: First comment\nComment 2: Second comment");
   await expect(page.locator(".p-pin[data-state=working]")).toHaveCount(2);
 });
 

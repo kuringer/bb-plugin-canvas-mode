@@ -19,7 +19,7 @@ const receipt = z.object({ id: z.int().positive(), seq: z.int().positive() });
 const comments = z.array(z.int().positive()).max(COMMENT_COUNT);
 /** Every call that answers with the canvas. `known` = `<id>:<rev>` of the cards the page already has: their content stays home. */
 const canvas = z.object({ threadId, known: z.array(z.string().max(32)).optional() });
-const snapshot = z.object({ same: z.array(z.string()).optional(), comments: z.array(commentSchema).max(COMMENT_COUNT), version: z.number(), artifacts: z.array(artifact), links: z.array(z.object({ from: z.string(), to: z.string(), label: z.string(), madeBy: actor })), working: z.array(z.string()), trashed: z.number() }) satisfies z.ZodType<Snapshot>;
+const snapshot = z.object({ same: z.array(z.string()).optional(), comments: z.array(commentSchema).max(COMMENT_COUNT * 2), version: z.number(), artifacts: z.array(artifact), links: z.array(z.object({ from: z.string(), to: z.string(), label: z.string(), madeBy: actor })), working: z.array(z.string()), trashed: z.number() }) satisfies z.ZodType<Snapshot>;
 const version = z.object({ version: z.number() });
 const at = z.number().finite();
 const cardId = z.string().min(1).max(12);
@@ -60,9 +60,10 @@ export const contract = defineRpcContract({
   /** Deletes for good everything the user saw in the trash. `ids` back = with the cards of the folders. */
   purge: { input: canvas.extend({ ids }), output: z.object({ ids, snapshot }) },
   putComment: { input: canvas.extend({ draft: draftSchema, edit: receipt.optional() }), output: snapshot },
+  seenComment: { input: canvas.extend({ ...receipt.shape }), output: snapshot },
   dropComment: { input: canvas.extend({ ...receipt.shape }), output: snapshot },
   /** The agent-only part of a message: marked artifacts + what the user changed since the last one. */
-  compose: { input: z.object({ threadId, selected: ids, folder: cardId.nullable().optional(), locations: z.array(receipt.extend({ anchor: draftSchema.shape.anchor })).max(COMMENT_COUNT).optional() }), output: z.object({ text: z.string(), version: z.number(), comments }) },
+  compose: { input: z.object({ threadId, selected: ids, folder: cardId.nullable().optional(), locations: z.array(receipt.extend({ anchor: draftSchema.shape.anchor })).max(COMMENT_COUNT).optional() }), output: z.object({ text: z.string(), visible: z.string(), version: z.number(), comments }) },
   /** bb accepted the message: its changes are delivered. `selected` = what the agent works on now, `sequence` = the message in bb's events. */
   sent: { input: canvas.extend({ version: z.int().nonnegative(), selected: ids, comments: comments.optional(), queueId: z.string().min(1).max(128).optional(), sequence: z.int().nonnegative().optional() }), output: snapshot },
 });
