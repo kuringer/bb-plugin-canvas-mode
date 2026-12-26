@@ -6,7 +6,7 @@ import { type Artifact, chartSchema, HEAD_H, type Kind, LABEL_MAX, type Link, NO
 import { CanvasError, MissingArtifact } from "./db";
 import { isFile, type MediaFiles } from "./media";
 import type { Store } from "./store";
-import { contents, isShortened, oneLine, pageOf, quote, READ_MAX } from "./words";
+import { contents, isShortened, line, oneLine, pageOf, quote, READ_MAX } from "./words";
 
 const TOOLS = ["canvas_mode_read", "canvas_mode_create", "canvas_mode_update", "canvas_mode_move", "canvas_mode_link", "canvas_mode_reply", "canvas_mode_delete"];
 const INSTRUCTIONS = [
@@ -14,6 +14,7 @@ const INSTRUCTIONS = [
   "- Put results (a design, text, comparison, numbers, image, video, audio) on the canvas with canvas_mode_create. One artifact = one thing. Variants are separate artifacts side by side.",
   "- To change something that exists, call canvas_mode_update on the same artifact. Create a new artifact only for another direction or when the user asks for one.",
   "- “Title”, “heading” and “text” in the user's message mean the content inside the artifact. The name field is only the card's name: change it only when the user talks about the card's name.",
+  "- To put a saved version back, use version in canvas_mode_update. Never rewrite it from memory.",
   "- Save artifacts one by one, as soon as each is ready, not all at once at the end.",
   "- Do not move what the user placed unless they ask. Leave out coordinates when you create: a free place is found for you.",
   "- The user can sort cards into folders, 1 level deep; each folder is its own surface with its own coordinates. Keep a card in the folder it is in. Make a folder only when the user asks for order.",
@@ -38,11 +39,6 @@ const contentFields = {
 const FIELD_KIND = { html: "page", text: "text", table: "table", chart: "chart", image: "image", video: "video", audio: "audio", note: "note" } as const satisfies Record<string, Kind>;
 type Field = keyof typeof FIELD_KIND;
 type Content = z.infer<z.ZodObject<typeof contentFields>>;
-
-const WRITTEN = { agent: "", user: " | written by the user", both: " | written by the agent, edited by the user" };
-const line = (a: Artifact) =>
-  `${a.id} | ${a.kind} | ${oneLine(a.title)} | rev ${a.rev} | x ${a.x}, y ${a.y}, ${a.w} x ${a.h}` +
-  (a.parent ? ` | in folder ${a.parent}` : "") + (a.placedBy === "user" ? " | placed by the user" : "") + WRITTEN[a.writtenBy];
 
 /** With the contents of cards at most so many of their arrows. */
 const ARROWS = 100;
@@ -105,10 +101,12 @@ export function registerTools(bb: BbPluginApi, store: Store, media: MediaFiles) 
   bb.agents.registerTool({
     name: "canvas_mode_read",
     description: `What is on the canvas: without ids a list of all artifacts (id, kind, name, rev, place) and the arrows between them, with ids also their content, long data: URIs left out. One call gives at most ${READ_MAX} characters, the rest with offset. canvas_mode_update needs the rev from this output.`,
-    parameters: z.object({ ids: z.array(id).max(20).optional(), offset: z.number().int().min(0).optional().describe("Read on from this character: of the content with 1 id, of the list without ids.") }),
+    parameters: z.object({ ids: z.array(id).max(20).optional(), version: z.int().positive().optional().describe("Read a kept version of 1 artifact instead of its current content."), offset: z.number().int().min(0).optional().describe("Read on from this character: of the content with 1 id, of the list without ids.") }),
     presentation: present("Reading the canvas", "Read the canvas"),
-    execute: ({ ids, offset }, { threadId }) =>
+    execute: ({ ids, offset, version }, { threadId }) =>
       run(() => {
+        if (version !== undefined && ids?.length !== 1) throw new CanvasError("version works with 1 id.");
+        const heading = (a: Artifact) => line(a, a.kept ? store.versions(threadId, a.id) : [], version);
         // Not all of them have to fit in.
         const seen = (text: string) => { store.links.seen(arrows.filter((l) => text.includes(arrow(l)))); return text; };
         const arrows = store.links.list(threadId).filter((l) => !ids?.length || ids.includes(l.from) || ids.includes(l.to));
@@ -116,12 +114,15 @@ export function registerTools(bb: BbPluginApi, store: Store, media: MediaFiles) 
           ? `\n\nArrows (from -> to | the words on it):\n${arrows.slice(0, max).map(arrow).join("\n")}${arrows.length > max ? `\nand ${arrows.length - max} more, all are in the list without ids.` : ""}` : "";
         if (!ids?.length) {
           const all = store.live(threadId);
-          return all.length ? seen(pageOf(all.map((a) => line(a) + (a.kind === "note" ? quote(a.content) : "")).join("\n") + related(), offset)) : "The canvas is empty.";
+          return all.length ? seen(pageOf(all.map((a) => heading(a) + (a.kind === "note" ? quote(a.content) : "")).join("\n") + related(), offset)) : "The canvas is empty.";
         }
         if (offset && ids.length > 1) throw new CanvasError("offset works with 1 id.");
-        const found = ids.map((i) => store.get(threadId, i));
+        const found = ids.map((id) => {
+          const a = store.get(threadId, id);
+          return { id, head: heading(a), content: version === undefined ? a.content : store.version(threadId, id, version) };
+        });
         store.setWorking(threadId, ids);
-        return seen(contents(found.map((a) => ({ id: a.id, head: line(a), content: a.content })), offset, related(ARROWS)));
+        return seen(contents(found, offset, related(ARROWS), version));
       }),
   });
   bb.agents.registerTool({
@@ -157,20 +158,26 @@ export function registerTools(bb: BbPluginApi, store: Store, media: MediaFiles) 
     parameters: z.object({
       id,
       rev: z.number().int(),
+      version: z.int().positive().optional().describe("Put a saved version back instead of giving content or edits."),
       name: cardName.optional(),
       ...contentFields,
       edits: z.array(z.object({ oldText: z.string().min(1), newText: z.string() })).min(1).max(50).optional(),
     }),
     presentation: present("Changing an artifact", "Changed an artifact"),
-    execute: ({ id: target, rev, name: title, edits, ...input }, { threadId, signal }) =>
+    execute: ({ id: target, rev, name: title, edits, version, ...input }, { threadId, signal }) =>
       run(async () => {
         const now = store.get(threadId, target, rev);
         const field = onlyField(input);
+        if (version !== undefined && (field || edits)) throw new CanvasError("Give version without content or edits.");
         if (field && FIELD_KIND[field] !== now.kind) throw new CanvasError(`${target} is of the kind ${now.kind}, the field ${field} does not fit it.`);
         if (field && edits) throw new CanvasError("Give either the full content or edits, not both.");
         if (edits && !["page", "text", "note"].includes(now.kind)) throw new CanvasError(`edits work for html, text and note. For the kind ${now.kind} give the full content.`);
-        if (!field && !edits && title === undefined) throw new CanvasError("Nothing to change: give name, content or edits.");
-        const previousFile = isFile(field) ? await media.legacyDigest(now.content) : undefined;
+        if (!field && !edits && title === undefined && version === undefined) throw new CanvasError("Nothing to change: give name, content, edits or version.");
+        const previousFile = isFile(now.kind) && (field || version !== undefined) ? await media.legacyDigest(now.content) : undefined;
+        if (version !== undefined) {
+          const back = await keep(null, undefined, signal, () => store.revert(threadId, target, version, "agent", rev, previousFile, title));
+          return `Changed: ${line(back)} | version ${back.n}`;
+        }
         const content = edits ? within(now.kind, applyEdits(now.content, edits)) : field ? await stored(threadId, field, input) : undefined;
         const { artifact, dropped } = await keep(field, content, signal, () => store.update(threadId, target, rev, { title, content }, previousFile));
         await media.drop(dropped);

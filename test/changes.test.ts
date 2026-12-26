@@ -1,6 +1,7 @@
+import { makeQueueEntry, makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import { expect, it } from "vitest";
 import type { Artifact } from "../shared/model";
-import { card, host } from "./fixture";
+import { card, deliver, draft, host, T } from "./fixture";
 
 it("a rename during an edit keeps the new name and the user's text on the same note", async () => {
   const h = await host();
@@ -44,4 +45,41 @@ it("keeps only pending deletion notices through purge, with their original deliv
   expect(next.text).toContain(`- ${b} "Later"`);
   await h.rpc("sent", { version: next.version, selected: [] });
   expect((await h.compose()).text).not.toContain("Deleted by the user");
+});
+
+it("mentions only a saved version of a live card in this thread, without putting its content in the message", async () => {
+  const h = await host();
+  const id = await card(h, "Page", { html: "Old body" });
+  await h.tool("canvas_mode_update", { id, rev: 1, html: "New body" });
+  const looking = (n: number, threadId = T) => h.rpc<{ text: string; visible: string }>("compose", { threadId, selected: [], viewing: { id, n } });
+  const msg = await looking(1);
+  expect(msg.visible).toBe("");
+  expect(msg.text).toContain(`looking at version 1 of ${id}`);
+  expect(msg.text).toContain(`NOT on the canvas. Read it with canvas_mode_read, ids ["${id}"], version 1`);
+  expect(msg.text).not.toContain("Old body");
+  for (const n of [0, 2, 3]) expect((await looking(n)).text).not.toContain("looking at");
+  expect((await looking(1, "other")).text).not.toContain("looking at");
+  await h.rpc("remove", { ids: [id] });
+  expect((await looking(1)).text).not.toContain("looking at");
+});
+
+it("does not let a stale receipt or a provider retry acknowledge a later swap", async () => {
+  const h = await host({ status: "active" });
+  const id = await card(h, "One");
+  await h.tool("canvas_mode_update", { id, rev: 1, text: "Two" });
+  await h.rpc("putComment", { draft: draft(id) });
+  await deliver(h);
+  await h.harness.behavior.emitThreadEvent("thread.failed", { thread: makeThreadResponse({ id: T }), error: "busy" });
+  const before = await h.compose();
+  await h.rpc("revert", { id, n: 1 });
+  const report = `Put back on the canvas by the user:\n- ${id} "One" (text, rev 3), now version 1`;
+  expect((await h.compose()).text).toContain(report);
+  await h.rpc("sent", { version: before.version, selected: [] });
+  const entry = makeQueueEntry({ id: "retry", threadId: T, payload: { kind: "retry", attempt: 2, retryOfTurnRequestId: "x", reason: "Overloaded" } });
+  await h.harness.behavior.emitThreadEvent("message.queued", { entry });
+  await h.harness.behavior.emitThreadEvent("message.dispatched", { entry });
+  expect((await h.canvas()).comments).toMatchObject([{ state: "working" }]);
+  expect((await h.compose()).text).toContain(report);
+  await deliver(h);
+  expect((await h.compose()).text).not.toContain("Put back");
 });

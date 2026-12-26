@@ -79,10 +79,12 @@ export default function plugin(bb: BbPluginApi) {
     putComment: shown(({ threadId, draft, edit }) => store.putComment(threadId, draft, edit)),
     seenComment: shown(({ threadId, id, seq }) => store.seenComment(threadId, id, seq)),
     dropComment: shown(({ threadId, id, seq }) => store.dropComment(threadId, id, seq)),
-    compose({ threadId, selected, folder, locations }) {
+    compose({ threadId, selected, folder, viewing, locations }) {
       // Before the message goes out: the turn it starts needs the tools it talks about.
       store.enable(threadId);
       const all = store.live(threadId);
+      const card = viewing && all.find((a) => a.id === viewing.id && a.n !== viewing.n && a.kept);
+      const looking = card && store.versions(threadId, card.id).some((v) => v.n === viewing.n) ? { card, n: viewing.n } : undefined;
       const changes = store.userChanges(threadId);
       store.links.offer(threadId, changes.version, changes.links);
       // Only refresh the address. Text, target card and original quote always come from the stored draft.
@@ -93,7 +95,7 @@ export default function plugin(bb: BbPluginApi) {
           ? { ...c, anchor: at } : c;
       });
       const visible = drafts.map((c) => `Comment ${c.n}: ${c.text.replace(/[\r\n\u2028\u2029]+/g, " ")}`).join("\n");
-      return { visible, text: canvasContext({ selected: all.filter((a) => selected.includes(a.id)), open: all.find((a) => a.id === folder), changes, all, drafts }), version: changes.version, comments: drafts.map((c) => c.id) };
+      return { visible, text: canvasContext({ looking, selected: all.filter((a) => selected.includes(a.id)), open: all.find((a) => a.id === folder), changes, all, drafts }), version: changes.version, comments: drafts.map((c) => c.id) };
     },
     async sent({ known, ...receipt }) {
       await messages.receipt(receipt);

@@ -69,7 +69,7 @@ export const contract = defineRpcContract({
   seenComment: { input: canvas.extend({ ...receipt.shape }), output: snapshot },
   dropComment: { input: canvas.extend({ ...receipt.shape }), output: snapshot },
   /** The agent-only part of a message: marked artifacts + what the user changed since the last one. */
-  compose: { input: z.object({ threadId, selected: ids, folder: cardId.nullable().optional(), locations: z.array(receipt.extend({ anchor: draftSchema.shape.anchor })).max(COMMENT_COUNT).optional() }), output: z.object({ text: z.string(), visible: z.string(), version: z.number(), comments }) },
+  compose: { input: z.object({ threadId, selected: ids, folder: cardId.nullable().optional(), viewing: z.object({ id: cardId, n: z.int() }).optional(), locations: z.array(receipt.extend({ anchor: draftSchema.shape.anchor })).max(COMMENT_COUNT).optional() }), output: z.object({ text: z.string(), visible: z.string(), version: z.number(), comments }) },
   /** bb accepted the message: its changes are delivered. `selected` = what the agent works on now, `sequence` = the message in bb's events. */
   sent: { input: canvas.extend({ version: z.int().nonnegative(), selected: ids, comments: comments.optional(), queueId: z.string().min(1).max(128).optional(), sequence: z.int().nonnegative().optional() }), output: snapshot },
 });

@@ -11,13 +11,15 @@ const AUTHOR = { user: "written by the user", agent: "the text is from the agent
 
 type Context = {
   selected: readonly Artifact[]; /** The folder the user looks into. */ open: Artifact | undefined;
+  looking?: { card: Artifact; n: number };
   changes: UserChanges; all: readonly Artifact[]; drafts: readonly Annotation[];
 };
-export function canvasContext({ selected, open, changes, all, drafts }: Context): string {
+export function canvasContext({ selected, open, looking, changes, all, drafts }: Context): string {
   const out = ["[Canvas Mode] The user writes from this thread's canvas. Put the result on the canvas with the canvas_mode_* tools; 1 sentence in the chat is enough."];
   const section = (title: string, lines: string[]) => lines.length > 0 && out.push("", title, ...lines);
 
   if (open) out.push("", `The user is inside the folder ${name(open)}. Put new artifacts there (in: "${open.id}") unless they ask otherwise.`);
+  if (looking) out.push("", `The user is looking at version ${looking.n} of ${name(looking.card)}. That version is NOT on the canvas. Read it with canvas_mode_read, ids ["${looking.card.id}"], version ${looking.n}.`);
   const within = (a: Artifact) => all.filter((c) => c.parent === a.id);
   const listed = (a: Artifact) => (a.kind === "folder" ? `- ${name(a)}, inside: ${within(a).map(name).join(", ") || "nothing"}` : null);
   const marked = (a: Artifact) => listed(a) ?? `- ${name(a)}${a.kind === "note" ? `, ${AUTHOR[a.writtenBy]}:${quote(a.content)}` : ""}`;
@@ -43,7 +45,7 @@ export function canvasContext({ selected, open, changes, all, drafts }: Context)
   };
   section("The user's notes, new or changed since the last message:", changes.notes.map(written));
   section("Deleted by the user (do not create them again):", changes.deleted.map((a) => `- ${name(a)}`));
-  section("Put back on the canvas by the user:", changes.restored.map((a) => `- ${name(a)}`));
+  section("Put back on the canvas by the user:", changes.restored.map((a) => `- ${name(a)}, now version ${a.n}`));
   const arrow = ({ from, to, label, madeBy }: Link) => `- ${from} -> ${to}${label ? `, ${madeBy === "user" ? "on it" : "on it, words of the agent"}: ${oneLine(label)}` : ""}`;
   section("Arrows the user drew between artifacts or changed (from -> to):", changes.links.drawn.map(arrow));
   section("Arrows removed by the user (do not draw them again):", changes.links.removed.map(arrow));

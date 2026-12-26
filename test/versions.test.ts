@@ -147,3 +147,19 @@ it.each(["write", "commit"])("a failed %s discards only the new copy and rolls b
   expect(h.rows("SELECT * FROM versions")).toEqual([]);
   expect((await readdir(h.dir())).filter((f) => f.endsWith(".png"))).toEqual([JSON.parse(before.content).file]);
 });
+
+it.each([false, true])("credits an agent swap by bytes, even from a legacy image (legacy: %s)", async (legacy) => {
+  const h = await host({ status: "active", files });
+  const id = await card(h, "Photo", { image: "/a.png" });
+  const original = await h.only();
+  await h.tool("canvas_mode_update", { id, rev: 1, image: "/b.png" });
+  if (legacy) h.db.prepare("UPDATE artifacts SET content = json_remove(content, '$.digest')").run();
+  await h.rpc("putComment", { draft: draft(id) });
+  await deliver(h);
+  expect((await h.tool("canvas_mode_update", { id, rev: 2, version: 1 })).error).toBe(false);
+  expect(await h.only()).toMatchObject({ rev: 3, n: 1, content: original.content });
+  expect(h.rows("SELECT json_array_length(changes) AS writes FROM artifacts")).toEqual([{ writes: 2 }]);
+  expect(h.rows("SELECT json_extract(content, '$.digest') AS digest FROM versions")).toEqual([{ digest: expect.any(String) }]);
+  await h.idle();
+  expect((await h.canvas()).comments).toMatchObject([{ state: "done", changed: true }]);
+});

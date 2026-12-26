@@ -181,8 +181,9 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
     revert: (threadId: string, id: string, n: number, by: Actor, rev?: number, previousFile?: string, title?: string) =>
       change(threadId, (v) => {
         const r = liveRow(threadId, id, rev);
-        if (n === r.n) return toArtifact(r);
-        versions.swap(r, n, by, v, previousFile, title);
+        if (n !== r.n) versions.swap(r, n, by, v, previousFile, title);
+        else if (title !== undefined && title !== r.title) versions.setTitle(id, title);
+        else return toArtifact(r);
         if (by === "agent") setWorking(threadId, [id]);
         return toArtifact(row(threadId, id));
       }),
