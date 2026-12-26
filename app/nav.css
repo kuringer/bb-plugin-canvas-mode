@@ -1,0 +1,59 @@
+/* The strip of cards over the message box and what goes with it on the canvas (setting "Experimental navigation"). */
+.p-app {
+  --p-kind-page: var(--p-c1); --p-kind-text: var(--ds-mfg); --p-kind-data: var(--p-c3); --p-kind-image: var(--p-c2);
+  --p-kind-media: var(--p-c4); --p-kind-note: #c1930f; --p-kind-folder: #94804f; --p-new: #d93a2b;
+}
+.dark .p-app { --p-kind-note: #dcb93f; --p-kind-folder: #b3a273; --p-new: #ff7262; }
+.p-app [data-kind=page] { --p-kind: var(--p-kind-page); }
+.p-app [data-kind=text] { --p-kind: var(--p-kind-text); }
+.p-app [data-kind=table], .p-app [data-kind=chart] { --p-kind: var(--p-kind-data); }
+.p-app [data-kind=image] { --p-kind: var(--p-kind-image); }
+.p-app [data-kind=video], .p-app [data-kind=audio] { --p-kind: var(--p-kind-media); }
+.p-app [data-kind=note] { --p-kind: var(--p-kind-note); }
+.p-app [data-kind=folder] { --p-kind: var(--p-kind-folder); }
+
+.p-nav { --p-nav-from: 34px; --p-nav-to: 106px; position: relative; align-self: center; box-sizing: border-box; display: flex; align-items: center; max-width: 100%; height: 38px; padding: 0 5px; border-radius: 12px; background: var(--ds-raised); box-shadow: 0 0 0 1px var(--p-line); user-select: none; }
+.p-app .p-nav .ds-icon-btn { flex: none; width: 28px; height: 28px; color: var(--ds-mfg); }
+.p-app .p-nav .ds-icon-btn:hover:not(:disabled) { color: var(--ds-fg); }
+.p-nav-track { container-type: inline-size; position: relative; flex: 0 1 auto; min-width: 40px; height: 100%; margin: 0 1px; cursor: pointer; touch-action: none; }
+.p-app .p-nav-track:focus-visible { outline: none; }
+.p-nav:has(> .p-nav-track:focus-visible) { box-shadow: 0 0 0 2px var(--ds-ring); }
+/* Lines and dots get narrower when there are too many for their gaps. A line in view is taller, not only darker. The dot of a pale line keeps its color. */
+.p-nav-tick { position: absolute; top: 50%; width: clamp(1px, calc(62cqw / var(--p-nav-steps)), 3px); height: 10px; border-radius: 1.5px; background: color-mix(in srgb, var(--p-kind) 60%, var(--ds-raised)); transform: translate(-50%, -50%); transition: height .14s var(--p-ease), width .14s var(--p-ease), background .14s; pointer-events: none; }
+.p-nav-tick[data-in] { height: 16px; background: var(--p-kind); }
+.p-nav-tick[data-near="2"] { height: 14px; }
+.p-nav-tick[data-near="1"] { height: 18px; }
+.p-nav-tick[data-in][data-near="2"] { height: 18px; }
+.p-nav-tick[data-in][data-near="1"] { height: 20px; }
+.p-nav-tick:is([data-current], [data-near="0"]) { z-index: 1; width: 5px; height: 22px; border-radius: 2.5px; background: var(--p-kind); box-shadow: 0 0 0 1.5px var(--ds-raised); }
+.p-nav-tick[data-new]::before { content: ""; position: absolute; left: 50%; bottom: calc(100% + 2px); width: clamp(2px, calc(80cqw / var(--p-nav-steps)), 5px); aspect-ratio: 1; border-radius: 50%; transform: translateX(-50%); background: var(--p-new); }
+.p-nav-count { flex: none; width: 72px; height: 28px; padding: 0; border: 0; border-radius: var(--ds-radius); background: none; color: var(--ds-mfg); font: inherit; font-size: var(--ds-fs-meta); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: default; }
+.p-nav-count[data-new] { color: var(--ds-danger); font-weight: 600; cursor: pointer; }
+.p-nav-count[data-new]:hover { background: var(--ds-sec); }
+.p-nav-say { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.p-nav-preview { position: absolute; bottom: calc(100% + 8px); z-index: 1; box-sizing: border-box; padding: 7px 7px 9px; border-radius: 12px; background: var(--ds-raised); box-shadow: 0 0 0 1px var(--p-line), 0 12px 28px -8px rgb(0 0 0 / .3); pointer-events: none; animation: p-nav-in .12s ease-out; }
+@keyframes p-nav-in { from { opacity: 0; transform: translateY(4px); } }
+.p-nav-preview .p-thumb { box-shadow: 0 0 0 1px var(--p-line); }
+.p-nav-preview strong, .p-nav-preview small { display: block; margin: 0 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p-nav-preview strong { margin-top: 8px; font-size: var(--ds-fs-head); font-weight: 600; }
+.p-nav-preview small { display: flex; align-items: center; gap: 6px; color: var(--ds-mfg); font-size: var(--ds-fs-tag); }
+.p-nav-preview small::before, .p-app[data-nav] .p-card > .p-head::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 2.5px; background: var(--p-kind); }
+.p-nav-preview small b { margin-left: 2px; color: var(--ds-danger); font-weight: 600; }
+
+/* On the canvas: the color of the kind and the dot at the name, a frame around the card of the line under the pointer. */
+.p-app[data-nav] .p-head { gap: 8px; }
+.p-app[data-nav] .p-head h3 { flex: 0 1 auto; }
+.p-app[data-nav] .p-head > span { margin-left: auto; }
+.p-new-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--p-new); }
+.p-note > .p-new-dot { position: absolute; top: 7px; right: 7px; }
+.p-folder-name > .p-new-dot { align-self: center; margin-left: 2px; }
+.p-app .react-flow__node[data-hinted] { outline: calc(2.5px / var(--p-zoom, 1)) solid var(--ds-ring); outline-offset: calc(3px / var(--p-zoom, 1)); border-radius: 10px; }
+
+@media (pointer: coarse) {
+  .p-nav { --p-nav-from: 50px; --p-nav-to: 122px; height: var(--ds-tap); }
+  .p-app .p-nav .ds-icon-btn { width: var(--ds-tap); height: var(--ds-tap); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .p-nav-tick, .p-nav-preview { transition: none; animation: none; }
+}

@@ -6,6 +6,7 @@ import { CommentMarks, useParts } from "./CommentMarks";
 import { Body } from "./Content";
 import { useNeeded } from "./host";
 import { Mark } from "./Mark";
+import { NewDot } from "./NewDot";
 import type { ArtifactNode } from "./nodes";
 import { VersionChip } from "./Versions";
 
@@ -149,6 +150,7 @@ export const ArtifactCard = memo(function ArtifactCard({ id, data, selected, wid
         {...parts.handlers}
         className={`${note ? "p-note" : "p-card"}${parts.mode ? " nopan nodrag" : ""}`}
         data-testid={`artifact-${id}`}
+        data-kind={artifact.kind}
         data-selected={selected || undefined}
         data-working={working || undefined}
         data-editing={editing || undefined}
@@ -160,6 +162,7 @@ export const ArtifactCard = memo(function ArtifactCard({ id, data, selected, wid
           <>
             <header className="p-head">
               <h3 title={artifact.title}>{artifact.title}</h3>
+              <NewDot id={id} />
               <span>{working ? "agent is working" : artifact.kind}</span>
               {artifact.kept > 0 ? <VersionChip artifact={artifact} open={() => card.setFull(id, true)} /> : null}
             </header>
@@ -167,6 +170,7 @@ export const ArtifactCard = memo(function ArtifactCard({ id, data, selected, wid
             <div className="p-body"><Body artifact={artifact} width={width} height={height - HEAD_H - 1} {...((artifact.kind === "video" || artifact.kind === "audio") && { place: card.full === null ? "card" : "covered", commenting: parts.mode })} /></div>
           </>
         )}
+        {note && !editing ? <NewDot id={id} /> : null}
         {note && working ? <span className="p-note-working">agent is working</span> : null}
       </article>
       {selected && !editing ? <Mark many={card.many} /> : null}

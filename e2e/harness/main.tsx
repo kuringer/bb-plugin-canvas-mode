@@ -1,4 +1,4 @@
-// The real canvas page with stand-ins for what bb provides (composer, timeline, icons). ?t=<thread id>, &chat = come from the chat, &whole = the setting "The whole canvas".
+// The real canvas page with stand-ins for what bb provides (composer, timeline, icons). ?t=<thread id>, &chat = come from the chat, &whole = the setting "The whole canvas", &nav = the setting "Experimental navigation".
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -12,6 +12,7 @@ import "../../app/bb-ds.css";
 
 const threadId = new URLSearchParams(location.search).get("t") ?? "thr_e2e";
 const start = new URLSearchParams(location.search).has("whole") ? "whole" : "last";
+const navigation = new URLSearchParams(location.search).has("nav");
 const chat = new URLSearchParams(location.search).has("chat");
 
 async function post<R>(path: string, body: object): Promise<R> {
@@ -70,6 +71,7 @@ function App() {
       client,
       thread: { busy: state.busy, waiting: false, projectId: null, environmentId: null, providerId: null },
       start,
+      navigation,
       changed,
       send: (id, request) => post("send", { threadId: id, request }),
       uploadUrl: (id, at) => `/api/upload?id=${id}&at=${at}`,

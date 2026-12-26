@@ -6,6 +6,8 @@ import type { Annotation } from "./comments";
 export const KINDS = ["page", "text", "table", "chart", "image", "video", "audio", "note", "folder"] as const;
 export type Kind = (typeof KINDS)[number];
 export type Actor = "agent" | "user";
+/** `at` = the last change of the card. `state` = what the agent did since the user last saw it. */
+export type News = { at: number; state: "new" | "changed" | "seen" };
 
 export const TEXT_MAX = 600_000;
 export const NOTE_MAX = 10_000;

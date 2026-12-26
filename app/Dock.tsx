@@ -1,5 +1,5 @@
 // Bottom of the canvas: last messages (collapsible), undo / new-artifact notices, bb's composer with chips of the marked artifacts.
-import { type Ref, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, type Ref, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Artifact } from "../shared/model";
 import { CommentChips, useComments } from "./Comments";
 import { nameOf } from "./Content";
@@ -52,7 +52,7 @@ function useNewestInView(open: boolean) {
 /** More marked cards are 1 chip, or the list would cover the canvas. */
 const CHIPS = 4;
 
-export function Dock({ threadId, selected, full, version, notice, onUnselect, onSubmit, ref }: {
+export function Dock({ threadId, selected, full, version, notice, nav, onUnselect, onSubmit, ref }: {
   threadId: string;
   selected: readonly Artifact[];
   /** The message is about the card in the full view: it cannot be unselected and the messages make room. */
@@ -60,6 +60,8 @@ export function Dock({ threadId, selected, full, version, notice, onUnselect, on
   /** The older version of it the user looks at. */
   version: number | null;
   notice: Notice | null;
+  /** The strip of cards. */
+  nav: ReactNode;
   /** Without an id all of them. */
   onUnselect(id?: string): void;
   onSubmit(request: Submission): Promise<void>;
@@ -120,6 +122,7 @@ export function Dock({ threadId, selected, full, version, notice, onUnselect, on
       </section>
       {comments.some((c) => c.state === "queued") && <div role="status" className="p-notice">The message with comments waits in the queue.</div>}
       {sendError && <div role="alert" className="ds-banner">{sendError}</div>}
+      {nav}
       <Composer
         threadId={threadId}
         thread={thread}

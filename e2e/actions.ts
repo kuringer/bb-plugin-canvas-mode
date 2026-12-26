@@ -5,8 +5,8 @@ import type { Snapshot } from "../shared/model";
 type Sent = { input: { text: string; visibility?: string }[] };
 export type Agent = Awaited<ReturnType<typeof start>>;
 
-/** With cards the canvas opens over them, with the messages closed. Without cards it opens empty. */
-export async function start(page: Page, cards: Record<string, unknown>[] = []) {
+/** With cards the canvas opens over them, with the messages closed. Without cards it opens empty. `more` = of the address, like "&nav". */
+export async function start(page: Page, cards: Record<string, unknown>[] = [], more = "") {
   const threadId = `thr_${test.info().testId.slice(-12)}${test.info().retry}`;
   async function post<T>(path: string, input: object = {}) {
     const res = await page.request.post(`/api/${path}`, { data: { threadId, input } });
@@ -26,7 +26,7 @@ export async function start(page: Page, cards: Record<string, unknown>[] = []) {
     await idle();
     await page.addInitScript(() => { if (window === window.top) localStorage.setItem("canvas-mode.messages", "0"); });
   }
-  await page.goto(`/?t=${threadId}`);
+  await page.goto(`/?t=${threadId}${more}`);
   if (cards.length) {
     await expect(page.locator("article")).toHaveCount(cards.length);
     await settled(page);

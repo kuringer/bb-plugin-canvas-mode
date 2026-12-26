@@ -22,6 +22,8 @@ export type Host = Look & {
   thread: ThreadInfo | null;
   /** What an opened canvas shows: the place the user left, or all cards. null while bb loads the setting. */
   start: "last" | "whole" | null;
+  /** The strip of cards over the message box. */
+  navigation: boolean;
   /** Grows with every change of this canvas and after a lost connection comes back. */
   changed: number;
   /** Address for the part of the file `id` that starts at `at`. */

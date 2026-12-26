@@ -89,6 +89,7 @@ function CanvasRoute({ subPath }: { subPath: string }) {
   const compact = useCompact();
   const settings = useSettings();
   const start = settings.isLoading && !settings.values ? null : settings.values?.start === "whole" ? "whole" : "last";
+  const navigation = settings.values?.navigation === true;
   const state = experimental_useThread(threadId);
   const waiting = experimental_useSidebarThreads().threads.some((t) => t.id === threadId && t.hasPendingInteraction);
   const [changed, setChanged] = useState(0);
@@ -111,6 +112,7 @@ function CanvasRoute({ subPath }: { subPath: string }) {
         ? { busy: status !== "idle" && status !== "error", waiting, projectId: thread.projectId, environmentId: thread.environmentId, providerId: thread.providerId }
         : null,
       start,
+      navigation,
       changed,
       send: (id, request) => sdk.threads.send({ threadId: id, ...(request as SendRequest & FollowUp) }),
       uploadUrl: (id, at) => `/api/v1/plugins/canvas-mode/http/upload?id=${id}&at=${at}`,
@@ -119,7 +121,7 @@ function CanvasRoute({ subPath }: { subPath: string }) {
       Composer: HostComposer,
       Timeline: HostTimeline,
     }),
-    [client, sdk, navigate, threadId, thread, status, waiting, start, changed],
+    [client, sdk, navigate, threadId, thread, status, waiting, start, navigation, changed],
   );
 
   if (state.status === "notFound" || compact) {

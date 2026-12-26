@@ -2,7 +2,7 @@
 import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { COMMENT_COUNT, commentSchema, draftSchema } from "./comments";
-import { KINDS, LABEL_MAX, NOTE_MAX, type Snapshot, TITLE_MAX, type Trashed, type Turn, type Version } from "./model";
+import { KINDS, LABEL_MAX, type News, NOTE_MAX, type Snapshot, TITLE_MAX, type Trashed, type Turn, type Version } from "./model";
 
 const threadId = z.string().min(1).max(64);
 /** Cards in 1 call: "Select all" and "Empty trash" send everything at once. */
@@ -26,6 +26,7 @@ const version = z.object({ version: z.number() });
 const at = z.number().finite();
 const cardId = z.string().min(1).max(12);
 const saved = z.object({ n, at, by: author }) satisfies z.ZodType<Version>;
+const news = z.object({ at, state: z.enum(["new", "changed", "seen"]) }) satisfies z.ZodType<News>;
 const trashed = z.object({ artifact, count: z.number(), from: z.string().nullable() }) satisfies z.ZodType<Trashed>;
 
 const turn = z.object({ after: z.number(), until: z.number().nullable(), cards: z.array(z.object({ id: z.string(), rev: z.number(), title: z.string(), isNew: z.boolean() })) }) satisfies z.ZodType<Turn>;
@@ -42,6 +43,8 @@ export const contract = defineRpcContract({
   turns: { input: z.object({ threadId }), output: z.array(turn), tags: (input) => [chatTag(input.threadId)] },
   /** For the chat: the content of the cards it shows, also from the trash: a card that comes back from there has the same `rev`. No tag: a new `rev` is a new question, a move of a card is not. */
   cards: { input: z.object({ threadId, cards: z.array(z.object({ id: cardId, rev: z.number() })).max(4) }), output: z.array(artifact) },
+  /** For the strip of cards: what is new for the user. `seen` = what they have just looked at. */
+  news: { input: z.object({ threadId, seen: z.array(z.object({ id: cardId, at })).max(MANY).optional() }), output: z.record(z.string(), news) },
   versions: { input: z.object({ threadId, id: cardId }), output: z.array(saved) },
   version: { input: z.object({ threadId, id: cardId, n }), output: z.object({ content: z.string() }) },
   revert: { input: canvas.extend({ id: cardId, n, rev: z.int().optional() }), output: snapshot },

@@ -2,7 +2,7 @@
 import { type Artifact, type Box, GAP, nearestTo } from "../shared/model";
 
 /** Rows from the top, each from the left. A card belongs to the row whose first card it starts next to. */
-export function readingOrder<T extends Box>(cards: readonly T[]): T[] {
+export function readingRows<T extends Box>(cards: readonly T[]): T[][] {
   const rows: T[][] = [];
   for (const c of [...cards].sort((a, b) => a.y - b.y)) {
     const row = rows.at(-1);
@@ -10,8 +10,9 @@ export function readingOrder<T extends Box>(cards: readonly T[]): T[] {
     if (row && first && c.y < first.y + first.h / 2) row.push(c);
     else rows.push([c]);
   }
-  return rows.flatMap((r) => r.sort((a, b) => a.x - b.x));
+  return rows.map((r) => r.sort((a, b) => a.x - b.x));
 }
+export const readingOrder = <T extends Box>(cards: readonly T[]): T[] => readingRows(cards).flat();
 
 /** New places in rows, from the corner where the cards are now. A note that lies on a card goes with it. */
 export function tidy(cards: readonly Artifact[]): { id: string; x: number; y: number }[] {

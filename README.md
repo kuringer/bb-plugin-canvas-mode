@@ -70,6 +70,12 @@ An arrow follows its cards. When a card lies in a folder, the canvas shows a das
 
 Each browser remembers its own places, for the last 200 threads. A click on a card in the chat always goes to that card.
 
+**Experimental navigation** (off by default) puts a strip over the message box when the canvas has 4 cards or more:
+
+- One line is one card, in the order you read the canvas: rows from the top, each from the left, with a gap before a new row. The color is the kind of the card, the same as the mark at its name. Taller lines are in view.
+- Point at a line to see the card, click it or drag along the strip to go there. The arrows at the ends go by one card. With the keyboard: `Tab` to the strip, arrow keys, `Home`, `End`, `Enter`. Going to a card does not select it.
+- A red dot marks a card the agent made or changed since you last saw it. **3 new** takes you through them, also into folders. A dot goes away when you go to the card, select it, or have it readable in front of you for 2 seconds. Your own cards are never new.
+
 ## Limits
 
 - Files dropped or pasted on the message box are attachments of the message, not cards. One drop adds up to 50 files. A file dropped on a card or on a folder becomes a new card next to them, it does not replace the card. A picture over 2000 px or 3.5 MB the agent opens from the disk instead of seeing it at once.

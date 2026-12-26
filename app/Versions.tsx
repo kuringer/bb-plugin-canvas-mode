@@ -3,14 +3,10 @@ import { useEffect, useId, useRef } from "react";
 import type { Artifact, Version } from "../shared/model";
 import { useHost } from "./host";
 import type { useVersions } from "./useVersions";
+import { when } from "./when";
 import "./versions.css";
 
 const AUTHOR = { agent: "agent", user: "you", both: "agent and you" } satisfies Record<Version["by"], string>;
-const TIME = { hour: "2-digit", minute: "2-digit" } as const;
-function when(at: number) {
-  const date = new Date(at);
-  return date.toDateString() === new Date().toDateString() ? date.toLocaleTimeString([], TIME) : date.toLocaleString([], { day: "numeric", month: "short", ...TIME });
-}
 
 export function VersionChip({ artifact, open }: { artifact: Artifact; open(): void }) {
   const { Icon } = useHost();

@@ -68,4 +68,6 @@ export const MIGRATIONS = [
   // When the comment left the user, in ms. What bb wrote down after it tells how its turn went.
   "ALTER TABLE comments ADD COLUMN sent_at INTEGER NOT NULL DEFAULT 0",
   "UPDATE comments SET sent_at = strftime('%s', 'now') * 1000 WHERE state IN ('queued', 'working', 'checking')",
+  // Until when the user has seen a card, in ms. The row with an empty id is for the whole canvas.
+  "CREATE TABLE seen (thread_id TEXT NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (thread_id, id))",
 ];

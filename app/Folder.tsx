@@ -5,6 +5,7 @@ import { TITLE_MAX } from "../shared/model";
 import { useCard } from "./ArtifactCard";
 import { Thumb } from "./Content";
 import { Mark } from "./Mark";
+import { NewDot } from "./NewDot";
 import type { ArtifactNode } from "./nodes";
 
 /** The folder under the dragged cards; `opening` = it opens when the user stays. */
@@ -79,6 +80,7 @@ export const FolderCard = memo(function FolderCard({ id, data, selected }: NodeP
           // biome-ignore lint/a11y/noStaticElementInteractions: F2 and the menu rename too
           <span title={artifact.title} onDoubleClick={(e) => { e.stopPropagation(); card.setEditing(id); }}>{artifact.title}</span>
         )}
+        <NewDot id={id} />
       </div>
       {selected ? <Mark many={card.many} /> : null}
     </article>

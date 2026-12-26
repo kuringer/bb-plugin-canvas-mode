@@ -4,6 +4,7 @@ import { delivery } from "./server/delivery";
 import { guideAgents, SIDE_CHAT } from "./server/guide";
 import { registerMedia } from "./server/media";
 import { canvasContext, commentLine } from "./server/message";
+import { newsOf } from "./server/news";
 import { openStore } from "./server/store";
 import { registerTools } from "./server/tools";
 import { turnsOf } from "./server/turns";
@@ -24,6 +25,13 @@ export default function plugin(bb: BbPluginApi) {
       experimental_optionLabels: { last: "Where I left off", whole: "The whole canvas" },
       default: "last",
     },
+    // Read by the page (`navigation` in app/host.ts).
+    navigation: {
+      type: "boolean",
+      label: "Experimental navigation",
+      description: "A strip over the message box with a line for every card. Point at a line to see the card, click it to go there. It shows when the canvas has 4 cards or more.",
+      default: false,
+    },
   });
   const refreshChat = (threadId: string) => bb.rpc.experimental_invalidate([chatTag(threadId)]);
   const store = openStore(bb, (threadId) => {
@@ -31,6 +39,7 @@ export default function plugin(bb: BbPluginApi) {
     refreshChat(threadId);
   });
   const turns = turnsOf(bb, store);
+  const news = newsOf(bb.storage.database());
   const media = registerMedia(bb);
   store.clearAllWorking();
   const messages = delivery(bb, store);
@@ -52,6 +61,7 @@ export default function plugin(bb: BbPluginApi) {
     counts: ({ keys }) => Object.fromEntries(keys.map((id) => [id, store.count(id)])),
     turns: ({ threadId }) => turns.list(threadId),
     cards: ({ threadId, cards }) => store.cards(threadId, cards.map((c) => c.id)),
+    news: ({ threadId, seen }) => news.list(threadId, seen),
     versions: ({ threadId, id }) => store.versions(threadId, id),
     version: ({ threadId, id, n }) => ({ content: store.version(threadId, id, n) }),
     revert: shown(({ threadId, id, n, rev }) => store.revert(threadId, id, n, "user", rev)),
@@ -177,6 +187,7 @@ export default function plugin(bb: BbPluginApi) {
   bb.events.on("thread.failed", turnEnded(true));
   bb.events.on("thread.deleted", async ({ thread }) => {
     turns.forget(thread.id);
+    news.forget(thread.id);
     const files = store.forget(thread.id);
     refreshChat(thread.id);
     await media.drop(files);
