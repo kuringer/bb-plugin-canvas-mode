@@ -1,7 +1,7 @@
 // Pictures, sounds and videos of the user: dropped, pasted, chosen from the menu.
 import { expect, type Page, test } from "@playwright/test";
 import type { Snapshot } from "../shared/model";
-import { type Agent, box, card, placeOf, start } from "./actions";
+import { type Agent, box, card, placeOf, start, text } from "./actions";
 
 type Made = { name: string; type?: string; w?: number; h?: number; bytes?: number };
 /** Fires what the browser fires for files: `drop` on the element under the point, `paste` on the one with the focus. */
@@ -24,6 +24,13 @@ const bring = (page: Page, how: "dragover" | "drop" | "paste", files: Made[], at
 }, { how, files, at });
 const picture = (name = "shot.png"): Made => ({ name, w: 300, h: 200 });
 const cardsOf = async (agent: Agent) => (await agent.post<Snapshot>("rpc/canvas")).artifacts;
+/** Uploads wait for the call of what it returns. */
+async function hold(page: Page) {
+  let release = () => {};
+  const wait = new Promise<void>((done) => { release = done; });
+  await page.route("**/api/upload?*", async (route) => { await wait; await route.continue().catch(() => {}); });
+  return () => release();
+}
 const note = (page: Page) => page.locator(".p-notice");
 
 test("a dropped picture becomes a marked card under the pointer, the agent hears about it once", async ({ page }) => {
@@ -52,6 +59,7 @@ test("more files stand side by side, what cannot be shown is named, one undo tak
   await expect(page.locator("article")).toHaveCount(2);
   await expect(note(page)).toContainText("2 files are on the canvas. plan.pdf cannot be shown");
   await expect(note(page)).toContainText("broken.png is damaged");
+  await expect(page.locator(".react-flow__node.selected")).toHaveCount(2);
   const [a, b] = await cardsOf(agent);
   expect(b?.x).toBe((a?.x ?? 0) + (a?.w ?? 0) + 20);
   await page.keyboard.press("ControlOrMeta+z");
@@ -124,13 +132,16 @@ test("a big file goes in parts, repeats a lost one, and the message waits for it
   expect(starts).toEqual(["0", "4000000", "4000000", "8000000"]);
 });
 
-test("a lost connection leaves no card and says so", async ({ page }) => {
+test("a lost connection leaves no card, says so and can be tried again", async ({ page }) => {
   await start(page);
   await page.route("**/api/upload?*", (route) => route.abort());
   await bring(page, "drop", [picture()], { x: 300, y: 200 });
-  await expect(page.getByRole("alert")).toContainText("The file was not added");
+  await expect(note(page)).toContainText("shot.png was not added");
   await expect(page.getByRole("progressbar")).toHaveCount(0);
   await expect(page.locator("article")).toHaveCount(0);
+  await page.unroute("**/api/upload?*");
+  await note(page).getByRole("button", { name: "Try again" }).click();
+  await expect(card(page, "shot.png")).toBeVisible();
 });
 
 test("a file dropped in an open folder stays in it, over the full view nothing happens", async ({ page }) => {
@@ -156,4 +167,86 @@ test("a file does not move the view or the other cards", async ({ page }) => {
   expect(await box(card(page, "Plan"))).toEqual(before);
   expect(await placeOf(page, "Plan")).toEqual([0, 0]);
   expect(await cardsOf(agent)).toHaveLength(2);
+});
+
+test("a sound that is not a sound does not take the good pictures with it", async ({ page }) => {
+  await start(page);
+  await bring(page, "drop", [picture("a.png"), { name: "memo.mp3", type: "audio/mpeg", bytes: 50 }, picture("b.png")], { x: 300, y: 200 });
+  await expect(page.locator("article")).toHaveCount(2);
+  await expect(note(page)).toContainText("2 files are on the canvas. memo.mp3 was not added: ");
+});
+
+test("a message does not go out without a file that failed", async ({ page }) => {
+  const agent = await start(page);
+  const release = await hold(page);
+  await bring(page, "drop", [picture()], { x: 300, y: 200 });
+  await expect(page.getByRole("progressbar")).toHaveCount(1);
+  const message = page.getByLabel("Message", { exact: true });
+  await message.fill("What is in it?");
+  await message.press("Enter");
+  await page.route("**/api/rpc/addFile", (route) => route.abort());
+  release();
+  await expect(note(page)).toContainText("shot.png was not added");
+  await expect(message).toHaveValue("What is in it?");
+  expect((await agent.state()).sent).toHaveLength(0);
+});
+
+test("what the user marks during the upload stays marked", async ({ page }) => {
+  await start(page, [text("Plan", 0)]);
+  const release = await hold(page);
+  await bring(page, "drop", [picture()], { x: 1000, y: 200 });
+  await expect(page.getByRole("progressbar")).toHaveCount(1);
+  await card(page, "Plan").locator(".p-head").click();
+  release();
+  await expect(card(page, "shot.png")).toBeVisible();
+  await expect(note(page)).toContainText("shot.png is on the canvas.");
+  await expect(page.getByLabel("Message is about")).toContainText("Plan");
+});
+
+test("files still on their way are not covered by the next ones", async ({ page }) => {
+  await start(page);
+  const release = await hold(page);
+  for (const name of ["a.png", "b.png"]) await bring(page, "drop", [picture(name)], { x: 500, y: 260 });
+  await expect(page.getByRole("progressbar")).toHaveCount(2);
+  release();
+  await expect(page.locator("article")).toHaveCount(2);
+  expect((await box(card(page, "b.png"))).x).toBeGreaterThan((await box(card(page, "a.png"))).x);
+});
+
+test("undo ends an upload at once and touches nothing older", async ({ page }) => {
+  const agent = await start(page, [text("Plan", 0)]);
+  await card(page, "Plan").locator(".p-head").click();
+  await page.keyboard.press("ArrowRight");
+  const moved = await placeOf(page, "Plan");
+  expect(moved).not.toEqual([0, 0]);
+  const release = await hold(page);
+  await bring(page, "drop", [picture()], { x: 1000, y: 200 });
+  await expect(page.getByRole("progressbar")).toHaveCount(1);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(page.getByRole("progressbar")).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(await placeOf(page, "Plan")).toEqual(moved);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => placeOf(page, "Plan")).toEqual([0, 0]);
+  release();
+  expect((await cardsOf(agent)).map((a) => a.title)).toEqual(["Plan"]);
+});
+
+test("undo right after the drop takes back the file, not the note before it", async ({ page }) => {
+  const agent = await start(page);
+  await page.mouse.dblclick(180, 400);
+  await expect(page.locator("article")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => {
+    const real = window.createImageBitmap;
+    window.createImageBitmap = (async (file: File) => {
+      await new Promise((done) => { window.addEventListener("go", done, { once: true }); });
+      return real(file);
+    }) as typeof createImageBitmap;
+  });
+  await bring(page, "drop", [picture()], { x: 550, y: 300 });
+  await page.keyboard.press("ControlOrMeta+z");
+  await page.evaluate(() => window.dispatchEvent(new Event("go")));
+  await expect(page.getByRole("progressbar")).toHaveCount(0);
+  expect((await cardsOf(agent)).map((a) => a.kind)).toEqual(["note"]);
 });

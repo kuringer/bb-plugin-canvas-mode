@@ -38,8 +38,11 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
     return id;
   };
 
+  const forgotten = new Set<string>();
   /** Runs `work` in a transaction under the next canvas version, then tells the clients. */
   function change<T>(threadId: string, work: (version: number) => T): T {
+    // A file may arrive after its thread is gone: nobody would ever clear it.
+    if (forgotten.has(threadId)) throw new CanvasError("The thread is deleted.");
     const out = db.transaction(() => {
       db.prepare("INSERT INTO canvases (thread_id) VALUES (?) ON CONFLICT DO NOTHING").run(threadId);
       db.prepare("UPDATE canvases SET version = version + 1 WHERE thread_id = ?").run(threadId);
@@ -100,8 +103,8 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
       if (r.deleted_at === null) continue;
       // Always told: the deletion may wait in a queued message, and a needless "restored" does no harm.
       db.prepare("UPDATE artifacts SET deleted_at = NULL, deleted_by = NULL, user_seq = ? WHERE id = ?").run(v, id);
-      // Notes that went with the folder may have missed a message meanwhile.
-      if (r.kind === "folder") db.prepare("UPDATE artifacts SET user_seq = ? WHERE parent = ? AND deleted_at IS NULL AND user_text IS NOT NULL").run(v, id);
+      // Notes and files of the user that went with the folder may have missed a message meanwhile.
+      if (r.kind === "folder") db.prepare("UPDATE artifacts SET user_seq = ? WHERE parent = ? AND deleted_at IS NULL AND (user_text IS NOT NULL OR back_by = 'user')").run(v, id);
       // Its folder is still in the trash or gone for good: the card comes back on the canvas.
       if (r.parent !== null && !isLive.get(threadId, r.parent)) folders.put(threadId, { ...r, deleted_at: null }, null);
     }
@@ -172,9 +175,6 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
         if (by === "agent") setWorking(threadId, [made.id]);
         return made;
       }),
-
-    /** Files the user added, all or none. */
-    addFiles: (threadId: string, files: readonly NewArtifact[]) => change(threadId, (v) => files.map((f) => insert(threadId, f, "user", v).id)),
 
     /** Agent changes content. `rev` = what it last read; a newer one means someone changed it meanwhile. */
     update: (threadId: string, id: string, rev: number, patch: { title?: string; content?: string }, previousFile?: string) =>
@@ -252,7 +252,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
       const rows = db.prepare("SELECT * FROM artifacts WHERE thread_id = ? AND user_seq > ? AND deleted_by IS NOT 'user' ORDER BY user_seq").all(threadId, sent) as Row[];
       const folderDeletedByUser = (r: Row) => r.parent !== null && row(threadId, r.parent).deleted_by === "user";
       const back = rows.filter((r) => r.user_text === null && !gone(threadId, r));
-      const own = (r: Row) => r.created_by === "user" && isFile(r.kind) && r.kept === 0;
+      const own = (r: Row) => r.created_by === "user" && isFile(r.kind);
       return {
         version: c?.version ?? 0,
         // A note in a folder the user deleted went with it. A folder the agent deleted takes no words of the user along.
@@ -318,6 +318,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
     },
     /** The thread is gone: return all its files, including the trash and saved versions. */
     forget(threadId: string): File[] {
+      forgotten.add(threadId);
       return db.transaction(() => {
         const cards = db.prepare("SELECT id, kind, content FROM artifacts WHERE thread_id = ?").all(threadId) as Pick<Row, "id" | "kind" | "content">[];
         comments.forget(threadId);

@@ -35,7 +35,8 @@ type Options = {
 };
 const GAP = 20;
 const STEP = 24;
-const count = (n: number) => (n === 1 ? "The file is" : `${n} files are`);
+/** "a.png", "3 files". */
+const named = (names: readonly string[]) => (names.length === 1 ? names[0] : `${names.length} files`);
 
 /** Places for cards of these sizes: rows as wide as high, the first card in the middle of `at`. */
 function placesFor(sizes: readonly { w: number; h: number }[], at: Point, taken: readonly Point[]): Box[] {
@@ -58,46 +59,81 @@ function placesFor(sizes: readonly { w: number; h: number }[], at: Point, taken:
 export function useFiles({ client, threadId, folder, off, root, middle, touch, setNodes, run, undo, offerSave, say, fail }: Options) {
   const { uploadUrl } = useHost();
   const flow = useReactFlow<ArtifactNode>();
-  const [coming, setComing] = useState<Coming[]>([]);
+  const [coming, setShown] = useState<Coming[]>([]);
+  /** The next files must not cover those still on their way, not drawn yet either. */
+  const now = useRef<Coming[]>([]);
+  const setComing = useCallback((to: (all: Coming[]) => Coming[]) => {
+    now.current = to(now.current);
+    setShown(now.current);
+  }, []);
 
-  const add = useCallback(async (files: readonly File[], at: Point, pasted = false) => {
+  const add = useCallback((files: readonly File[], at: Point, pasted = false) => {
     if (!files.length) return;
     touch();
     const surface = folder.current;
-    const over = files.length > FILES_MAX ? [`Only the first ${FILES_MAX} files were taken.`] : [];
-    // The message to the agent waits for the files, so that it hears about them.
-    let ready = () => {};
-    const wait = new Promise<boolean>((done) => { ready = () => done(true); });
-    const release = offerSave("files", () => wait);
-    try {
+    const stop = new AbortController();
+    const ids: string[] = [];
+    const lost: File[] = [];
+    let notice = "";
+    const bring = async () => {
       const { taken, refused } = await sortOut(files.slice(0, FILES_MAX), pasted);
-      const rest = [...refused.slice(0, 2), ...(refused.length > 2 ? [`${refused.length - 2} more cannot be shown.`] : []), ...over].join(" ");
-      if (!taken.length) return say(rest);
-      const places = placesFor(taken.map((t) => cardSize(t.kind, t.pixels)), at, flow.getNodes().map((n) => n.position));
-      const cards = taken.map((t, i) => ({ ...t, ...places[i] as Box, key: crypto.randomUUID() as string }));
-      const mine = new Set(cards.map((c) => c.key));
-      setComing((all) => [...all, ...cards.map(({ key, name, x, y, w, h }) => ({ key, name, x, y, w, h, part: 0, surface }))]);
-      const ids: string[] = [];
-      const done = (async () => {
-        const uploads: string[] = [];
-        // One after another: a slow connection shows the first card sooner.
-        for (const { file, key } of cards) uploads.push(await upload(file, uploadUrl, (part) => setComing((all) => all.map((c) => (c.key === key ? { ...c, part } : c)))));
-        await run(async () => {
-          const made = await client.call("addFiles", { threadId, parent: surface, files: cards.map(({ name, pixels, x, y, w, h }, i) => ({ upload: uploads[i] as string, name, x, y, w, h, ...(pixels ? { pixels } : {}) })) });
-          ids.push(...made.ids);
-          return made.snapshot;
-        });
-        if (folder.current === surface) setNodes((prev) => prev.map((n) => (!!n.selected === ids.includes(n.id) ? n : { ...n, selected: ids.includes(n.id) })));
-        return true;
-      })().catch(fail(cards.length === 1 ? "The file was not added" : "The files were not added")).finally(() => setComing((all) => all.filter((c) => !mine.has(c.key))));
-      const [only] = cards;
-      undo.push({ ids, done, surface, late: true, back: () => run(() => client.call("remove", { threadId, ids })) }, `${cards.length === 1 && only ? `${only.name} is` : count(cards.length)} on the canvas. ${rest}`.trim());
-      await done;
-    } finally {
-      ready();
-      release();
-    }
-  }, [client, threadId, folder, flow, touch, setNodes, run, undo, offerSave, say, fail, uploadUrl]);
+      if (stop.signal.aborted) return false;
+      const rest = [
+        ...refused.slice(0, 2), ...(refused.length > 2 ? [`${refused.length - 2} more cannot be shown.`] : []),
+        ...(files.length > FILES_MAX ? [`Only the first ${FILES_MAX} files were taken.`] : []),
+      ].join(" ");
+      if (!taken.length) {
+        say(rest);
+        return false;
+      }
+      const there = [...flow.getNodes().map((n) => n.position), ...now.current.filter((c) => c.surface === surface)];
+      const places = placesFor(taken.map((t) => cardSize(t.kind, t.pixels)), at, there);
+      const cards = taken.map((t, i) => ({ ...t, place: places[i] as Box, key: crypto.randomUUID() as string }));
+      setComing((all) => [...all, ...cards.map(({ key, name, place }) => ({ key, name, ...place, part: 0, surface }))]);
+      // The files are the new subject of the message. What the user marks meanwhile stays.
+      setNodes((prev) => prev.map((n) => (n.selected ? { ...n, selected: false } : n)));
+      const added: string[] = [];
+      let why: unknown, offline = false;
+      // One after another: a slow connection shows the first card sooner, and a bad file does not stop the others.
+      for (const { file, name, pixels, place, key } of cards) {
+        try {
+          if (offline) lost.push(file);
+          else if (!stop.signal.aborted) {
+            const sent = await upload(file, uploadUrl, (part) => setComing((all) => all.map((c) => (c.key === key ? { ...c, part } : c))), stop.signal).catch((e) => {
+              offline = true;
+              throw e;
+            });
+            await run(async () => {
+              const made = await client.call("addFile", { threadId, parent: surface, upload: sent, name, size: file.size, ...place, ...(pixels ? { pixels } : {}) });
+              ids.push(made.id);
+              added.push(name);
+              return made.snapshot;
+            });
+          }
+        } catch (e) {
+          if (!stop.signal.aborted) lost.push(file);
+          why ??= e;
+        }
+        setComing((all) => all.filter((c) => c.key !== key));
+      }
+      // Not the error banner: the next snapshot clears it, and one comes with every card.
+      const bad = lost.length ? `${named(lost.map((f) => f.name))} ${lost.length === 1 ? "was" : "were"} not added: ${why instanceof Error ? why.message : why}` : "";
+      if (!ids.length) {
+        const text = `${bad} ${rest}`.trim();
+        if (offline) say(text, "Try again", () => latest.current.add(lost, at));
+        else if (bad) say(text);
+        return false;
+      }
+      notice = [`${named(added)} ${ids.length === 1 ? "is" : "are"} on the canvas.`, bad, rest].filter(Boolean).join(" ");
+      if (folder.current === surface) setNodes((prev) => (prev.some((n) => n.selected) ? prev : prev.map((n) => (ids.includes(n.id) ? { ...n, selected: true } : n))));
+      return true;
+    };
+    const done = bring().catch(fail("The files were not added"));
+    // The message to the agent waits for the files, so that it hears about them.
+    const release = offerSave("files", () => done.then(() => !lost.length));
+    void done.then(release);
+    undo.push({ ids, done, surface, late: true, stop: () => stop.abort(), back: () => run(() => client.call("remove", { threadId, ids })) }, () => notice);
+  }, [client, threadId, folder, flow, touch, setNodes, setComing, run, undo, offerSave, say, fail, uploadUrl]);
 
   // The browser gives pasted files only with the key itself.
   const latest = useRef({ add, off, middle });
@@ -118,7 +154,7 @@ export function useFiles({ client, threadId, folder, off, root, middle, touch, s
       if ((target as Element).closest(".p-dock")) return;
       e.preventDefault();
       e.stopPropagation();
-      void latest.current.add(files, latest.current.middle(), true);
+      latest.current.add(files, latest.current.middle(), true);
     }, options);
     return () => controller.abort();
   }, [root]);
@@ -129,7 +165,7 @@ export function useFiles({ client, threadId, folder, off, root, middle, touch, s
     input.type = "file";
     input.multiple = true;
     input.accept = Object.values(MIME).flatMap(Object.keys).join();
-    input.onchange = () => void add(Array.from(input.files ?? []), to);
+    input.onchange = () => add(Array.from(input.files ?? []), to);
     input.click();
   }, [add]);
   /** From the menu the page can ask only for a picture, not for a copied file. */
@@ -198,7 +234,7 @@ export function FileDrop({ root, off, add }: { root: RefObject<HTMLElement | nul
     el.addEventListener("dragleave", (e) => { if (!(e.relatedTarget instanceof Node && el.contains(e.relatedTarget))) setOver(null); }, options);
     el.addEventListener("drop", (e) => {
       setOver(null);
-      if (mine(e)) void latest.current.add(Array.from(e.dataTransfer?.files ?? []), flow.screenToFlowPosition({ x: e.clientX, y: e.clientY }));
+      if (mine(e)) latest.current.add(Array.from(e.dataTransfer?.files ?? []), flow.screenToFlowPosition({ x: e.clientX, y: e.clientY }));
     }, options);
     return () => controller.abort();
   }, [root, flow]);

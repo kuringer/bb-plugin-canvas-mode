@@ -15,7 +15,7 @@ type Options = {
   /** The older version the user looks at. */
   viewing: { id: string; n: number } | undefined;
   comments: ReturnType<typeof useAnnotations>;
-  /** Notes with a text that may not be saved yet. */
+  /** Notes with a text that may not be saved yet, files on their way. */
   saveNotes(): Promise<boolean>;
   /** Waits for the arrows, false = one was not saved. */
   links(): Promise<boolean>;
@@ -35,9 +35,9 @@ export function useSubmit({ client, threadId, folder, ids, viewing, comments, sa
     const saved = comments.flush();
     if (previous && !await previous) throw new Error("Check the previous message before sending again.");
     if (!await saved) throw new Error("The comment was not saved. Try to send it again.");
-    // A note the user has just written belongs to this message.
+    // A note the user has just written and a file on its way belong to this message.
     if (!await saveNotes()) {
-      throw new Error("The note was not saved. Try to send it again.");
+      throw new Error("A note or a file was not saved. Try to send it again.");
     }
     if (!await links()) throw new Error("The arrow was not saved. Try to send it again.");
     const selected = request === "now" ? [] : ids;

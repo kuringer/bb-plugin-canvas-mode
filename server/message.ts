@@ -44,10 +44,11 @@ export function canvasContext({ selected, open, looking, changes, all, drafts }:
     return `- ${artifact.id} (rev ${artifact.rev})${near ? ` near ${near.id} ${oneLine(near.title)}` : ""}${mixed ? `, ${AUTHOR.both}` : ""}${since}:${quote(text)}`;
   };
   section("The user's notes, new or changed since the last message:", changes.notes.map(written));
-  section("Files the user put on the canvas (look at a picture with canvas_mode_read or open its file, which is on the machine bb runs on):",
-    changes.files.map((a) => `- ${name(a)}, file ${oneLine((JSON.parse(a.content) as MediaContent).source)}`));
+  const version = (a: Artifact) => (a.kept ? `. Version ${a.n} is on the canvas now` : "");
+  section("Files the user put on the canvas (look at a picture with canvas_mode_read or open its file, which is on the machine bb runs on; it is the only copy, never change it, work on your own copy):",
+    changes.files.map((a) => `- ${name(a)}, file ${oneLine((JSON.parse(a.content) as MediaContent).source)}${version(a)}`));
   section("Deleted by the user (do not create them again):", changes.deleted.map((a) => `- ${name(a)}`));
-  section("Put back on the canvas by the user:", changes.restored.map((a) => `- ${name(a)}${a.kept ? `. Version ${a.n} is on the canvas now` : ""}`));
+  section("Put back on the canvas by the user:", changes.restored.map((a) => `- ${name(a)}${version(a)}`));
   const arrow = ({ from, to, label, madeBy }: Link) => `- ${from} -> ${to}${label ? `, ${madeBy === "user" ? "on it" : "on it, words of the agent"}: ${oneLine(label)}` : ""}`;
   section("Arrows the user drew between artifacts or changed (from -> to):", changes.links.drawn.map(arrow));
   section("Arrows removed by the user (do not draw them again):", changes.links.removed.map(arrow));

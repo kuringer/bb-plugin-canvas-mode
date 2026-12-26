@@ -1,10 +1,11 @@
 // Files the user puts on the canvas: upload in parts, cards, what the agent reads about them.
 import { randomUUID } from "node:crypto";
-import { readdir, stat, writeFile } from "node:fs/promises";
+import { readdir, stat, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, it } from "vitest";
+import { makeThreadResponse } from "@get-bb/plugin-sdk/testing";
+import { expect, it, vi } from "vitest";
 import { cardSize, kindOf } from "../shared/files";
-import { type CanvasHost, host } from "./fixture";
+import { type CanvasHost, card, host } from "./fixture";
 import { PNG, T } from "./host";
 
 const send = (h: CanvasHost, id: string, at: number, body: Buffer) =>
@@ -15,18 +16,19 @@ const upload = async (h: CanvasHost, bytes = PNG) => {
   return id;
 };
 const at = { x: 10, y: 20, w: 200, h: 136 };
-const add = (h: CanvasHost, files: { upload: string; name: string; pixels?: { w: number; h: number } }[]) =>
-  h.rpc<{ ids: string[] }>("addFiles", { parent: null, files: files.map((f) => ({ ...f, ...at })) });
+const add = (h: CanvasHost, file: { upload: string; name: string; size?: number; pixels?: { w: number; h: number }; parent?: string }) =>
+  h.rpc<{ id: string }>("addFile", { parent: null, size: PNG.length, ...at, ...file });
 const files = async (h: CanvasHost) => (await readdir(h.dir())).filter((f) => /^incoming-|\.(png|mp4)$/.test(f));
 
-it("puts together the parts of a file, also when one comes twice", async () => {
+it("puts together the parts of a file, also when one comes twice or late", async () => {
   const h = await host();
   const id = randomUUID();
   expect((await send(h, id, 4, PNG.subarray(4))).status).toBe(409);
   await send(h, id, 0, PNG.subarray(0, 4));
   await send(h, id, 4, PNG.subarray(4));
   expect(await (await send(h, id, 4, PNG.subarray(4))).json()).toEqual({ size: PNG.length });
-  await add(h, [{ upload: id, name: "Shot.PNG" }]);
+  await send(h, id, 0, PNG.subarray(0, 4));
+  await add(h, { upload: id, name: "Shot.PNG" });
   const a = await h.only();
   expect(a).toMatchObject({ kind: "image", title: "Shot.PNG", ...at, createdBy: "user", placedBy: "user", writtenBy: "user" });
   const { file, source } = JSON.parse(a.content) as { file: string; source: string };
@@ -41,13 +43,83 @@ it("refuses a path in place of an id", async () => {
   expect((await send(h, randomUUID(), -1, PNG)).status).toBe(400);
 });
 
-it("adds all files or none and leaves nothing behind", async () => {
+it("refuses what is not whole or not what its name says and leaves nothing behind", async () => {
   const h = await host();
-  const good = await upload(h), fake = await upload(h, Buffer.from("<svg/>")), rest = await upload(h);
-  await expect(add(h, [{ upload: good, name: "a.png" }, { upload: fake, name: "b.png" }, { upload: rest, name: "c.png" }])).rejects.toThrow("not what its name says");
-  await expect(add(h, [{ upload: await upload(h), name: "a.svg" }])).rejects.toThrow("not a picture");
+  const fake = Buffer.from("<svg/>");
+  await expect(add(h, { upload: await upload(h, fake), size: fake.length, name: "b.png" })).rejects.toThrow("not what its name says");
+  await expect(add(h, { upload: await upload(h), name: "a.svg" })).rejects.toThrow("not a picture");
+  await expect(add(h, { upload: await upload(h, PNG.subarray(0, 5)), name: "a.png" })).rejects.toThrow("did not arrive");
+  await expect(add(h, { upload: randomUUID(), name: "a.png" })).rejects.toThrow("did not arrive");
   expect((await h.canvas()).artifacts).toEqual([]);
   expect(await files(h)).toEqual([]);
+});
+
+it("gives the agent a picture under the type of its bytes, not of its name", async () => {
+  const h = await host();
+  const jpg = Buffer.from("ffd8ffe000104a46494600", "hex");
+  const { id } = await add(h, { upload: await upload(h, jpg), size: jpg.length, name: "photo.png", pixels: { w: 800, h: 600 } });
+  const read = await h.harness.behavior.callAgentTool("canvas_mode_read", { ids: [id] }, { threadId: T }) as { content: object[] };
+  expect(read.content).toContainEqual({ type: "image", data: jpg.toString("base64"), mimeType: "image/jpeg" });
+});
+
+it("puts the file on the canvas when its folder is gone meanwhile", async () => {
+  const h = await host();
+  const folder = await card(h, "Photos", { folder: true });
+  await h.rpc("remove", { ids: [folder] });
+  await add(h, { upload: await upload(h), name: "a.png", parent: folder });
+  expect(await h.only()).toMatchObject({ title: "a.png", parent: null });
+});
+
+it("tells about a file whose folder was in the trash during a message", async () => {
+  const h = await host();
+  const folder = await card(h, "Photos", { folder: true });
+  await add(h, { upload: await upload(h), name: "missed.png", parent: folder });
+  await h.rpc("remove", { ids: [folder] });
+  const { text, version } = await h.compose();
+  expect(text).not.toContain("missed.png");
+  await h.rpc("sent", { version, selected: [] });
+  await h.rpc("restore", { ids: [folder] });
+  expect((await h.compose()).text).toContain("missed.png");
+});
+
+it("does not bring back a deleted thread", async () => {
+  const h = await host();
+  await h.compose();
+  const id = await upload(h);
+  await h.harness.behavior.emitThreadEvent("thread.deleted", { thread: makeThreadResponse({ id: T }) });
+  await expect(add(h, { upload: id, name: "a.png" })).rejects.toThrow("The thread is deleted");
+  expect(h.rows("SELECT id FROM artifacts")).toEqual([]);
+  expect(await files(h)).toEqual([]);
+});
+
+it("keeps the file of a card when only the answer fails, drops it when the card fails", async () => {
+  const h = await host();
+  const prepare = h.db.prepare.bind(h.db);
+  const breakAt = (part: string, nth: number) => {
+    let seen = 0;
+    const spy = vi.spyOn(h.db, "prepare").mockImplementation((sql) => {
+      if (!sql.includes(part) || ++seen < nth) return prepare(sql);
+      spy.mockRestore();
+      throw new Error("broken");
+    });
+  };
+  const [first, second] = [await upload(h), await upload(h)];
+  breakAt("INSERT INTO artifacts", 1);
+  await expect(add(h, { upload: first, name: "a.png" })).rejects.toThrow("broken");
+  expect(await files(h)).toEqual([`incoming-${second}`]);
+  // The first read looks for the folder, the second one makes the answer.
+  breakAt("ORDER BY created_at, rowid", 2);
+  await expect(add(h, { upload: second, name: "b.png" })).rejects.toThrow("broken");
+  expect(await files(h)).toEqual([(JSON.parse((await h.only()).content) as { file: string }).file]);
+});
+
+it("clears an upload nobody goes on with", async () => {
+  const h = await host();
+  const [old, fresh] = [await upload(h), await upload(h)];
+  const past = new Date(Date.now() - 2 * 3_600_000);
+  await utimes(join(h.dir(), `incoming-${old}`), past, past);
+  const next = await upload(h);
+  await expect.poll(async () => (await files(h)).sort()).toEqual([`incoming-${fresh}`, `incoming-${next}`].sort());
 });
 
 it("clears uploads that never became a card at the next start", async () => {
@@ -62,7 +134,7 @@ it("clears uploads that never became a card at the next start", async () => {
 
 it("tells the agent once and shows it the picture", async () => {
   const h = await host();
-  const { ids: [id = ""] } = await add(h, [{ upload: await upload(h), name: "Shot.png", pixels: { w: 800, h: 600 } }]);
+  const { id } = await add(h, { upload: await upload(h), name: "Shot.png", pixels: { w: 800, h: 600 } });
   const { text, version } = await h.compose();
   expect(text).toContain("Files the user put on the canvas");
   expect(text).toContain(`${id} `);
@@ -77,18 +149,21 @@ it("tells the agent once and shows it the picture", async () => {
 
 it("does not put a picture into the thread that a model would refuse", async () => {
   const h = await host();
-  const { ids } = await add(h, [{ upload: await upload(h), name: "Wide.png", pixels: { w: 9000, h: 600 } }]);
-  expect((await h.tool("canvas_mode_read", { ids })).text).toContain(`Not shown here: the pictures of ${ids[0]}. Open the file`);
+  const { id } = await add(h, { upload: await upload(h), name: "Wide.png", pixels: { w: 9000, h: 600 } });
+  expect((await h.tool("canvas_mode_read", { ids: [id] })).text).toContain(`Not shown here: the pictures of ${id}. Open the file`);
 });
 
 it("keeps the user's file as a version when the agent replaces it, without passing it for words", async () => {
   const h = await host();
-  await add(h, [{ upload: await upload(h), name: "Shot.png" }]);
+  await add(h, { upload: await upload(h), name: "Shot.png" });
   const a = await h.only();
   const other = join(h.dir(), "other.png");
   await writeFile(other, Buffer.concat([PNG, Buffer.from("x")]));
   expect((await h.tool("canvas_mode_update", { id: a.id, rev: a.rev, image: other })).error).toBe(false);
   expect(await h.only()).toMatchObject({ writtenBy: "agent", kept: 1 });
+  const { text } = await h.compose();
+  expect(text).toMatch(/Files the user put on the canvas[^\n]*\n.*Version 2 is on the canvas now/);
+  expect(text).not.toContain("Put back on the canvas");
   await h.rpc("revert", { id: a.id, rev: 2, n: 1 });
   expect(await h.only()).toMatchObject({ writtenBy: "user", content: a.content });
   expect((await h.compose()).text).not.toContain("notes, new or changed");

@@ -58,16 +58,20 @@ export default function plugin(bb: BbPluginApi) {
       store.enable(threadId);
       return store.create(threadId, { kind: "note", title: "Note", content: text, x, y, parent }, "user");
     },
-    async addFiles({ threadId, known, parent, files }) {
-      const stored = await media.adopt(files);
+    async addFile({ threadId, known, parent, upload, name, size, pixels, ...place }) {
+      const stored = await media.adopt({ upload, name, size, pixels });
+      let id: string;
       try {
         store.enable(threadId);
-        const ids = store.addFiles(threadId, files.map(({ name, x, y, w, h }, i) => ({ ...stored[i] as typeof stored[0], title: name.slice(0, TITLE_MAX), parent, x, y, w, h })));
-        return { ids, snapshot: store.snapshot(threadId, known) };
+        // The folder may have gone while the file was on its way.
+        const inside = store.live(threadId).some((a) => a.id === parent && a.kind === "folder");
+        id = store.create(threadId, { ...stored, ...place, title: name.slice(0, TITLE_MAX), parent: inside ? parent : null }, "user").id;
       } catch (e) {
-        await media.drop(stored);
+        await media.drop([stored]);
         throw e;
       }
+      // Out of the try: the card owns the file now.
+      return { id, snapshot: store.snapshot(threadId, known) };
     },
     saveNote: ({ threadId, id, baseRev, text }) => store.saveNote(threadId, id, baseRev, text),
     remove: shown(({ threadId, ids }) => store.remove(threadId, ids, "user")),

@@ -63,7 +63,7 @@ export async function sortOut(files: readonly File[], pasted: boolean) {
 }
 
 /** Sends the file in parts and answers its id. `url` = the address for a part that starts at `at`. */
-export async function upload(file: File, url: (id: string, at: number) => string, progress: (part: number) => void): Promise<string> {
+export async function upload(file: File, url: (id: string, at: number) => string, progress: (part: number) => void, signal: AbortSignal): Promise<string> {
   const id = crypto.randomUUID();
   let at = 0;
   do {
@@ -71,11 +71,11 @@ export async function upload(file: File, url: (id: string, at: number) => string
     for (let left = TRIES - 1; ; left--) {
       try {
         // bb takes only this content type from a page, the body are the plain bytes.
-        const answer = await fetch(url(id, at), { method: "POST", body, headers: { "content-type": "application/json" } });
+        const answer = await fetch(url(id, at), { method: "POST", body, headers: { "content-type": "application/json" }, signal });
         if (!answer.ok) throw new Error(`the upload stopped (${answer.status})`);
         break;
       } catch (e) {
-        if (left <= 0) throw e;
+        if (left <= 0 || signal.aborted) throw e;
         await new Promise((done) => window.setTimeout(done, 500));
       }
     }

@@ -2,7 +2,6 @@
 import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { COMMENT_COUNT, commentSchema, draftSchema } from "./comments";
-import { FILES_MAX } from "./files";
 import { KINDS, LABEL_MAX, NOTE_MAX, type Snapshot, TITLE_MAX, type Trashed, type Turn, type Version } from "./model";
 
 const threadId = z.string().min(1).max(64);
@@ -48,10 +47,10 @@ export const contract = defineRpcContract({
   revert: { input: canvas.extend({ id: cardId, n, rev: z.int().optional() }), output: snapshot },
   layout: { input: z.object({ threadId, items: z.array(z.object({ id: z.string(), x: at.optional(), y: at.optional(), w: at.optional(), h: at.optional() })).max(MANY) }), output: version },
   addNote: { input: z.object({ threadId, text: z.string().max(NOTE_MAX), x: at, y: at, parent: cardId.nullable().optional() }), output: artifact },
-  /** Files the page has uploaded (`POST /upload`) become cards, all or none. `ids` in their order. */
-  addFiles: {
-    input: canvas.extend({ parent: cardId.nullable(), files: z.array(z.object({ upload: z.uuid(), name: z.string().max(255), pixels: z.object({ w: z.int().positive(), h: z.int().positive() }).optional(), x: at, y: at, w: at, h: at })).min(1).max(FILES_MAX) }),
-    output: z.object({ ids, snapshot }),
+  /** A file the page has uploaded (`POST /upload`) becomes a card. */
+  addFile: {
+    input: canvas.extend({ parent: cardId.nullable(), upload: z.uuid(), name: z.string().max(255), size: z.int().nonnegative(), pixels: z.object({ w: z.int().positive(), h: z.int().positive() }).optional(), x: at, y: at, w: at, h: at }),
+    output: z.object({ id: cardId, snapshot }),
   },
   saveNote: { input: z.object({ threadId, id: z.string(), baseRev: z.number(), text: z.string().max(NOTE_MAX) }), output: artifact },
   remove: { input: canvas.extend({ ids }), output: snapshot },

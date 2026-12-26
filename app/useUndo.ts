@@ -13,6 +13,8 @@ type Step = {
   version?: boolean;
   /** The notice waits for the server: the change is not there before. */
   late?: boolean;
+  /** Ends a change still on its way, so the undo does not wait for all of it. */
+  stop?(): void;
 };
 const STEPS = 100;
 /** The server understood and said no (the card is deleted, its folder is gone): it would say no again. */
@@ -39,6 +41,7 @@ export function useUndo({ say, fail, show }: {
   const undo = useCallback(function take(step: Step | undefined = steps.current.at(-1)) {
     if (!step || !steps.current.includes(step)) return;
     steps.current = steps.current.filter((s) => s !== step);
+    step.stop?.();
     const since = broken.current;
     queue.current = queue.current.then(async () => {
       if (since !== broken.current) return giveBack(step);
@@ -56,11 +59,11 @@ export function useUndo({ say, fail, show }: {
       }
     });
   }, [say, fail, show, giveBack]);
-  const push = useCallback((step: Step, notice?: string) => {
+  const push = useCallback((step: Step, notice?: string | (() => string)) => {
     order.current.set(step, ++count.current);
     steps.current = [...steps.current, step].slice(-STEPS);
     void step.done.then((ok) => { if (!ok) steps.current = steps.current.filter((s) => s !== step); });
-    const tell = () => { if (notice && steps.current.includes(step)) say(notice, "Undo", () => void undo(step)); };
+    const tell = () => { if (notice && steps.current.includes(step)) say(typeof notice === "string" ? notice : notice(), "Undo", () => void undo(step)); };
     if (step.late) void step.done.then(tell);
     else tell();
   }, [say, undo]);
