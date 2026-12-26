@@ -24,3 +24,29 @@ it("upgrades a 0.4.1 canvas without treating older edits as renames or empty not
   store.forget(T);
   expect(db.prepare("SELECT * FROM pending_deletions").all()).toEqual([]);
 });
+
+it("upgrades existing pins and requests the reply tool only for enabled sessions", () => {
+  const { bb, harness } = createFakePluginHost({ pluginId: "canvas-mode" });
+  onTestFinished(() => harness.lifecycle.dispose());
+  const db = bb.storage.database();
+  bb.storage.migrate(db, MIGRATIONS.slice(0, MIGRATIONS.indexOf("ALTER TABLE comments ADD COLUMN reply TEXT")));
+  db.prepare("INSERT INTO canvases (thread_id, enabled, version) VALUES (?, 1, 8), ('other', 0, 0)").run(T);
+  db.prepare(`INSERT INTO artifacts (thread_id, id, kind, title, content, placed_by, created_by, x, y, w, h, created_at, updated_at)
+    VALUES (?, 'old', 'note', 'Note', 'Test', 'user', 'user', 0, 0, 220, 96, 1, 1)`).run(T);
+  const anchor = JSON.stringify({ kind: "note", label: "Note", key: "note", quote: "Test", x: 0, y: 0, rev: 1 });
+  for (const [i, state] of ["done", "draft", "working", "queued"].entries()) {
+    db.prepare(`INSERT INTO comments (thread_id, artifact_id, n, seq, anchor, text, state, changed, queue_id)
+      VALUES (?, 'old', ?, 5, ?, 'Edit', ?, ?, ?)`).run(T, i + 1, anchor, state, state === "done" ? 1 : 0, state === "queued" ? "q" : null);
+  }
+  const store = openStore(bb, () => {});
+  expect(store.needsReload(T)).toBe(true);
+  expect(store.needsReload("other")).toBe(false);
+  store.clearAllWorking();
+  expect(store.snapshot(T).comments).toMatchObject([
+    { n: 1, state: "done", changed: true, reply: null, seen: false },
+    { n: 2, state: "draft", reply: null },
+    { n: 3, state: "draft", reply: null },
+    { n: 4, state: "queued", reply: null },
+  ]);
+  expect(store.queued(T)).toEqual(["q"]);
+});

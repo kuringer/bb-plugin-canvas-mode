@@ -12,10 +12,11 @@ describe("canvas mode", () => {
     await h.rpc("open");
     expect(await toolsOf(h)).toEqual([]);
     await h.compose();
-    expect(await toolsOf(h)).toHaveLength(6);
+    expect(await toolsOf(h)).toHaveLength(7);
+    expect(await toolsOf(h)).toContain("canvas_mode_reply");
     expect(await toolsOf(h, "thr_other")).toEqual([]);
     await h.rpc("addNote", { threadId: "thr_other", text: "a", x: 0, y: 0 });
-    expect(await toolsOf(h, "thr_other")).toHaveLength(6);
+    expect(await toolsOf(h, "thr_other")).toHaveLength(7);
   });
 
   it("the agent session restarts once, right before the first turn of the canvas and at no other time", async () => {

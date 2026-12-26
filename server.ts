@@ -74,6 +74,7 @@ export default function plugin(bb: BbPluginApi) {
       return { ids: gone.map((a) => a.id), snapshot: store.snapshot(threadId, known) };
     },
     putComment: shown(({ threadId, draft, edit }) => store.putComment(threadId, draft, edit)),
+    seenComment: shown(({ threadId, id, seq }) => store.seenComment(threadId, id, seq)),
     dropComment: shown(({ threadId, id, seq }) => store.dropComment(threadId, id, seq)),
     compose({ threadId, selected, folder, locations }) {
       // Before the message goes out: the turn it starts needs the tools it talks about.
@@ -88,7 +89,8 @@ export default function plugin(bb: BbPluginApi) {
           at.quote === c.anchor.quote && (at.rev === c.anchor.rev || at.quote.trim())
           ? { ...c, anchor: at } : c;
       });
-      return { text: canvasContext({ selected: all.filter((a) => selected.includes(a.id)), open: all.find((a) => a.id === folder), changes, all, drafts }), version: changes.version, comments: drafts.map((c) => c.id) };
+      const visible = drafts.map((c) => `Comment ${c.n}: ${c.text.replace(/[\r\n\u2028\u2029]+/g, " ")}`).join("\n");
+      return { visible, text: canvasContext({ selected: all.filter((a) => selected.includes(a.id)), open: all.find((a) => a.id === folder), changes, all, drafts }), version: changes.version, comments: drafts.map((c) => c.id) };
     },
     async sent({ known, ...receipt }) {
       await messages.receipt(receipt);
