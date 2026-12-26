@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-canvas-mode",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Turn a thread into a canvas: the agent lays out pages, charts and texts side by side, and you comment on the exact part to change.",
   "license": "MIT",
   "author": "Andrej Kostal (https://github.com/kuringer)",
