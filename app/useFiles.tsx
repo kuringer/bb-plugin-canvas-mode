@@ -6,7 +6,7 @@ import type { Box } from "../shared/model";
 import type { CardActions } from "./ArtifactCard";
 import { type Client, useHost } from "./host";
 import type { ArtifactNode } from "./nodes";
-import { sortOut, upload } from "./upload";
+import { inTime, NoAnswer, sortOut, upload } from "./upload";
 import { takesLetter } from "./useCanvasKeys";
 import type { usePlaces } from "./usePlaces";
 import { refused as saidNo, type useUndo } from "./useUndo";
@@ -37,6 +37,11 @@ const GAP = 20;
 const STEP = 24;
 /** "a.png", "3 files". */
 const named = (names: readonly string[]) => (names.length === 1 ? names[0] : `${names.length} files`);
+type Lost = { file: File; why: unknown };
+const notAdded = (lost: readonly Lost[]) => {
+  const why = lost[0]?.why;
+  return lost.length ? `${named(lost.map((l) => l.file.name))} ${lost.length === 1 ? "was" : "were"} not added: ${`${why instanceof Error ? why.message : why}`.replace(/\.$/, "")}.` : "";
+};
 
 /** Places for cards of these sizes: rows as wide as high, the first card in the middle of `at`. */
 function placesFor(sizes: readonly { w: number; h: number }[], at: Point, taken: readonly Point[]): Box[] {
@@ -72,7 +77,7 @@ export function useFiles({ client, threadId, folder, off, root, middle, touch, s
     touch();
     const stop = new AbortController();
     const ids: string[] = [];
-    const lost: File[] = [];
+    const lost: Lost[] = [];
     let notice = "";
     const bring = async () => {
       const { taken, refused } = await sortOut(files.slice(0, FILES_MAX), pasted);
@@ -92,32 +97,38 @@ export function useFiles({ client, threadId, folder, off, root, middle, touch, s
       // The files are the new subject of the message. What the user marks meanwhile stays.
       setNodes((prev) => prev.map((n) => (n.selected ? { ...n, selected: false } : n)));
       const added: string[] = [];
-      let why: unknown;
+      /** Files in a row without any answer: 2 of them, or 1 long silence, and the connection is gone. The rest would only hold the message. */
+      let silent = 0;
       // One after another: a slow connection shows the first card sooner, and a bad file does not stop the others.
       for (const { file, name, pixels, place, key } of cards) {
         if (stop.signal.aborted) break;
         try {
+          if (silent > 1) throw lost.at(-1)?.why;
           const sent = await upload(file, uploadUrl, (part) => setComing((all) => all.map((c) => (c.key === key ? { ...c, part } : c))), stop.signal);
           await run(async () => {
-            const made = await client.call("addFile", { threadId, parent: surface, upload: sent, name, size: file.size, ...place, ...(pixels ? { pixels } : {}) });
+            const made = await inTime(() => client.call("addFile", { threadId, parent: surface, upload: sent, name, size: file.size, ...place, ...(pixels ? { pixels } : {}) }));
             ids.push(made.id);
             added.push(name);
             return made.snapshot;
           });
+          silent = 0;
         } catch (e) {
-          if (!stop.signal.aborted) lost.push(file);
-          why ??= e;
+          if (!stop.signal.aborted) lost.push({ file, why: e });
+          silent = e instanceof NoAnswer ? 2 : e instanceof TypeError ? silent + 1 : 0;
         }
         setComing((all) => all.filter((c) => c.key !== key));
       }
       // Those an undo has stopped.
       setComing((all) => all.filter((c) => !cards.some((card) => card.key === c.key)));
       // Not the error banner: the next snapshot clears it, and one comes with every card.
-      const bad = lost.length ? `${named(lost.map((f) => f.name))} ${lost.length === 1 ? "was" : "were"} not added: ${why instanceof Error ? why.message : why}` : "";
+      const again = lost.filter((l) => !saidNo(l.why));
+      const bad = [notAdded(lost.filter((l) => !again.includes(l))), notAdded(again)].filter(Boolean).join(" ");
       if (!ids.length) {
+        // The user took the drop back: nothing of it is news.
+        if (stop.signal.aborted) return false;
         const text = `${bad} ${rest}`.trim();
-        if (bad && !saidNo(why)) say(text, "Try again", () => latest.current.add(lost, at, pasted, surface));
-        else if (bad) say(text);
+        if (again.length) say(text, "Try again", () => latest.current.add(again.map((l) => l.file), at, pasted, surface));
+        else say(text);
         return false;
       }
       notice = [`${named(added)} ${ids.length === 1 ? "is" : "are"} on the canvas.`, bad, rest].filter(Boolean).join(" ");
@@ -126,7 +137,7 @@ export function useFiles({ client, threadId, folder, off, root, middle, touch, s
     };
     const done = bring().catch(fail("The files were not added"));
     // The message to the agent waits for the files, so that it hears about them.
-    const release = offerSave("files", () => done.then(() => !lost.length));
+    const release = offerSave("files", () => done.then(() => stop.signal.aborted || !lost.length));
     void done.then(release);
     undo.push({ ids, done, surface, late: true, stop: () => stop.abort(), back: () => run(() => client.call("remove", { threadId, ids })) }, () => notice);
   }, [client, threadId, folder, flow, touch, setNodes, setComing, run, undo, offerSave, say, fail, uploadUrl]);

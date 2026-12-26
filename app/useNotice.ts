@@ -1,5 +1,5 @@
 // The short notice above the composer with at most 1 action (undo, try again, show a card) and the error banner.
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Artifact } from "../shared/model";
 import type { Notice } from "./Dock";
 
@@ -20,21 +20,19 @@ export function useNotice() {
 
 export function useFailure() {
   const [error, setError] = useState<string | null>(null);
-  const until = useRef(0);
+  const timer = useRef(0);
+  /** The next snapshot may clear it, and nothing else does. */
+  const wasRead = useCallback(() => { window.clearTimeout(timer.current); timer.current = 0; }, []);
+  useEffect(() => wasRead, [wasRead]);
   /** Answers false, so that a save can end with it: `.then(() => true, fail("..."))`. */
   const fail = useCallback((what: string) => (e: unknown) => {
+    wasRead();
     setError(`${what}: ${e instanceof Error ? e.message : String(e)}`);
-    until.current = Date.now() + NOTICE_MS;
+    timer.current = window.setTimeout(() => { timer.current = 0; setError(null); }, NOTICE_MS);
     return false;
-  }, []);
-  /** The next snapshot may clear it at once. */
-  const wasRead = useCallback(() => { until.current = 0; }, []);
-  /** For every snapshot. One about something else often comes right after the error, then it waits. */
-  const clearRead = useCallback(() => {
-    const end = until.current, left = end - Date.now();
-    if (left <= 0) setError(null);
-    else window.setTimeout(() => { if (until.current === end) setError(null); }, left);
-  }, []);
+  }, [wasRead]);
+  /** For every snapshot. One about something else often comes right after the error, then it stays. */
+  const clearRead = useCallback(() => { if (!timer.current) setError(null); }, []);
   return { error, fail, wasRead, clearRead };
 }
 

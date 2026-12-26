@@ -89,12 +89,13 @@ export function registerTools(bb: BbPluginApi, store: Store, media: MediaFiles) 
     return pictures.length ? { content: [{ type: "text", text }, ...pictures] } : text;
   };
   /** Refusals go back to the agent as a tool error with the reason; anything else is a real crash and bb logs it. */
-  const run = async (work: () => Reply | Promise<Reply>) => {
+  const run = async (threadId: string, work: () => Reply | Promise<Reply>) => {
     try {
       return await work();
     } catch (e) {
       if (!(e instanceof CanvasError)) throw e;
-      const text = e instanceof MissingArtifact ? `${e.message} For a list call canvas_mode_read without ids.` : e.message;
+      const hint = store.hasAllTools(threadId) ? "For a list call canvas_mode_read without ids." : "Use the id of an artifact you made in this thread.";
+      const text = e instanceof MissingArtifact ? `${e.message} ${hint}` : e.message;
       return { content: [{ type: "text" as const, text }], isError: true };
     }
   };
@@ -106,7 +107,7 @@ export function registerTools(bb: BbPluginApi, store: Store, media: MediaFiles) 
     parameters: z.object({ ids: z.array(id).max(20).optional(), version: z.int().positive().optional().describe("Read a kept version of 1 artifact instead of its current content."), offset: z.number().int().min(0).optional().describe("Read on from this character: of the content with 1 id, of the list without ids.") }),
     presentation: present("Reading the canvas", "Read the canvas"),
     execute: ({ ids, offset, version }, { threadId }) =>
-      run(async () => {
+      run(threadId, async () => {
         if (version !== undefined && ids?.length !== 1) throw new CanvasError("version works with 1 id.");
         const heading = (a: Artifact) => line(a, a.kept ? store.kept(a) : [], version);
         // Not all of them have to fit in.
@@ -139,7 +140,7 @@ export function registerTools(bb: BbPluginApi, store: Store, media: MediaFiles) 
     }),
     presentation: present("Creating an artifact", "Added an artifact to the canvas"),
     execute: ({ name: title, x, y, w, h, folder, in: parent, ...input }, { threadId, signal }) =>
-      run(async () => {
+      run(threadId, async () => {
         if ((x === undefined) !== (y === undefined)) throw new CanvasError("Give both x and y or neither.");
         const field = onlyField(input);
         if (folder) {
@@ -168,7 +169,7 @@ export function registerTools(bb: BbPluginApi, store: Store, media: MediaFiles) 
     }),
     presentation: present("Changing an artifact", "Changed an artifact"),
     execute: ({ id: target, rev, name: title, edits, version, ...input }, { threadId, signal }) =>
-      run(async () => {
+      run(threadId, async () => {
         const now = store.get(threadId, target, rev);
         const field = onlyField(input);
         if (version !== undefined && (field || edits)) throw new CanvasError("Give version without content or edits.");
@@ -193,7 +194,7 @@ export function registerTools(bb: BbPluginApi, store: Store, media: MediaFiles) 
     parameters: z.object({ items: z.array(z.object({ id, in: id.optional().describe("Id of a folder, or \"canvas\" to take the card out of its folder."), x: coord.optional(), y: coord.optional(), w: side.optional(), h: side.optional() })).min(1).max(50) }),
     presentation: present("Moving artifacts", "Moved artifacts"),
     execute: ({ items }, { threadId }) =>
-      run(() => {
+      run(threadId, () => {
         store.layout(threadId, items.map(({ in: to, ...item }) => ({ ...item, parent: to === "canvas" ? null : to })), "agent");
         return items.map((i) => line(store.get(threadId, i.id))).join("\n");
       }),
@@ -208,7 +209,7 @@ export function registerTools(bb: BbPluginApi, store: Store, media: MediaFiles) 
     })).min(1).max(50) }),
     presentation: present("Drawing arrows", "Drew arrows"),
     execute: ({ items }, { threadId }) =>
-      run(() => {
+      run(threadId, () => {
         const find = (i: Pick<Link, "from" | "to">) => store.links.list(threadId).find((l) => l.from === i.from && l.to === i.to);
         const before = items.map(find);
         const refused = store.links.edit(threadId, items);
@@ -226,7 +227,7 @@ export function registerTools(bb: BbPluginApi, store: Store, media: MediaFiles) 
     parameters: z.object({ items: z.array(z.object({ comment: z.int(), text: z.string().max(REPLY_MAX).trim().min(1) })).min(1).max(COMMENT_COUNT) }),
     presentation: present("Answering comments", "Answered comments"),
     execute: ({ items }, { threadId }) =>
-      run(() => {
+      run(threadId, () => {
         const valid = store.reply(threadId, items);
         const numbers = items.map((i) => i.comment);
         const saved = numbers.filter((n) => valid.includes(n));
@@ -243,7 +244,7 @@ export function registerTools(bb: BbPluginApi, store: Store, media: MediaFiles) 
     parameters: z.object({ ids: z.array(id).min(1).max(50) }),
     presentation: present("Deleting artifacts", "Deleted artifacts"),
     execute: ({ ids }, { threadId }) =>
-      run(() => {
+      run(threadId, () => {
         store.remove(threadId, ids, "agent");
         return `Deleted: ${ids.join(", ")}`;
       }),

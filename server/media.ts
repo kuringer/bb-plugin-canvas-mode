@@ -180,7 +180,8 @@ export function registerMedia(bb: BbPluginApi) {
         if (!kind) throw new CanvasError("it is not a picture, a sound or a video.");
         small(kind, size);
         if ((await stat(from).catch(() => null))?.size !== size) throw new CanvasError("a part of it did not arrive.");
-        const file = `${randomUUID()}${extOf(name)}`;
+        // The same upload again gives the same name, so `store.withFile` finds the card it already has.
+        const file = `${upload}${extOf(name)}`;
         const content = await checked(kind, from, file, pathOf(file));
         // ponytail: a crash before the row is written leaves the file behind, as in `take`
         await rename(from, pathOf(file));

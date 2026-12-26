@@ -4,6 +4,28 @@ import { extOf, kindOf, MAX_MB, type Media, MIME } from "../shared/files";
 /** Small enough for a slow connection to show progress and to repeat after a failure. */
 const PART = 4_000_000;
 const TRIES = 3;
+/** Enough for one part on a slow connection. A message waits for the file, so silence has to end. */
+const ANSWER_MS = 90_000;
+
+/** The connection is open, but nothing comes back. */
+export class NoAnswer extends Error {
+  constructor() { super("bb did not answer in time"); }
+}
+/** Ends `work` with NoAnswer when it takes too long. */
+export async function inTime<T>(work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const late = new AbortController();
+  let timer = 0;
+  try {
+    return await Promise.race([work(late.signal), new Promise<never>((_, no) => {
+      timer = window.setTimeout(() => { no(new NoAnswer()); late.abort(); }, ANSWER_MS);
+    })]);
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+/** A file tried again keeps its id: when only the answer was lost, the server finds the card it has already made. */
+const ids = new WeakMap<File, string>();
 
 export type Pixels = { w: number; h: number };
 type Taken = { file: File; name: string; kind: Media; pixels?: Pixels };
@@ -64,18 +86,19 @@ export async function sortOut(files: readonly File[], pasted: boolean) {
 
 /** Sends the file in parts and answers its id. `url` = the address for a part that starts at `at`. */
 export async function upload(file: File, url: (id: string, at: number) => string, progress: (part: number) => void, signal: AbortSignal): Promise<string> {
-  const id = crypto.randomUUID();
+  const id = ids.get(file) ?? crypto.randomUUID();
+  ids.set(file, id);
   let at = 0;
   do {
     const body = file.slice(at, at + PART);
     for (let left = TRIES - 1; ; left--) {
       try {
         // bb takes only this content type from a page, the body are the plain bytes.
-        const answer = await fetch(url(id, at), { method: "POST", body, headers: { "content-type": "application/json" }, signal });
+        const answer = await inTime((late) => fetch(url(id, at), { method: "POST", body, headers: { "content-type": "application/json" }, signal: AbortSignal.any([signal, late]) }));
         if (!answer.ok) throw new Error(`the upload stopped (${answer.status})`);
         break;
       } catch (e) {
-        if (left <= 0 || signal.aborted) throw e;
+        if (left <= 0 || signal.aborted || e instanceof NoAnswer) throw e;
         await new Promise((done) => window.setTimeout(done, 500));
       }
     }

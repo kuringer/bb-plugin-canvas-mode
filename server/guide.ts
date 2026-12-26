@@ -5,12 +5,14 @@ import type { Store } from "./store";
 const TOOLS = ["canvas_mode_read", "canvas_mode_create", "canvas_mode_update", "canvas_mode_move", "canvas_mode_link", "canvas_mode_reply", "canvas_mode_delete"];
 /** A thread without a canvas pays for its tools in every session: only what a first canvas needs. */
 const CHAT_TOOLS = ["canvas_mode_create", "canvas_mode_move", "canvas_mode_link"];
+/** The side chat of bb: a short question next to the work, no canvas. */
+export const SIDE_CHAT = "side-chat";
 const CHAT_INSTRUCTIONS = [
-  "This thread has a canvas: an infinite surface for artifacts next to its chat. It is empty and the user is in the chat.",
+  "This thread has a canvas: an infinite surface for artifacts next to its chat. When this session started, you had not used it yet and the user was in the chat.",
   "- When the user asks to see something on the canvas (in any language), call canvas_mode_create right away, in this turn. They do not have to open the canvas or switch anything first. Otherwise answer in the chat as usual and do not mention the canvas.",
   "- One artifact = one thing. Variants and parts are separate artifacts, saved one by one as soon as each is ready. Leave out coordinates: a free place is found for you.",
-  "- Your cards appear under your reply and a click opens them on the canvas. Reply in 1 to 2 sentences and do not repeat their content. Reply and write artifacts in the user's language.",
-  "- Tools to read, change and delete artifacts come with the user's next message.",
+  "- Your cards appear under your reply and a click opens them on the canvas (on a computer; a phone does not show them). Reply in 1 to 2 sentences and do not repeat their content. Reply and write artifacts in the user's language.",
+  "- Tools to read, change and delete artifacts (canvas_mode_read, _update, _delete, _reply) normally come with the user's next message. When a message needs one and you still do not have it, a task in the background keeps this session from restarting: tell the user so and make no copy of the card instead. The tools come with the first message after that task ends.",
 ].join("\n");
 const INSTRUCTIONS = [
   "This thread has a canvas: an infinite surface with artifacts next to its chat.",
@@ -29,7 +31,7 @@ const INSTRUCTIONS = [
 
 export function guideAgents(bb: BbPluginApi, store: Store) {
   bb.agents.configure((ctx) => {
-    if (ctx.origin.pluginId === "side-chat") return { tools: [], skills: [] };
+    if (ctx.origin.pluginId === SIDE_CHAT) return { tools: [], skills: [] };
     if (!store.enabled(ctx.thread.id)) return { tools: CHAT_TOOLS, skills: [], instructions: CHAT_INSTRUCTIONS };
     return { tools: TOOLS, skills: [], instructions: INSTRUCTIONS };
   });

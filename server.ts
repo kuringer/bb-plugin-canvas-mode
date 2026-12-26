@@ -1,7 +1,7 @@
 // bb-plugin-canvas-mode backend: one canvas per thread (server/store.ts), agent tools (server/tools.ts), RPC for the page.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { delivery } from "./server/delivery";
-import { guideAgents } from "./server/guide";
+import { guideAgents, SIDE_CHAT } from "./server/guide";
 import { registerMedia } from "./server/media";
 import { canvasContext } from "./server/message";
 import { openStore } from "./server/store";
@@ -62,6 +62,12 @@ export default function plugin(bb: BbPluginApi) {
     },
     async addFile({ threadId, known, parent, upload, name, size, pixels, ...place }) {
       const stored = await media.adopt({ upload, name, size, pixels });
+      // The page tries again when the answer got lost: the card is here, or in the trash meanwhile.
+      const was = store.withFile(threadId, stored);
+      if (was) {
+        store.restore(threadId, [was]);
+        return { id: was, snapshot: store.snapshot(threadId, known) };
+      }
       let id: string;
       try {
         store.enable(threadId);
@@ -129,7 +135,7 @@ export default function plugin(bb: BbPluginApi) {
    */
   const releases = new Map<string, { late: boolean; stopping: boolean; done: Promise<void> }>();
   bb.experimental_hooks.on("message.dispatch", async ({ thread, attempt }) => {
-    if (attempt !== "start-turn" || !store.needsReload(thread.id)) return { action: "proceed" };
+    if (attempt !== "start-turn" || thread.originPluginId === SIDE_CHAT || !store.needsReload(thread.id)) return { action: "proceed" };
     // A message sent again during a slow stop waits for that stop, it does not send another one.
     const release = releases.get(thread.id) ?? { late: false, stopping: false, done: Promise.resolve() };
     if (!releases.has(thread.id)) {
@@ -150,8 +156,9 @@ export default function plugin(bb: BbPluginApi) {
       if (backgroundTasks.some((t) => t.taskStatus === "running" || t.taskStatus === "pending" || t.taskStatus === "paused")) return;
       if (release.late) return;
       release.stopping = true;
-      await bb.sdk.threads.stop({ threadId });
-      store.reloaded(threadId);
+      const stopped = await bb.sdk.threads.stop({ threadId });
+      // Still stopping = the machine did not confirm it. The next turn asks again.
+      if (stopped.status !== "stopping") store.reloaded(threadId);
     } catch (e) {
       bb.log.warn(`canvas-mode: agent session of ${threadId} was not released: ${e instanceof Error ? e.message : String(e)}`);
     } finally {

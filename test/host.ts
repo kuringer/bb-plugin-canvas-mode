@@ -5,7 +5,7 @@ import type { Artifact, Snapshot } from "../shared/model";
 
 export const T = "thr_test";
 export const PNG = Buffer.from("89504e470d0a1a0a", "hex");
-export async function canvasHost(opts: { status?: "idle" | "active"; files?: Record<string, Buffer>; stop?(): Promise<void> } = {}) {
+export async function canvasHost(opts: { status?: "idle" | "active"; files?: Record<string, Buffer>; stop?(): Promise<unknown> } = {}) {
   const state: { status: "idle" | "active" | "error"; stopped: number } = { status: opts.status ?? "idle", stopped: 0 };
   const turns = { status: "completed", /** Place of the last ended turn in bb's events. */ seq: 0, queue: [] as { id: string }[], /** Places of the messages that asked for a turn. */ requests: [] as number[], /** Turns that ended, oldest first. */ ends: [] as { seq: number; createdAt: number }[], background: [] as { taskStatus: string }[], /** Events after the last ended turn, newest first. */ newer: [] as { type: string; createdAt: number }[] };
   const { bb, harness } = createFakePluginHost({
@@ -18,7 +18,7 @@ export async function canvasHost(opts: { status?: "idle" | "active"; files?: Rec
         queuedMessages: { list: async () => turns.queue },
         stop: async () => {
           state.stopped++;
-          await opts.stop?.();
+          return (await opts.stop?.()) ?? { ok: true, status: "idle" };
         },
       },
       files: {

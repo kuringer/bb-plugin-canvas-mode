@@ -3,7 +3,7 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { Draft } from "../shared/comments";
 import { isFile } from "../shared/files";
-import { type Actor, type Artifact, type Box, defaultSize, MIN_H, MIN_W, placeFree, type Snapshot } from "../shared/model";
+import { type Actor, type Artifact, type Box, defaultSize, type MediaContent, MIN_H, MIN_W, placeFree, type Snapshot } from "../shared/model";
 import { type CommentEdit, commentsOf } from "./comments";
 import { CanvasError, type CardName, type Db, type Footprint, LIVE, type NewArtifact, newId, type Row, rowsOf, titleOf, toArtifact } from "./db";
 import { foldersOf } from "./folders";
@@ -233,6 +233,12 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
           if (r.deleted_at === null) db.prepare("UPDATE artifacts SET deleted_at = ?, deleted_by = ?, user_seq = ? WHERE id = ?").run(Date.now(), by, by === "user" ? v : r.user_seq, id);
         }
       }),
+    /** The card that owns this file, in the trash or in an older version too. */
+    withFile(threadId: string, { kind, content }: Pick<Artifact, "kind" | "content">) {
+      const { file } = JSON.parse(content) as MediaContent;
+      const found = db.prepare("SELECT id FROM artifacts a WHERE thread_id = ? AND kind = ? AND (instr(content, ?) > 0 OR EXISTS (SELECT 1 FROM versions WHERE artifact_id = a.id AND instr(content, ?) > 0))").get(threadId, kind, file, file);
+      return (found as { id: string } | undefined)?.id;
+    },
     restore: (threadId: string, ids: readonly string[]) => change(threadId, (v) => restore(threadId, ids, v)),
     regroup: (threadId: string, id: string, items: readonly { id: string; x: number; y: number }[]) =>
       change(threadId, (v) => {

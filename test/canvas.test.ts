@@ -78,6 +78,9 @@ describe("agent tools", () => {
   it("only the agent gets a tool hint for a missing card", async () => {
     const h = await host();
     await expect(h.rpc("layout", { items: [{ id: "missing", x: 1 }] })).rejects.toThrow(/not on this thread's canvas\.$/);
+    // Only a session that has started again after the first card has the tool.
+    await h.tool("canvas_mode_create", { name: "a", text: "a" });
+    await h.dispatch();
     const result = await h.tool("canvas_mode_read", { ids: ["missing"] });
     expect(result.error).toBe(true);
     expect(result.text).toContain("call canvas_mode_read without ids");

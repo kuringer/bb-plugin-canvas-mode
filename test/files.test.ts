@@ -175,3 +175,23 @@ it("sizes the card by the picture", () => {
   expect(cardSize("image", { w: 1000, h: 4000 }).h).toBe(436);
   expect([kindOf("a.JPG"), kindOf("a.b.webm"), kindOf("a.svg"), kindOf("png")]).toEqual(["image", "video", null, null]);
 });
+
+it("an upload added again after a lost answer is the same card, also from the trash or an older version", async () => {
+  const other = Buffer.concat([PNG, PNG]);
+  const h = await host({ files: { "/x/b.png": other } });
+  const id = randomUUID();
+  const again = async () => {
+    await send(h, id, 0, PNG);
+    return (await add(h, { upload: id, name: "a.png" })).id;
+  };
+  const first = await again();
+  expect(await again()).toBe(first);
+  await h.rpc("remove", { ids: [first] });
+  expect(await again()).toBe(first);
+  expect(await h.only()).toMatchObject({ id: first, title: "a.png" });
+  expect(await files(h)).toHaveLength(1);
+  expect(await h.tool("canvas_mode_update", { id: first, rev: (await h.only()).rev, image: "/x/b.png" })).toMatchObject({ error: false });
+  expect(await again()).toBe(first);
+  expect((await h.canvas()).artifacts).toHaveLength(1);
+  expect(await files(h)).toHaveLength(2);
+});

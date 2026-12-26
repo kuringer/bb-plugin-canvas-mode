@@ -1,10 +1,11 @@
 // Which tools the agent of a thread has, and when its session restarts to get them.
-import { makePluginAgentConfigurationContext } from "@get-bb/plugin-sdk/testing";
+import { makeMessageDispatchHookContext, makePluginAgentConfigurationContext } from "@get-bb/plugin-sdk/testing";
 import { describe, expect, it, vi } from "vitest";
-import { type CanvasHost, host, T } from "./fixture";
+import { type CanvasHost, draft, host, T } from "./fixture";
 
 describe("canvas mode", () => {
-  const toolsOf = async (h: CanvasHost, threadId = T) => (await h.harness.behavior.resolveAgentConfiguration(makePluginAgentConfigurationContext({ thread: { id: threadId } }))).tools.map((t) => t.name);
+  const sessionOf = (h: CanvasHost, threadId = T) => h.harness.behavior.resolveAgentConfiguration(makePluginAgentConfigurationContext({ thread: { id: threadId } }));
+  const toolsOf = async (h: CanvasHost, threadId = T) => (await sessionOf(h, threadId)).tools.map((t) => t.name);
 
   const CHAT = ["canvas_mode_create", "canvas_mode_move", "canvas_mode_link"];
 
@@ -43,6 +44,45 @@ describe("canvas mode", () => {
     const h = await host();
     const { tools } = await h.harness.behavior.resolveAgentConfiguration(makePluginAgentConfigurationContext({ thread: { id: T }, origin: { kind: "fork", pluginId: "side-chat" } }));
     expect(tools).toEqual([]);
+    await h.compose();
+    await h.harness.inspection.registrations.hooks["message.dispatch"]?.(makeMessageDispatchHookContext({ thread: { id: T, originKind: "fork", originPluginId: "side-chat" }, attempt: "start-turn" }));
+    expect(h.state.stopped).toBe(0);
+  });
+
+  it("a session with the few tools reads nothing that is not true for it", async () => {
+    const h = await host();
+    await h.rpc("group", { ids: [], x: 0, y: 0 });
+    const { instructions } = await sessionOf(h);
+    expect(instructions).not.toContain("empty");
+    const refusals = () => Promise.all([
+      h.tool("canvas_mode_move", { items: [{ id: "old", x: 1, y: 1 }] }),
+      h.tool("canvas_mode_create", { name: "a", text: "b", in: "old" }),
+      h.tool("canvas_mode_link", { items: [{ from: "old", to: "older" }] }),
+    ]);
+    for (const { error, text } of await refusals()) expect([error, text]).toEqual([true, expect.not.stringContaining("canvas_mode_")]);
+    await h.tool("canvas_mode_create", { name: "a", text: "b" });
+    // A dev server keeps the session as it is, and the user may already comment.
+    h.turns.background = [{ taskStatus: "running" }];
+    await h.rpc("putComment", { draft: draft((await h.canvas()).artifacts.find((a) => a.kind === "text")?.id ?? "") });
+    expect((await h.compose()).text).toContain("canvas_mode_reply");
+    await h.dispatch();
+    expect(h.state.stopped).toBe(0);
+    expect(instructions).toContain("a task in the background keeps this session from restarting");
+    for (const { text } of await refusals()) expect(text).not.toContain("canvas_mode_");
+    h.turns.background = [];
+    await h.dispatch();
+    for (const { text } of await refusals()) expect(text).toContain("call canvas_mode_read");
+  });
+
+  it("a stop the machine did not confirm is asked for again", async () => {
+    let status = "stopping";
+    const h = await host({ stop: async () => ({ status }) });
+    await h.compose();
+    await h.dispatch();
+    status = "idle";
+    await h.dispatch();
+    await h.dispatch();
+    expect(h.state.stopped).toBe(2);
   });
 
   it("the agent session restarts once, right before the first turn of the canvas and at no other time", async () => {
@@ -79,7 +119,7 @@ describe("canvas mode", () => {
     vi.useFakeTimers({ toFake: ["setTimeout"] });
     try {
       let finish = () => {};
-      const h = await host({ stop: () => new Promise((done) => { finish = done; }) });
+      const h = await host({ stop: () => new Promise<void>((done) => { finish = done; }) });
       await h.compose();
       for (const _ of [1, 2]) {
         const answer = h.dispatch();
