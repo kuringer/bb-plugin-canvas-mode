@@ -1,6 +1,6 @@
 // Marking cards next to everything else that wants a click, a key or a finger.
 import { expect, type Page, test } from "@playwright/test";
-import { beginFrame, box, card, marked, mode, node, painted, placeOf, settled, shot, start, text, three } from "./actions";
+import { beginFrame, box, card, marked, node, painted, placeOf, settled, shot, start, text, three } from "./actions";
 
 const long = { ...text("Long", 0), text: `# Long\n\n${"line\n\n".repeat(80)}` };
 const view = (page: Page) => page.locator(".react-flow__viewport").evaluate((e: HTMLElement) => (e.style.transform.match(/-?[\d.]+/g) ?? []).map(Number));
@@ -17,7 +17,6 @@ const outside = (page: Page) => page.evaluate(() => {
 
 test("the arrow keys move what a click has marked", async ({ page }) => {
   await start(page, three);
-  await mode(page).click();
   const one = await placeOf(page, "One"), third = await placeOf(page, "Three");
   await click(page, "One");
   await page.keyboard.press("ArrowRight");
@@ -62,39 +61,37 @@ test("S in the middle of a frame does not lose the marks", async ({ page }) => {
   await expect(page.locator(".p-select-box")).toBeVisible();
   await page.mouse.up();
   await expect(page.locator(".p-select-box")).toBeHidden();
-  await expect(mode(page)).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("button", { name: "Select", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(marked(page)).toHaveCount(2);
 });
 
-test("S stays a letter in menus and fields", async ({ page }) => {
+test("tool shortcuts stay letters in menus and fields", async ({ page }) => {
   await start(page, three);
-  await card(page, "One").locator(".p-head").click();
+  await page.keyboard.press("h");
   await page.getByRole("option", { name: "Sonnet" }).focus();
   await page.keyboard.press("s");
   await painted(page);
-  await expect(mode(page)).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator(".p-tools [aria-pressed=true]")).toHaveAccessibleName("Hand");
   for (const html of ['<div id="t" contenteditable="plaintext-only">x</div>', '<div id="t" contenteditable="">x</div>', '<div id="t" role="textbox" tabindex="0">x</div>', '<select id="t"><option>a<option>s</select>']) {
     await page.locator(".p-dock").evaluate((dock, h) => { dock.querySelector("#t")?.remove(); dock.insertAdjacentHTML("afterbegin", h); }, html);
     await page.locator("#t").focus();
-    await page.keyboard.press("s");
+    for (const key of ["s", "v", "c"]) await page.keyboard.press(key);
     await painted(page);
-    await expect(mode(page), html).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator(".p-tools [aria-pressed=true]"), html).toHaveAccessibleName("Hand");
   }
 });
 
-test("a link in a card is marked, not opened", async ({ page }) => {
+test("Shift marks a card instead of opening the link in it", async ({ page }) => {
   await start(page, three);
   await card(page, "One").locator(".p-text").evaluate((e) => e.insertAdjacentHTML("afterbegin", '<a href="#gone" style="display:block">link</a>'));
   const url = page.url();
-  await mode(page).click();
-  await page.getByRole("link", { name: "link" }).click();
+  await page.getByRole("link", { name: "link" }).click({ modifiers: ["Shift"] });
   await expect(marked(page)).toHaveCount(1);
   expect(page.url()).toBe(url);
 });
 
 test("a wheel in a frame moves the canvas, also over a marked long card", async ({ page }) => {
   await start(page, [long, text("Two", 320)]);
-  await mode(page).click();
   await click(page, "Long");
   const b = await box(node(page, "Long")), before = await view(page);
   await page.mouse.move(b.x - 20, b.y - 20);
@@ -109,7 +106,6 @@ test("a wheel in a frame moves the canvas, also over a marked long card", async 
 test("a key on a button of bb works after a frame ended by a window switch", async ({ page }) => {
   await start(page, three);
   await outside(page);
-  await mode(page).click();
   const a = await box(node(page, "One"));
   await page.mouse.move(a.x - 20, a.y - 20);
   await page.mouse.down();
@@ -123,10 +119,9 @@ test("a key on a button of bb works after a frame ended by a window switch", asy
 
 test("a click into the text of an open note keeps the group", async ({ page }) => {
   await start(page, three);
-  await mode(page).click();
   await click(page, "One");
   await click(page, "Three", "Shift");
-  await page.getByRole("button", { name: "Note", exact: true }).click();
+  await page.getByRole("button", { name: "Add a note", exact: true }).click();
   const field = page.getByLabel("Note text");
   await field.fill("hello");
   await settled(page);
@@ -140,10 +135,10 @@ test("a click into the text of an open note keeps the group", async ({ page }) =
 
 test.describe("touch", () => {
   test.use({ hasTouch: true });
-  test("a frame starts on a text card too, and the next tap elsewhere is not lost", async ({ page }) => {
+  test("a finger moves a card without drawing a frame, and the next tap elsewhere is not lost", async ({ page }) => {
     await start(page, [long, text("Two", 320), text("Three", 640)]);
     await outside(page);
-    await mode(page).tap();
+    const before = await placeOf(page, "Long");
     const cdp = await page.context().newCDPSession(page);
     const touch = (type: "touchStart" | "touchMove" | "touchEnd", ...touchPoints: { x: number; y: number }[]) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
     const body = await box(card(page, "Long").locator(".p-body"));
@@ -155,7 +150,8 @@ test.describe("touch", () => {
     }
     await shot(page, "select-touch");
     await touch("touchEnd");
-    await expect(marked(page)).toHaveCount(2);
+    await expect(page.locator(".p-select-box")).toBeHidden();
+    await expect.poll(() => placeOf(page, "Long")).not.toEqual(before);
     await page.getByText("bb 0").tap();
     await expect(page.getByText("bb 1")).toBeVisible();
   });

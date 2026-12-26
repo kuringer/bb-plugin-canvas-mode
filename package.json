@@ -41,6 +41,8 @@
       "icon": "./icons/canvas.svg",
       "experimental_icons": {
         "canvas": "./icons/canvas.svg",
+        "select": "./icons/select.svg",
+        "hand": "./icons/hand.svg",
         "note": "./icons/note.svg",
         "folder": "./icons/folder.svg",
         "trash": "./icons/trash.svg",

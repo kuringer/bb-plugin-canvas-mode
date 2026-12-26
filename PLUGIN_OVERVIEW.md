@@ -16,7 +16,7 @@ In the chat, small pictures above each reply show the cards it made or changed. 
 
 ## Move around
 
-Slide two fingers or turn the wheel to pan. With a mouse, use `Shift` + wheel to move sideways, or drag with the middle button or `Space` held down. Pinch or use `Cmd/Ctrl` + wheel to zoom at the pointer. To scroll inside a text or table, select just that card first.
+Choose Hand (`H`) to drag the canvas even over a card. Slide two fingers or turn the wheel to pan in any tool. With a mouse, use `Shift` + wheel to move sideways, or drag with the middle button or `Space` held down. Pinch or use `Cmd/Ctrl` + wheel to zoom at the pointer. To scroll inside a text or table, select just that card first.
 
 When you come back to a canvas, it opens where you left it, also in a folder or in the full view of a card. In the settings of the plugin you can choose to always see the whole canvas instead.
 
@@ -27,7 +27,7 @@ Double-click a card and it fills the canvas. Double-clicking a note starts editi
 ## Keep it tidy
 
 - Drag a card to the corner to throw it away. The trash keeps it until you empty it.
-- Press `S` and drag a frame over cards to select many of them. A new frame starts a new selection, `Shift` adds to it. Then move, delete or change them all at once.
+- The canvas opens in Select (`V` or `S`). Drag from empty space to select cards in a frame. Hold `Shift` to add to the selection or click a card to toggle it. With a finger, drag empty space to pan instead.
 - Drag marked cards to the other corner to make a folder. Drop more cards on it, open it as its own canvas, take it apart again.
 - Drag from the side of a card to another card to join them with an arrow, and write a few words on it. The agent reads your arrows and can draw its own.
 - Moves, folders, arrows and deletes can be undone with `Cmd/Ctrl+Z`.

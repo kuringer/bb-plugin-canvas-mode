@@ -4,7 +4,7 @@ import { type Annotation, COMMENT_MAX, type Draft } from "../shared/comments";
 import type { Snapshot } from "../shared/model";
 import { geometry, type Hit, type Location, labelOf } from "./anchors";
 import { type SendRequest, useHost, useNeeded } from "./host";
-import { takesLetter } from "./useCanvasKeys";
+import { type Tool, takesLetter } from "./useCanvasKeys";
 import "./comments.css";
 
 type Editor = Pick<Draft, "artifactId" | "anchor"> & { at: DOMRect; comment?: Annotation; preview?: Hit };
@@ -16,9 +16,8 @@ type Options = {
 const NO_COMMENTS: Snapshot["comments"] = [];
 const isUnsaved = (editor: Editor | null, typed: string) => !!editor && !!typed.trim() && typed.trim() !== editor.comment?.text;
 
-export function useAnnotations({ root, threadId, snapshot, apply, setEditing, fail }: Options) {
+export function useAnnotations({ root, threadId, snapshot, apply, setEditing, fail }: Options, mode: boolean, setTool: (tool: Tool) => void) {
   const { client } = useHost();
-  const [mode, setMode] = useState(false);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [saving, setSaving] = useState(false);
   const comments = snapshot?.comments.length ? snapshot.comments : NO_COMMENTS;
@@ -45,7 +44,7 @@ export function useAnnotations({ root, threadId, snapshot, apply, setEditing, fa
     const toggle = () => {
       void flush();
       setEditing(null);
-      setMode(!mode);
+      setTool(mode ? "select" : "comment");
     };
     function edit(comment: Annotation, trigger: Element) {
       if (pending.current || orphan) return;
@@ -104,14 +103,13 @@ export function useAnnotations({ root, threadId, snapshot, apply, setEditing, fa
       return pending.current;
     }
     return { mode, toggle, locations, editor: shown, orphan, typed, title, close, comments, add, edit, drop: flush, flush, saving, field };
-  }, [client, threadId, root, apply, setEditing, fail, mode, editor, shown, title, orphan, comments, saving]);
+  }, [client, threadId, root, apply, setEditing, fail, mode, setTool, editor, shown, title, orphan, comments, saving]);
   const { toggle, close, flush } = api;
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || !takesLetter(e.target, root.current)) return;
       if (e.key.toLowerCase() === "c") toggle();
       else if (e.key === "Escape" && editor) close();
-      else if (e.key === "Escape" && mode) toggle();
       else return;
       e.stopPropagation();
       e.preventDefault();
@@ -134,7 +132,11 @@ export const useComments = () => useNeeded(CommentContext, "Missing CommentConte
 
 export function CommentMode() {
   const { mode, toggle } = useComments();
-  return <button type="button" className="ds-tab p-comment-mode" aria-pressed={mode} aria-keyshortcuts="C" onClick={toggle}>Comment <kbd className="ds-kbd">C</kbd></button>;
+  const { Icon } = useHost();
+  return <button type="button" className="ds-icon-btn p-comment-mode" aria-label="Comment" aria-pressed={mode} aria-keyshortcuts="C" onClick={toggle}>
+    <Icon name="MessageSquare" className="ds-ic" />
+    <span className="p-tool-tip" aria-hidden="true">Comment<kbd className="ds-kbd">C</kbd></span>
+  </button>;
 }
 
 function Popup({ editor }: { editor: Editor }) {
