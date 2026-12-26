@@ -1,4 +1,4 @@
-// The short notice above the composer with 1 action: undo, try the undo again, or show a card.
+// The short notice above the composer with at most 1 action: undo, try the undo again, or show a card.
 import { useCallback, useRef, useState } from "react";
 import type { Artifact } from "../shared/model";
 import type { Notice } from "./Dock";
@@ -9,9 +9,9 @@ export function useNotice() {
   const [notice, setNotice] = useState<Notice | null>(null);
   const lastId = useRef(0);
   const dismiss = useCallback(() => setNotice(null), []);
-  const say = useCallback((text: string, action: string, run: () => void) => {
+  const say = useCallback((text: string, action?: string, run?: () => void) => {
     const id = ++lastId.current;
-    setNotice({ id, text, action, run: () => { dismiss(); run(); } });
+    setNotice({ id, text, ...(action ? { action } : {}), run: () => { dismiss(); run?.(); } });
     window.setTimeout(() => setNotice((n) => (n?.id === id ? null : n)), NOTICE_MS);
   }, [dismiss]);
   return { notice, say, dismiss };

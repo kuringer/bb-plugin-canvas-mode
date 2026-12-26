@@ -6,7 +6,7 @@ import { nameOf } from "./Content";
 import { useHost } from "./host";
 import type { Submission } from "./useSubmit";
 
-export type Notice = { id: number; text: string; action: string; run(): void };
+export type Notice = { id: number; text: string; action?: string; run(): void };
 const KEY = "canvas-mode.messages";
 const readOpen = () => {
   try {
@@ -104,7 +104,7 @@ export function Dock({ threadId, selected, full, version, notice, onUnselect, on
       {notice ? (
         <div className="p-notice" role="status" key={notice.id}>
           <span>{notice.text}</span>
-          <button type="button" className="ds-btn" onClick={notice.run}>{notice.action}</button>
+          {notice.action ? <button type="button" className="ds-btn" onClick={notice.run}>{notice.action}</button> : null}
         </div>
       ) : null}
       <section className="p-messages" aria-label="Latest messages">

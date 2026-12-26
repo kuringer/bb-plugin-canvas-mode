@@ -1,7 +1,7 @@
 // Dev server for the e2e harness: the canvas page against the plugin's real server.ts on bb's fake host.
 // The test plays the agent through /api/tool, so a spec covers page -> server -> agent tool -> page.
 import type { Readable } from "node:stream";
-import { text } from "node:stream/consumers";
+import { buffer, text } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 import { makeQueueEntry, makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import { defineConfig, type Plugin } from "vite";
@@ -59,6 +59,12 @@ function api(): Plugin {
           res.statusCode = file.status;
           file.headers.forEach((value, key) => { res.setHeader(key, value); });
           res.end(Buffer.from(await file.arrayBuffer()));
+          return;
+        }
+        if (route.startsWith("upload?")) {
+          const done = await host.harness.behavior.fetchHttp("POST", `/${route}`, { body: new Uint8Array(await buffer(req)), headers: { "content-type": req.headers["content-type"] ?? "" } });
+          res.statusCode = done.status;
+          res.end(await done.text());
           return;
         }
         res.setHeader("content-type", "application/json");

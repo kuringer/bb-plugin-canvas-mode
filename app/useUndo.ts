@@ -9,8 +9,10 @@ type Step = {
   back(): Promise<unknown>;
   /** Where the user sees it happen. */
   surface: string | null;
-  /** A swap of versions: the notice waits for the server, and the undo is seen in the full view of the card. */
+  /** A swap of versions: the undo is seen in the full view of the card. */
   version?: boolean;
+  /** The notice waits for the server: the change is not there before. */
+  late?: boolean;
 };
 const STEPS = 100;
 /** The server understood and said no (the card is deleted, its folder is gone): it would say no again. */
@@ -59,7 +61,7 @@ export function useUndo({ say, fail, show }: {
     steps.current = [...steps.current, step].slice(-STEPS);
     void step.done.then((ok) => { if (!ok) steps.current = steps.current.filter((s) => s !== step); });
     const tell = () => { if (notice && steps.current.includes(step)) say(notice, "Undo", () => void undo(step)); };
-    if (step.version) void step.done.then(tell);
+    if (step.late) void step.done.then(tell);
     else tell();
   }, [say, undo]);
   const forget = useCallback((ids: readonly string[]) => {

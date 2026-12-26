@@ -24,6 +24,8 @@ export type Host = Look & {
   start: "last" | "whole" | null;
   /** Grows with every change of this canvas and after a lost connection comes back. */
   changed: number;
+  /** Address for the part of the file `id` that starts at `at`. */
+  uploadUrl(id: string, at: number): string;
   send(threadId: string, request: SendRequest): Promise<{ delivery: "sent"; messageSequence: number | null } | { delivery: "queued"; queuedMessage: { id: string } }>;
   toChat(): void;
   Composer: ComponentType<ComposerProps>;

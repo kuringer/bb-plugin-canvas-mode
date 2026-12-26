@@ -140,7 +140,7 @@ export function useOrganize({ client, threadId, folder, snapshot, setNodes, setE
       const was = card(id)?.n;
       if (was === undefined || was === n) return;
       const swapped = swap(id, was, n);
-      undo.push({ ids: [id], done: swapped.then(() => true, () => false), surface: folder.current, version: true, back: () => swap(id, n, was) }, `Version ${n} is on the canvas. Version ${was} stays in the list.`);
+      undo.push({ ids: [id], done: swapped.then(() => true, () => false), surface: folder.current, version: true, late: true, back: () => swap(id, n, was) }, `Version ${n} is on the canvas. Version ${was} stays in the list.`);
       await swapped;
     } catch (e) {
       if (!refused(e)) return void failed(e);

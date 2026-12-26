@@ -54,7 +54,7 @@ function Page({ html, title, active, full }: { html: string; title: string; acti
   // The shield keeps drag, zoom and comments working over the frame.
   return (
     <>
-      <iframe ref={frame} className="p-frame" title={title} sandbox="allow-scripts" srcDoc={doc} />
+      <iframe ref={frame} className="p-frame" title={title} sandbox="allow-scripts" srcDoc={doc} inert={!active} />
       {active ? null : <div className="p-shield" />}
     </>
   );

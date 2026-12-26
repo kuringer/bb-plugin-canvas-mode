@@ -6,6 +6,7 @@ import { type Hit, type Location, pick } from "./anchors";
 import type { useAnnotations } from "./Comments";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
 import type { ArtifactNode } from "./nodes";
+import type { useFiles } from "./useFiles";
 import type { useOrganize } from "./useOrganize";
 
 /** Size of a new note. */
@@ -22,12 +23,13 @@ type Options = {
   /** `middle` in canvas coordinates. */
   addNote(middle: { x: number; y: number }): Promise<void>;
   frame(ids?: string[]): void;
+  files: Pick<ReturnType<typeof useFiles>, "choose" | "paste">;
   organize: ReturnType<typeof useOrganize>;
 };
 /** `ids` empty = the empty canvas. `part` = what lies under the pointer of 1 card, for a comment. `move` = the choice of a folder. */
 type Menu = { x: number; y: number; ids: string[]; move?: boolean; part?: { at: Location; hit: Promise<Hit | null> } };
 
-export function useCanvasMenu({ nodes, mark, folder, folders, editing, setEditing, setFull, go, comments, addNote, frame, organize }: Options) {
+export function useCanvasMenu({ nodes, mark, folder, folders, editing, setEditing, setFull, go, comments, addNote, frame, files, organize }: Options) {
   const flow = useReactFlow<ArtifactNode>();
   const [menu, setMenu] = useState<Menu | null>(null);
 
@@ -64,6 +66,8 @@ export function useCanvasMenu({ nodes, mark, folder, folders, editing, setEditin
     const mac = navigator.platform.startsWith("Mac");
     if (asked.length === 0) return [
       { label: "Add note here", run: () => noteAt({ x, y }) },
+      { label: "Add a file…", run: () => files.choose(flow.screenToFlowPosition({ x, y })) },
+      { label: "Paste", keys: mac ? "⌘V" : "Ctrl+V", run: () => void files.paste(flow.screenToFlowPosition({ x, y })) },
       ...(folder === null ? [{ label: "New folder here", run: () => void organize.group([], flow.screenToFlowPosition({ x, y })) }] : [{ label: "Back to the canvas", keys: "esc", run: () => go(null) }]),
       ...(all.length > 1 ? [{ label: "Select all", keys: mac ? "⌘A" : "Ctrl+A", run: () => mark(() => true) }, { label: "Tidy up", run: () => organize.tidyUp(all) }] : []),
       { label: "Show whole canvas", run: () => frame() },

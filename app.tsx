@@ -113,6 +113,7 @@ function CanvasRoute({ subPath }: { subPath: string }) {
       start,
       changed,
       send: (id, request) => sdk.threads.send({ threadId: id, ...(request as SendRequest & FollowUp) }),
+      uploadUrl: (id, at) => `/api/v1/plugins/canvas-mode/http/upload?id=${id}&at=${at}`,
       toChat: () => navigate.toThread(threadId),
       ...look,
       Composer: HostComposer,

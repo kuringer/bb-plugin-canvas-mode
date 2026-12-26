@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Artifact, Snapshot } from "../shared/model";
 import { CardContext } from "./ArtifactCard";
 import { CommentContext, CommentOverlay, useAnnotations } from "./Comments";
-import { NOTE, useCanvasMenu } from "./canvasMenu";
+import { useCanvasMenu } from "./canvasMenu";
 import { Dock } from "./Dock";
 import { EmptySurface } from "./EmptySurface";
 import { DropContext } from "./Folder";
@@ -19,10 +19,12 @@ import { type ArtifactNode, keepSame, NONE } from "./nodes";
 import { TopBar, ViewControls } from "./TopBar";
 import { TrashPanel } from "./TrashPanel";
 import { readingOrder } from "./tidy";
+import { useAddNote } from "./useAddNote";
 import { type Tool, useCanvasKeys, useHand } from "./useCanvasKeys";
 import { useCardDrag } from "./useCardDrag";
 import { useCards, useNoteSaves } from "./useCards";
 import { DropLayer, useDrop } from "./useDrop";
+import { ComingCards, FileDrop, useFiles } from "./useFiles";
 import { useFrameGuard } from "./useFrameGuard";
 import { useFraming } from "./useFraming";
 import { useKeyMoves } from "./useKeyMoves";
@@ -222,18 +224,9 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
   useHand(root, !!full, tool === "hand");
   const { startDrag, stopDrag } = useCardDrag({ drop, places, organize, folder: folderRef, go });
 
-  const addNote = useCallback(async (at: { x: number; y: number }) => {
-    handsOn.current = Date.now();
-    const surface = folderRef.current;
-    try {
-      const note = await client.call("addNote", { threadId, text: "", x: at.x - NOTE.w / 2, y: at.y - NOTE.h / 2, parent: surface });
-      undo.push({ ids: [note.id], done: Promise.resolve(true), surface, back: () => run(() => client.call("remove", { threadId, ids: [note.id] })) });
-      apply(await client.call("canvas", { threadId }));
-      setEditingId(note.id);
-    } catch (e) {
-      fail("The note was not added")(e);
-    }
-  }, [client, threadId, apply, run, fail, undo]);
+  const touch = useCallback(() => { handsOn.current = Date.now(); }, []);
+  const addNote = useAddNote({ client, threadId, folder: folderRef, touch, apply, setEditing: setEditingId, run, undo, fail });
+  const files = useFiles({ client, threadId, folder: folderRef, off: !!full, root, middle, touch, setNodes, run, undo, offerSave, say, fail });
 
   const working = useMemo(() => (thread?.busy ? new Set(snapshot?.working) : NONE), [thread?.busy, snapshot?.working]);
   const comments = useAnnotations({ root, threadId, snapshot, apply, setEditing, fail }, tool === "comment", setTool);
@@ -249,7 +242,7 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
   useWheel({ root, handsOn, surface: folderRef, full: !!full, dragging: !!drop.drag || select.drawing || links.pulling });
   const cards = useCards({ client, threadId, offerSave, working, editing, setEditing, full: full?.id ?? null, setFull, enter: go, rename, gesture, save });
 
-  const menu = useCanvasMenu({ nodes, mark, folder, folders: all.filter((a) => a.kind === "folder"), editing, setEditing, setFull, go, comments, addNote, frame, organize });
+  const menu = useCanvasMenu({ nodes, mark, folder, folders: all.filter((a) => a.kind === "folder"), editing, setEditing, setFull, go, comments, addNote, frame, files, organize });
   const viewing = versions.old && { id: versions.old.id, n: versions.old.n };
   const submit = useSubmit({ client, threadId, folder, ids: fullCard ? [fullCard.id] : selected.map((n) => n.id), viewing, comments, saveNotes, links: links.flush, setNodes, apply, fail });
 
@@ -316,6 +309,7 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
         >
           <Background variant={BackgroundVariant.Dots} gap={22} size={1.5} />
           <Links root={root} nodes={nodes} actions={links} handsOn={handsOn} off={off} busy={!!busy || off || many || links.editing} />
+          <ComingCards coming={files.coming} folder={folder} />
         </ReactFlow>
         </GroupContext.Provider>
         </DropContext.Provider>
@@ -331,7 +325,7 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
         ) : null}
       </CardContext.Provider>
       {error ? <div className="ds-banner p-error" role="alert"><span>{error}</span><button type="button" className="ds-btn" onClick={load}>Try again</button></div> : null}
-      {snapshot && nodes.length === 0 && !drop.drag ? <EmptySurface folder={folder !== null} /> : null}
+      {snapshot && nodes.length === 0 && !drop.drag && !files.coming.length ? <EmptySurface folder={folder !== null} /> : null}
       <TopBar
         folder={all.find((a) => a.id === folder)}
         full={fullCard}
@@ -365,6 +359,7 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
         />
       )}
       <div className="p-select-box" ref={select.box} hidden />
+      <FileDrop root={root} off={!!full} add={files.add} />
       <DropLayer root={root} folder={folder} drop={drop} />
       <CommentOverlay />
       {menu.view}

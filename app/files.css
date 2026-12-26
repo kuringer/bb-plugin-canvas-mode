@@ -1,0 +1,9 @@
+/* Files of the user: the place under the pointer and the cards on their way. */
+.p-files-over { position: absolute; inset: 0; z-index: 8; overflow: hidden; border: 2px solid var(--ds-ring); pointer-events: none; }
+.p-files-over > div { position: absolute; box-sizing: border-box; width: 260px; height: 180px; padding-top: 14px; border: 2px dashed var(--ds-ring); border-radius: 12px; background: color-mix(in srgb, var(--ds-ring) 12%, transparent); color: var(--ds-fg); font-size: var(--ds-fs-body); font-weight: 600; text-align: center; transform: translate(-50%, -50%); }
+/* A small picture is there sooner than the eye would see the change. */
+.p-coming { position: absolute; left: 0; top: 0; box-sizing: border-box; overflow: hidden; border-radius: 10px; background: var(--ds-raised); box-shadow: 0 0 0 1px var(--p-line); color: var(--ds-mfg); font-size: var(--ds-fs-meta); animation: p-coming .15s .15s both; }
+.p-coming > span { display: block; padding: 9px 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p-coming > i { position: absolute; inset: auto 0 0; height: 4px; background: var(--ds-ring); transform-origin: 0 0; transition: transform .2s; }
+@keyframes p-coming { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .p-coming > i { transition: none; } }

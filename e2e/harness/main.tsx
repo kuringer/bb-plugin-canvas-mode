@@ -72,6 +72,7 @@ function App() {
       start,
       changed,
       send: (id, request) => post("send", { threadId: id, request }),
+      uploadUrl: (id, at) => `/api/upload?id=${id}&at=${at}`,
       toChat: () => {},
       mediaUrl: (file) => `/api/media/${file}`,
       Composer,
