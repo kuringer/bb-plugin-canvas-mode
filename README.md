@@ -19,7 +19,9 @@ bb plugin install git:https://github.com/kuringer/bb-plugin-canvas-mode
 
 | What | How |
 | --- | --- |
-| Comment on a part | `C`, then click an element or select words; send all comments at once |
+| Comment on a part | `C`, then click an element or select words. `Enter` saves a draft, `Shift+Enter` starts a new line |
+| Send comments | **Send now** (`Cmd/Ctrl+Enter`) sends all drafts without selected cards. Or send them with your next message |
+| Read an answer | Click the pin. A green check means the card changed, three dots mean an answer without a change. **Reply** continues at the same pin. **Clear** removes it |
 | Add a note | double-click the canvas, or the Note button |
 | Move, resize | drag a card, drag the corner of a selected card |
 | Delete | drag to the trash in the corner, or `Backspace` |
@@ -71,6 +73,7 @@ Each browser remembers its own places, for the last 200 threads. A click on a ca
 - A page in the full view can take the keyboard while the pointer rests on it and you do not type. While you type, the message box keeps it.
 - Older versions of a card are not kept. Undo covers what you do with cards (moves, folders, deletes), not what the agent writes. It forgets when you leave the canvas; the trash stays.
 - Sound and video playback depends on the codecs in your browser. For audio, try a PCM wav; for video, an mp4 with H.264.
+- A canvas can show 50 open comments and 50 finished pins. Unread answers come first. Your next canvas message clears finished pins you opened and those without an answer.
 - A sound over 90 seconds or 12 MB shows a progress line instead of a waveform. You can still seek and comment on it.
 - Folders have one level: a folder cannot lie in another folder.
 - Everything stays in bb's data folder on your machine. The plugin itself sends nothing anywhere. A text card is drawn like a chat message: a web image in it is loaded from its address.

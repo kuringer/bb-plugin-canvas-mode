@@ -30,8 +30,9 @@ export function useSubmit({ client, threadId, folder, ids, comments, notes, link
   const tail = useRef<Promise<boolean> | null>(null);
   async function deliver(request: Submission, previous: Promise<boolean> | null) {
     // Save even while another message is on the wire. Compose only after its pins have left the drafts.
-    if (!await comments.flush()) throw new Error("The comment was not saved. Try to send it again.");
+    const saved = comments.flush();
     if (previous && !await previous) throw new Error("Check the previous message before sending again.");
+    if (!await saved) throw new Error("The comment was not saved. Try to send it again.");
     // A note the user has just written belongs to this message.
     if ((await Promise.all([...notes.current].map((note) => note()))).includes(false)) {
       throw new Error("The note was not saved. Try to send it again.");

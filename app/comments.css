@@ -29,7 +29,7 @@
 .p-comment-pop footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 8px; }
 .p-comment-pop footer .ds-meta { margin-right: auto; }
 .p-comment-pop kbd { font: inherit; opacity: .8; }
-.p-comment-words { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 16vh; overflow-y: auto; overscroll-behavior: contain; color: var(--ds-mfg); }
+.p-comment-words { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 16vh; overflow-y: auto; overscroll-behavior: contain; scrollbar-color: var(--ds-mfg) transparent; scrollbar-width: thin; color: var(--ds-mfg); }
 .p-comment-pop .p-agent-label { display: block; margin-top: 8px; font-size: var(--ds-fs-meta); font-weight: 600; }
 .p-comment-pop .p-answer { max-height: min(24vh, 156px); color: var(--ds-fg); margin-bottom: 8px; }
 .p-app .p-comment-pop .ds-btn, .p-chips .p-send-comments .ds-btn { width: auto; height: var(--ds-h-control-sm); padding: 0 10px; font-size: var(--ds-fs-head); }

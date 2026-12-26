@@ -10,8 +10,8 @@ In the chat, small pictures above each reply show the cards it made or changed. 
 
 - Compare sounds side by side. Click Play on one card and the previous sound or video pauses. Click or drag on the waveform to jump.
 - Click a card and write. Your message is about that card, and the agent changes that same card.
-- Press `C` to comment on one part: a heading or a button in a page, a few words in a text, a table cell, a bar in a chart, a spot in an image, a time on a waveform or a moment in a video. Collect several comments and send them together.
-- Each comment is a pin on the canvas. It shows whether the agent works on it and whether the card changed.
+- Press `C` to comment on one part: a heading or a button in a page, a few words in a text, a table cell, a bar in a chart, a spot in an image, a time on a waveform or a moment in a video. Press `Enter` to collect drafts, or `Cmd/Ctrl+Enter` to send all drafts now.
+- Click a pin to read the agent's answer or reply. A green check means the card changed. Three dots mean the agent answered without changing it. The next message clears read answers.
 - Double-click the canvas to leave a note. The agent reads new notes with your next message.
 
 ## Move around

@@ -103,12 +103,37 @@ test("neutral answers survive sends until read, scroll on a phone, and close wit
   const words = dialog(page).locator(".p-answer");
   await expect(words).toHaveText(answer);
   expect(await words.evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true);
+  await page.keyboard.press("Tab");
+  await expect(words).toBeFocused();
+  await page.keyboard.press("PageDown");
+  await expect.poll(() => words.evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
   expect(await dialog(page).evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
   await away(page);
   await expect(dialog(page)).toHaveCount(0);
   await expect(pin(page)).toBeVisible();
   await a.say("Continue");
   await expect(pin(page)).toHaveCount(0);
+});
+
+test("reading a pin at the snapshot limit does not close the answer when the next unread pin appears", async ({ page }) => {
+  const a = await start(page, [sample]);
+  const { artifacts } = await a.post<Snapshot>("rpc/canvas");
+  const anchor = { kind: "point", label: "Point", key: "", quote: "", rev: 1, x: 25, y: 25 };
+  for (const count of [50, 1]) {
+    for (let i = 0; i < count; i++) await a.post("rpc/putComment", { draft: { artifactId: artifacts[0]?.id, text: "Question", anchor } });
+    const request = await a.post<object>("rpc/compose", { selected: [] });
+    await a.post("rpc/sent", { ...request, selected: [] });
+    await a.tool("canvas_mode_reply", { items: Array.from({ length: count }, (_, i) => ({ comment: count === 1 ? 51 : i + 1, text: "Answer" })) });
+    await a.idle();
+  }
+  const last = page.getByRole("button", { name: /^Comment 51:/ });
+  await last.click();
+  await expect(last).toHaveCount(0);
+  await expect(dialog(page)).toContainText("Answer");
+  await button(page, "Reply").click();
+  await field(page).fill("Again");
+  await field(page).press("Enter");
+  await expect(page.locator(".p-chip")).toContainText("Again");
 });
 
 for (const fail of [false, true]) test(`another Send now during delivery saves immediately, then sends once (second fails: ${fail})`, async ({ page }) => {

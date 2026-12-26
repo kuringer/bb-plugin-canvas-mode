@@ -34,9 +34,11 @@ export function useAnnotations({ root, threadId, snapshot, apply, setEditing, fa
   const shown = card || orphan ? editor : null;
   const title = card?.title;
   // A pin opened while waiting can finish in front of the user. Never replace an edit this way.
-  const reading = shown?.comment && shown.comment.state !== "draft" && !shown.replying
-    ? comments.find((c) => c.id === shown.comment?.id) : undefined;
-  const unread = reading?.state === "done" && !reading.seen ? reading : undefined;
+  const opened = shown?.comment && shown.comment.state !== "draft" && !shown.replying ? shown.comment : undefined;
+  const latest = opened && comments.find((c) => c.id === opened.id);
+  // Marking an answer as read can put it just outside the snapshot window.
+  const reading = latest ?? opened;
+  const unread = latest?.state === "done" && !latest.seen ? latest : undefined;
   useEffect(() => {
     if (unread) void client.call("seenComment", { threadId, id: unread.id, seq: unread.seq }).then(apply, fail("The answer was not marked as read"));
   }, [client, threadId, unread, apply, fail]);
@@ -225,8 +227,8 @@ function Popup({ editor }: { editor: Editor }) {
 }
 
 export function CommentOverlay() {
-  const { editor, reading } = useComments();
-  if (!editor || (editor.comment && editor.comment.state !== "draft" && !editor.replying && !reading)) return null;
+  const { editor } = useComments();
+  if (!editor) return null;
   return <Popup key={`${editor.comment?.id ?? "new"}:${!!editor.replying}`} editor={editor} />;
 }
 
