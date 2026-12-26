@@ -9,7 +9,7 @@ import type { ArtifactNode } from "./nodes";
 import { sortOut, upload } from "./upload";
 import { takesLetter } from "./useCanvasKeys";
 import type { usePlaces } from "./usePlaces";
-import type { useUndo } from "./useUndo";
+import { refused as saidNo, type useUndo } from "./useUndo";
 import "./files.css";
 
 type Point = { x: number; y: number };
@@ -67,10 +67,9 @@ export function useFiles({ client, threadId, folder, off, root, middle, touch, s
     setShown(now.current);
   }, []);
 
-  const add = useCallback((files: readonly File[], at: Point, pasted = false) => {
+  const add = useCallback((files: readonly File[], at: Point, pasted = false, surface = folder.current) => {
     if (!files.length) return;
     touch();
-    const surface = folder.current;
     const stop = new AbortController();
     const ids: string[] = [];
     const lost: File[] = [];
@@ -93,34 +92,31 @@ export function useFiles({ client, threadId, folder, off, root, middle, touch, s
       // The files are the new subject of the message. What the user marks meanwhile stays.
       setNodes((prev) => prev.map((n) => (n.selected ? { ...n, selected: false } : n)));
       const added: string[] = [];
-      let why: unknown, offline = false;
+      let why: unknown;
       // One after another: a slow connection shows the first card sooner, and a bad file does not stop the others.
       for (const { file, name, pixels, place, key } of cards) {
+        if (stop.signal.aborted) break;
         try {
-          if (offline) lost.push(file);
-          else if (!stop.signal.aborted) {
-            const sent = await upload(file, uploadUrl, (part) => setComing((all) => all.map((c) => (c.key === key ? { ...c, part } : c))), stop.signal).catch((e) => {
-              offline = true;
-              throw e;
-            });
-            await run(async () => {
-              const made = await client.call("addFile", { threadId, parent: surface, upload: sent, name, size: file.size, ...place, ...(pixels ? { pixels } : {}) });
-              ids.push(made.id);
-              added.push(name);
-              return made.snapshot;
-            });
-          }
+          const sent = await upload(file, uploadUrl, (part) => setComing((all) => all.map((c) => (c.key === key ? { ...c, part } : c))), stop.signal);
+          await run(async () => {
+            const made = await client.call("addFile", { threadId, parent: surface, upload: sent, name, size: file.size, ...place, ...(pixels ? { pixels } : {}) });
+            ids.push(made.id);
+            added.push(name);
+            return made.snapshot;
+          });
         } catch (e) {
           if (!stop.signal.aborted) lost.push(file);
           why ??= e;
         }
         setComing((all) => all.filter((c) => c.key !== key));
       }
+      // Those an undo has stopped.
+      setComing((all) => all.filter((c) => !cards.some((card) => card.key === c.key)));
       // Not the error banner: the next snapshot clears it, and one comes with every card.
       const bad = lost.length ? `${named(lost.map((f) => f.name))} ${lost.length === 1 ? "was" : "were"} not added: ${why instanceof Error ? why.message : why}` : "";
       if (!ids.length) {
         const text = `${bad} ${rest}`.trim();
-        if (offline) say(text, "Try again", () => latest.current.add(lost, at));
+        if (bad && !saidNo(why)) say(text, "Try again", () => latest.current.add(lost, at, pasted, surface));
         else if (bad) say(text);
         return false;
       }

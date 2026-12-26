@@ -33,10 +33,12 @@ export function useSubmit({ client, threadId, folder, ids, viewing, comments, sa
   async function deliver(request: Submission, previous: Promise<boolean> | null) {
     // Save even while another message is on the wire. Compose only after its pins have left the drafts.
     const saved = comments.flush();
+    // Asked now: what fails during the waits below would no longer be there to ask.
+    const notes = saveNotes();
     if (previous && !await previous) throw new Error("Check the previous message before sending again.");
     if (!await saved) throw new Error("The comment was not saved. Try to send it again.");
     // A note the user has just written and a file on its way belong to this message.
-    if (!await saveNotes()) {
+    if (!await notes) {
       throw new Error("A note or a file was not saved. Try to send it again.");
     }
     if (!await links()) throw new Error("The arrow was not saved. Try to send it again.");

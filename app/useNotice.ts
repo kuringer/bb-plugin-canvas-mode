@@ -29,8 +29,12 @@ export function useFailure() {
   }, []);
   /** The next snapshot may clear it at once. */
   const wasRead = useCallback(() => { until.current = 0; }, []);
-  /** For every snapshot. One about something else often comes right after the error. */
-  const clearRead = useCallback(() => { if (Date.now() > until.current) setError(null); }, []);
+  /** For every snapshot. One about something else often comes right after the error, then it waits. */
+  const clearRead = useCallback(() => {
+    const end = until.current, left = end - Date.now();
+    if (left <= 0) setError(null);
+    else window.setTimeout(() => { if (until.current === end) setError(null); }, left);
+  }, []);
   return { error, fail, wasRead, clearRead };
 }
 
