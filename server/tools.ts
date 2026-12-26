@@ -1,4 +1,4 @@
-// The agent's side of the canvas: tools given only to threads in canvas mode (configure at the end).
+// The agent's side of the canvas: its tools. Which of them a thread gets is in server/guide.ts.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { COMMENT_COUNT, REPLY_MAX } from "../shared/comments";
@@ -8,20 +8,6 @@ import { CanvasError, MissingArtifact } from "./db";
 import type { MediaFiles } from "./media";
 import type { Store } from "./store";
 import { contents, isShortened, line, oneLine, pageOf, quote, READ_MAX } from "./words";
-
-const TOOLS = ["canvas_mode_read", "canvas_mode_create", "canvas_mode_update", "canvas_mode_move", "canvas_mode_link", "canvas_mode_reply", "canvas_mode_delete"];
-const INSTRUCTIONS = [
-  "This thread is in Canvas Mode: the user sees an infinite canvas with artifacts and a message box below it, not the full chat.",
-  "- Put results (a design, text, comparison, numbers, image, video, audio) on the canvas with canvas_mode_create. One artifact = one thing. Variants are separate artifacts side by side.",
-  "- To change something that exists, call canvas_mode_update on the same artifact. Create a new artifact only for another direction or when the user asks for one.",
-  "- “Title”, “heading” and “text” in the user's message mean the content inside the artifact. The name field is only the card's name: change it only when the user talks about the card's name.",
-  "- To put a saved version back, use version in canvas_mode_update. Never rewrite it from memory.",
-  "- Save artifacts one by one, as soon as each is ready, not all at once at the end.",
-  "- Do not move what the user placed unless they ask. Leave out coordinates when you create: a free place is found for you.",
-  "- The user can sort cards into folders, 1 level deep; each folder is its own surface with its own coordinates. Keep a card in the folder it is in. Make a folder only when the user asks for order.",
-  "- The user can draw arrows between cards; canvas_mode_read lists them. Draw your own with canvas_mode_link where one thing leads to another, not between everything.",
-  "- Keep the chat reply short (1 to 2 sentences) and do not repeat the artifact's content. Reply and write artifacts in the user's language. The canvas_mode_* tools never change project files.",
-].join("\n");
 
 const id = z.string().min(1).max(12);
 const cardName = z.string().min(1).max(TITLE_MAX).describe("Name of the card in the list and in its header, not a heading in the content.");
@@ -261,10 +247,5 @@ export function registerTools(bb: BbPluginApi, store: Store, media: MediaFiles) 
         store.remove(threadId, ids, "agent");
         return `Deleted: ${ids.join(", ")}`;
       }),
-  });
-
-  bb.agents.configure((ctx) => {
-    if (ctx.origin.pluginId === "side-chat" || !store.enabled(ctx.thread.id)) return { tools: [], skills: [] };
-    return { tools: TOOLS, skills: [], instructions: INSTRUCTIONS };
   });
 }

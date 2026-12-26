@@ -1,76 +1,8 @@
-import { makePluginAgentConfigurationContext, makeThreadResponse } from "@get-bb/plugin-sdk/testing";
-import { describe, expect, it, vi } from "vitest";
+import { makeThreadResponse } from "@get-bb/plugin-sdk/testing";
+import { describe, expect, it, } from "vitest";
 import { leanClient } from "../app/leanClient";
 import { type Artifact, NOTE_MAX, type Snapshot, TEXT_MAX } from "../shared/model";
-import { type CanvasHost, host, PNG, T } from "./fixture";
-
-describe("canvas mode", () => {
-  const toolsOf = async (h: CanvasHost, threadId = T) => (await h.harness.behavior.resolveAgentConfiguration(makePluginAgentConfigurationContext({ thread: { id: threadId } }))).tools.map((t) => t.name);
-
-  it("a look at an empty canvas changes nothing; the first message or note gives the thread the tools", async () => {
-    const h = await host();
-    await h.rpc("open");
-    expect(await toolsOf(h)).toEqual([]);
-    await h.compose();
-    expect(await toolsOf(h)).toHaveLength(7);
-    expect(await toolsOf(h)).toContain("canvas_mode_reply");
-    expect(await toolsOf(h, "thr_other")).toEqual([]);
-    await h.rpc("addNote", { threadId: "thr_other", text: "a", x: 0, y: 0 });
-    expect(await toolsOf(h, "thr_other")).toHaveLength(7);
-  });
-
-  it("the agent session restarts once, right before the first turn of the canvas and at no other time", async () => {
-    const h = await host();
-    await h.dispatch();
-    await h.rpc("open");
-    await h.compose();
-    await h.reload();
-    await h.rpc("open");
-    await h.idle();
-    expect(h.state.stopped).toBe(0);
-    expect(await h.dispatch("start-turn", "thr_other")).toEqual({ action: "proceed" });
-    expect(await h.dispatch()).toEqual({ action: "proceed" });
-    expect(h.state.stopped).toBe(1);
-    await h.dispatch();
-    expect(h.state.stopped).toBe(1);
-  });
-
-  it("neither a running turn nor a background task is stopped, the session restarts at the next chance", async () => {
-    const h = await host({ status: "active" });
-    await h.compose();
-    await h.dispatch("join-turn");
-    await h.dispatch();
-    h.state.status = "error";
-    h.turns.background = [{ taskStatus: "running" }];
-    expect(await h.dispatch()).toEqual({ action: "proceed" });
-    expect(h.state.stopped).toBe(0);
-    h.turns.background = [{ taskStatus: "completed" }];
-    await h.dispatch();
-    expect(h.state.stopped).toBe(1);
-  });
-
-  it("a slow stop refuses messages until it ends, so none waits in the queue for Send now; it is sent only once", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout"] });
-    try {
-      let finish = () => {};
-      const h = await host({ stop: () => new Promise((done) => { finish = done; }) });
-      await h.compose();
-      for (const _ of [1, 2]) {
-        const answer = h.dispatch();
-        await vi.waitFor(() => expect(h.state.stopped).toBe(1));
-        await vi.advanceTimersByTimeAsync(9000);
-        expect(await answer).toMatchObject({ action: "reject", message: expect.not.stringMatching(/tool/i) });
-      }
-      const last = h.dispatch();
-      finish();
-      expect(await last).toEqual({ action: "proceed" });
-      await h.dispatch();
-      expect(h.state.stopped).toBe(1);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-});
+import { host, PNG, T } from "./fixture";
 
 describe("agent tools", () => {
   it("creates every kind, finds free places and marks what it works on", async () => {

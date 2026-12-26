@@ -1,6 +1,7 @@
 // bb-plugin-canvas-mode backend: one canvas per thread (server/store.ts), agent tools (server/tools.ts), RPC for the page.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { delivery } from "./server/delivery";
+import { guideAgents } from "./server/guide";
 import { registerMedia } from "./server/media";
 import { canvasContext } from "./server/message";
 import { openStore } from "./server/store";
@@ -34,6 +35,7 @@ export default function plugin(bb: BbPluginApi) {
   store.clearAllWorking();
   const messages = delivery(bb, store);
   registerTools(bb, store, media);
+  guideAgents(bb, store);
 
   /** A change that answers with the canvas after it. */
   const shown = <I extends { threadId: string; known?: string[] }>(change: (input: I) => unknown) => (input: I) => {
@@ -120,8 +122,8 @@ export default function plugin(bb: BbPluginApi) {
   });
 
   /**
-   * bb gives an agent its tools when the session starts, not in a running one. A thread that just switched to canvas
-   * mode therefore releases its idle session before the next turn; that turn starts it again with the same history and
+   * bb gives an agent its tools when the session starts, not in a running one. A thread whose canvas was just turned on
+   * (from the canvas, or by the first card the agent made from the chat) therefore releases its idle session before the next turn; that turn starts it again with the same history and
    * the tools. Only here: bb runs this hook under one lock, so no turn can start while the stop is on its way, and a
    * stop at any other time could interrupt one.
    */

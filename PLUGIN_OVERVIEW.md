@@ -40,7 +40,7 @@ The agent puts new cards into the folder you have open and leaves the cards you 
 
 ## How it works
 
-A thread gets the canvas tools with your first message or note from its canvas. Cards are stored in bb's data folder on your machine, and the plugin calls no external service.
+Ask for a canvas in any chat, the agent can make cards right away. Cards are stored in bb's data folder on your machine, and the plugin calls no external service.
 
 Pages run in a sandbox without network access, so their images and fonts must be embedded.
 

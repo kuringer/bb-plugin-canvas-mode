@@ -9,9 +9,10 @@ import { CanvasError, type CardName, type Db, type Footprint, LIVE, type NewArti
 import { foldersOf } from "./folders";
 import { linksOf, type UserLinks } from "./links";
 import { MIGRATIONS } from "./migrations";
+import { sessionOf } from "./session";
 import { type File, versionsOf } from "./versions";
 
-type CanvasRow = { thread_id: string; enabled: number; version: number; sent_version: number; working: string; ended_version: number; reload: number };
+export type CanvasRow = { thread_id: string; enabled: number; version: number; sent_version: number; working: string; ended_version: number; reload: number };
 
 const sizeOf = (b: { w: number; h: number }) => ({ w: Math.max(MIN_W, Math.round(b.w)), h: Math.max(MIN_H, Math.round(b.h)) });
 
@@ -87,6 +88,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
     if (selected.length || cards.length) setWorking(threadId, [...new Set([...selected, ...cards])]);
   };
 
+  const session = sessionOf({ db, canvas, change });
   const links = linksOf({ db, liveRow, change });
   const forgetCard = (r: Row) => {
     comments.forgetCard(r.id);
@@ -159,20 +161,16 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
       return r ? [toArtifact(r)] : [];
     }),
 
-    /** Canvas mode of the thread: decides whether its agent gets the canvas_mode_* tools. On since the first note or message from the canvas, a look at an empty one costs the thread nothing. */
-    enabled: (threadId: string) => canvas(threadId)?.enabled === 1,
-    enable(threadId: string) {
-      if (canvas(threadId)?.enabled === 1) return;
-      change(threadId, () => db.prepare("UPDATE canvases SET enabled = 1, reload = 1 WHERE thread_id = ?").run(threadId));
-    },
-    /** The agent session of a new canvas still has to restart to get the tools. Kept here, so a plugin reload does not forget it. */
-    needsReload: (threadId: string) => canvas(threadId)?.reload === 1,
-    reloaded: (threadId: string) => void db.prepare("UPDATE canvases SET reload = 0 WHERE thread_id = ?").run(threadId),
+    ...session.api,
 
     create: (threadId: string, a: NewArtifact, by: Actor) =>
       change(threadId, (v) => {
         const made = insert(threadId, a, by, by === "user" ? v : 0);
-        if (by === "agent") setWorking(threadId, [made.id]);
+        if (by === "agent") {
+          setWorking(threadId, [made.id]);
+          // Asked for in the chat: the canvas was never opened.
+          session.turnOn(threadId);
+        }
         return made;
       }),
 

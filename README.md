@@ -14,6 +14,7 @@ bb plugin install git:https://github.com/kuringer/bb-plugin-canvas-mode
 
 1. Open a thread and click **Canvas** in front of its title. The number there says how many cards the canvas has. **Chat** takes you back.
 2. Say below what the agent should make. Cards appear on the canvas as they are ready.
+   Or stay in the chat and ask there, for example "show me on a canvas how this works".
    In the chat, each reply shows the cards it made or changed. Click one and the canvas opens right at it.
 3. Click a card and write: the message is about that card. Or press `C` and comment on one part of it.
 
@@ -73,6 +74,7 @@ Each browser remembers its own places, for the last 200 threads. A click on a ca
 - Files dropped or pasted on the message box are attachments of the message, not cards. One drop adds up to 50 files. A file dropped on a card or on a folder becomes a new card next to them, it does not replace the card. A picture over 2000 px or 3.5 MB the agent opens from the disk instead of seeing it at once.
 - Desktop only. On a phone the thread stays in the regular chat.
 - A thread opened from the sidebar starts in the chat view.
+- An agent session that started before the plugin was installed or updated learns about the canvas when it starts again, or after your first message from the canvas.
 - Pages have no network: images and fonts must be inside the page. A page cannot reach bb, your cookies or other threads. This is not a full defence against a page built to leak data (Chromium cannot block WebRTC completely, Safari may still open a connection for `preconnect`), so do not put somebody else's script and confidential numbers into one page.
 - A page runs in the same browser tab as bb. A page with an endless loop freezes the tab, also when you open that canvas again: reload, stay in **Chat** and ask the agent to delete the card.
 - A page in the full view can take the keyboard while the pointer rests on it and you do not type. While you type, the message box keeps it.
