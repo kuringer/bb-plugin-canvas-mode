@@ -106,7 +106,7 @@ export function registerTools(bb: BbPluginApi, store: Store, media: MediaFiles) 
     execute: ({ ids, offset, version }, { threadId }) =>
       run(() => {
         if (version !== undefined && ids?.length !== 1) throw new CanvasError("version works with 1 id.");
-        const heading = (a: Artifact) => line(a, a.kept ? store.versions(threadId, a.id) : [], version);
+        const heading = (a: Artifact) => line(a, a.kept ? store.kept(a) : [], version);
         // Not all of them have to fit in.
         const seen = (text: string) => { store.links.seen(arrows.filter((l) => text.includes(arrow(l)))); return text; };
         const arrows = store.links.list(threadId).filter((l) => !ids?.length || ids.includes(l.from) || ids.includes(l.to));

@@ -27,20 +27,24 @@ export function versionsOf(db: Db, contentChanged: (id: string, agent: boolean, 
     return isFile(r.kind) ? [{ kind: r.kind, content: dropped.content }] : [];
   }
   const setTitle = (id: string, title: string) => db.prepare("UPDATE artifacts SET title = ?, rev = rev + 1 WHERE id = ?").run(titleOf(title), id);
-  function setContent(r: Row, title: string, content: string, by: Actor, previousFile?: string, at = Date.now()) {
-    db.prepare("UPDATE artifacts SET title = ?, content = ?, body_rev = rev + 1, rev = rev + 1, updated_at = ? WHERE id = ?").run(titleOf(title), content, at, r.id);
+  function setContent(r: Row, title: string, content: string, by: Actor, previousFile?: string, back?: Pick<Version, "at" | "by">) {
+    db.prepare("UPDATE artifacts SET title = ?, content = ?, body_rev = rev + 1, rev = rev + 1, updated_at = ?, back_by = ? WHERE id = ?")
+      .run(titleOf(title), content, back?.at ?? Date.now(), back?.by ?? null, r.id);
     contentChanged(r.id, by === "agent", previousFile);
     if (by === "agent") db.prepare("UPDATE artifacts SET agent_rev = coalesce(agent_rev, rev), changes = json_insert(changes, '$[#]', ?) WHERE id = ?").run(Date.now(), r.id);
   }
-  function setWords(id: string, text: string | null, mixed: boolean, seq?: number) {
-    db.prepare("UPDATE artifacts SET user_seq = coalesce(?, user_seq), user_text = ?, user_mixed = ?, user_cleared = ? WHERE id = ?")
-      .run(seq ?? null, text, mixed ? 1 : 0, text === "" ? 1 : 0, id);
+  function setWords(id: string, text: string | null, mixed: boolean, seq: number) {
+    db.prepare("UPDATE artifacts SET user_seq = ?, user_text = ?, user_mixed = ?, user_cleared = ? WHERE id = ?")
+      .run(seq, text, mixed ? 1 : 0, text === "" ? 1 : 0, id);
   }
+
+  const kept = ({ id }: Artifact | Row) => db.prepare("SELECT n, written_by AS 'by', at FROM versions WHERE artifact_id = ? ORDER BY n").all(id) as Version[];
 
   return {
     setTitle,
+    kept,
     list(r: Row): Version[] {
-      const saved = db.prepare("SELECT n, written_by AS 'by', at FROM versions WHERE artifact_id = ?").all(r.id) as Version[];
+      const saved = kept(r);
       saved.push({ n: r.n, at: r.updated_at, by: toArtifact(r).writtenBy });
       return saved.sort((a, b) => b.n - a.n);
     },
@@ -66,7 +70,7 @@ export function versionsOf(db: Db, contentChanged: (id: string, agent: boolean, 
       return dropped;
     },
     saveNote(r: Row, text: string, mixed: boolean, seq: number) {
-      if (r.user_text !== r.content || r.n < highest(r.id)) next(r);
+      if (r.back_by !== null || r.user_text !== r.content) next(r);
       setContent(r, r.title, text, "user");
       setWords(r.id, text, mixed, seq);
     },
@@ -76,8 +80,8 @@ export function versionsOf(db: Db, contentChanged: (id: string, agent: boolean, 
       if (!saved) throw missing(r.id, n);
       keep(r, previousFile);
       db.prepare("UPDATE artifacts SET n = ? WHERE id = ?").run(n, r.id);
-      setContent(r, title, saved.content, by, previousFile, saved.at);
-      setWords(r.id, saved.by === "agent" ? null : saved.content, saved.by === "both", by === "user" ? seq : undefined);
+      setContent(r, title, saved.content, by, previousFile, saved);
+      if (by === "user") setWords(r.id, saved.by === "agent" ? null : saved.content, saved.by === "both", seq);
     },
     forgetCard({ id, kind, content }: Pick<Row, "id" | "kind" | "content">): File[] {
       const files: File[] = [];

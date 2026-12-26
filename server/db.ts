@@ -13,6 +13,8 @@ export type Row = {
   agent_rev: number | null; user_mixed: number;
   parent: string | null;
   n: number; kept: number; updated_at: number;
+  /** A restored version is sealed. Its author is independent of the words awaiting delivery. */
+  back_by: Artifact["writtenBy"] | null;
   /** Where the card lay on the canvas before it went into a folder. */
   home_x: number | null; home_y: number | null;
   /** JSON: when the agent changed the content after it made the card. */
@@ -62,5 +64,5 @@ export function rowsOf(db: Db) {
 export const toArtifact = (r: Row): Artifact => ({
   id: r.id, kind: r.kind, parent: r.parent, title: r.title, content: r.content, rev: r.rev, n: r.n, kept: r.kept,
   x: r.x, y: r.y, w: r.w, h: r.h, placedBy: r.placed_by, createdBy: r.created_by,
-  writtenBy: r.user_text !== r.content ? "agent" : r.user_mixed ? "both" : "user",
+  writtenBy: r.back_by ?? (r.user_text !== r.content ? "agent" : r.user_mixed ? "both" : "user"),
 });

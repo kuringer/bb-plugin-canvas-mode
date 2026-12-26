@@ -12,12 +12,11 @@ export const oneLine = (value: unknown) => JSON.stringify(value, (_, v) => typeo
 export const quote = (text: string) => `\n${text.split(BREAKS).map((l) => `  > ${l}`).join("\n")}`;
 
 const WRITTEN = { agent: "", user: " | written by the user", both: " | written by the agent, edited by the user" };
-export function line(a: Artifact, versions: Version[] = [], version?: number) {
-  const kept = versions.filter((v) => v.n !== a.n);
+export function line(a: Artifact, kept: Version[] = [], version?: number) {
   const by = version === undefined ? a.writtenBy : kept.find((v) => v.n === version)?.by;
   return `${a.id} | ${a.kind} | ${oneLine(a.title)} | rev ${a.rev} | x ${a.x}, y ${a.y}, ${a.w} x ${a.h}` +
     (a.parent ? ` | in folder ${a.parent}` : "") + (a.placedBy === "user" ? " | placed by the user" : "") +
-    (kept.length ? ` | version ${a.n}, kept: ${kept.map((v) => v.n).reverse().join(", ")}` : "") +
+    (kept.length ? ` | version ${a.n}, kept: ${kept.map((v) => v.n).join(", ")}` : "") +
     (version === undefined ? "" : `\nOlder version ${version}, not on the canvas. Use the current rev ${a.rev} for canvas_mode_update.`) +
     (by ? WRITTEN[by] : "");
 }

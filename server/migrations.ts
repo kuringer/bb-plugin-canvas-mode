@@ -62,6 +62,7 @@ export const MIGRATIONS = [
   )`,
   "ALTER TABLE artifacts ADD COLUMN n INTEGER NOT NULL DEFAULT 1",
   "ALTER TABLE artifacts ADD COLUMN kept INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE artifacts ADD COLUMN back_by TEXT",
   // Existing sessions need version on read and update.
   "UPDATE canvases SET reload = 1 WHERE enabled = 1 AND reload = 0",
 ];

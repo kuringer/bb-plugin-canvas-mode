@@ -80,7 +80,7 @@ it("coalesces ongoing note edits, keeps a restored original and restores authors
   expect(s.revert(T, id, 1, "user")).toMatchObject({ writtenBy: "user", content: "Mine" });
   expect(s.userChanges(T).notes).toMatchObject([{ text: "Mine", mixed: false }]);
   a = s.saveNote(T, id, s.get(T, id).rev, "Edited original");
-  expect(a).toMatchObject({ kept: 3, n: 4 });
+  expect(a).toMatchObject({ kept: 3, n: 4, writtenBy: "user" });
   expect(s.version(T, id, 1)).toBe("Mine");
   expect(s.revert(T, id, 3, "user")).toMatchObject({ writtenBy: "both" });
   expect(s.userChanges(T).notes).toMatchObject([{ text: "Edit 10", mixed: true }]);
@@ -89,6 +89,46 @@ it("coalesces ongoing note edits, keeps a restored original and restores authors
   const late = s.saveNote(T, id, a.rev, "Late edit");
   expect(late.id).not.toBe(id);
   expect(late.writtenBy).toBe("both");
+});
+
+it("seals even the highest note number after a round trip, then coalesces new edits", () => {
+  const s = storeForTest();
+  const { id } = s.create(T, { kind: "note", title: "Note", content: "Agent" }, "agent");
+  s.saveNote(T, id, 1, "Second");
+  s.revert(T, id, 1, "user");
+  const back = s.revert(T, id, 2, "user");
+  const edit = s.saveNote(T, id, back.rev, "Third");
+  expect(edit).toMatchObject({ n: 3, writtenBy: "both" });
+  expect(s.saveNote(T, id, edit.rev, "Still third")).toMatchObject({ n: 3, kept: 2 });
+  expect(s.version(T, id, 2)).toBe("Second");
+});
+
+it("an agent swap delivers the unsent note, not a swap by the user", async () => {
+  const h = await host();
+  const id = await card(h, "Memo", { note: "Agent draft" });
+  await h.rpc("saveNote", { id, baseRev: 1, text: "Unsent feedback" });
+  await h.tool("canvas_mode_update", { id, rev: 2, version: 1 });
+  const { text } = await h.compose([id]);
+  expect(text).toContain("the text is from the agent, not from the user");
+  expect(text).toContain("the agent rewrote it meanwhile:\n  > Unsent feedback");
+  expect(text).not.toContain("Put back on the canvas by the user");
+});
+
+it("an agent swap restores the author without replacing newer words or trusting a stale editor", () => {
+  const s = storeForTest();
+  const { id } = s.create(T, { kind: "note", title: "Note", content: "Mine" }, "user");
+  const agent = s.update(T, id, 1, { content: "Agent" }).artifact;
+  s.saveNote(T, id, agent.rev, "Unsent");
+  const back = s.revert(T, id, 1, "agent");
+  expect(back.writtenBy).toBe("user");
+  expect(s.userChanges(T).notes).toMatchObject([{ text: "Unsent", mixed: true }]);
+  const late = s.saveNote(T, id, agent.rev, "Agent with edits");
+  expect(late.id).not.toBe(id);
+  expect(late.writtenBy).toBe("both");
+  s.update(T, id, back.rev, { title: "Renamed" });
+  const edited = s.saveNote(T, id, back.rev, "My new text");
+  expect(edited).toMatchObject({ id, writtenBy: "user" });
+  expect(s.update(T, id, edited.rev, { content: "New draft" }).artifact.writtenBy).toBe("agent");
 });
 
 it("restores a cleared note and clears the flag again on agent text", () => {

@@ -25,10 +25,10 @@ A thread in Canvas Mode: the agent has the tools `canvas_mode_*`, the user sees 
 
 ## Rules
 - Content (`rev`) and layout are 2 separate writes. A content change never moves a card, a move never changes content.
-- I1: `versions` holds just the other contents of a card, `kept` their count. Never reuse a number or overwrite a saved version. Only a user's ongoing note edits share a number.
+- I1: `versions` holds just the other contents of a card, `kept` their count. Never reuse a number or overwrite a saved version. Only a user's ongoing note edits share a number. Once saved in `versions`, even the highest number is sealed: the first edit after a swap starts a new version.
 - I2: Every content change advances `rev` and sets `body_rev` to it. Only then may `n` or `kept` change.
 - I3: One row per media file, in `artifacts` or `versions`. Drop a replaced file only after commit, a failed write's new copy on rollback.
-- I4: Only `user_text` goes under the user's name. A swap restores it from `written_by`, never from who asked for the swap.
+- I4: Only `user_text` goes under the user's name. A swap restores authorship in `back_by` from `written_by`. Only a user's swap changes the words awaiting delivery.
 - An HTML artifact is untrusted: only through `sandboxDoc` (2 iframes, a CSP without web requests, `allow-scripts` without `allow-same-origin`). Never render it straight into the page. CSP cannot forbid WebRTC (UDP), we only remove its constructors: a page that wants to leak data gets around that with a nested srcdoc iframe.
 - `server/message.ts`: only `user_text` (what the user saved) goes under the user's name, never a text of the agent. A text of the agent that the user only edited is marked as such (`user_mixed`).
 - Only a thread with a note or a message from its canvas gets the tools. A look at an empty canvas changes nothing.

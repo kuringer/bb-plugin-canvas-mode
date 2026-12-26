@@ -144,6 +144,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
       }).sort((a, b) => a.at - b.at);
     },
     get: (threadId: string, id: string, rev?: number) => toArtifact(liveRow(threadId, id, rev)),
+    kept: versions.kept,
     versions: (threadId: string, id: string) => versions.list(liveRow(threadId, id)),
     version: (threadId: string, id: string, n: number) => versions.content(liveRow(threadId, id).id, n),
     /** Also those in the trash. */
@@ -196,9 +197,9 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
       change(threadId, (v) => {
         const r = row(threadId, id);
         if (r.kind !== "note") throw new CanvasError(`${id} is not a note.`);
-        const mixed = r.agent_rev !== null && r.agent_rev <= baseRev;
-        const lost = gone(threadId, r);
-        if (lost || ((baseRev < r.body_rev || baseRev > r.rev) && r.content !== text)) {
+        const current = r.body_rev <= baseRev && baseRev <= r.rev;
+        const mixed = current ? toArtifact(r).writtenBy !== "user" : r.agent_rev !== null && r.agent_rev <= baseRev;
+        if (gone(threadId, r) || (!current && r.content !== text)) {
           const parent = r.parent !== null && row(threadId, r.parent).deleted_at === null ? r.parent : null;
           return insert(threadId, { kind: "note", title: r.title, content: text, parent, x: r.x + r.w + 16, y: r.y, w: r.w, h: r.h }, "user", v, mixed);
         }

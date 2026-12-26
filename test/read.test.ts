@@ -1,4 +1,5 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
+import * as db from "../server/db";
 import { READ_MAX } from "../server/words";
 import { type CanvasHost, card, host } from "./fixture";
 
@@ -125,6 +126,16 @@ it("the chat gets only requested cards, including trashed but not purged cards",
   expect(await h.rpc("cards", { cards: [{ id, rev: 1 }] })).toMatchObject([{ id, content: "one" }]);
   await h.rpc("purge", { ids: [id] });
   expect(await h.rpc("cards", { cards: [{ id, rev: 1 }] })).toEqual([]);
+});
+
+it("lists kept numbers without reading the current page twice", async () => {
+  const h = await host();
+  const id = await card(h, "Page", { html: "Before" });
+  await h.tool("canvas_mode_update", { id, rev: 1, html: "After" });
+  const reads = vi.spyOn(db, "toArtifact");
+  onTestFinished(() => reads.mockRestore());
+  expect(await read(h, {})).toContain("version 2, kept: 1");
+  expect(reads).toHaveBeenCalledTimes(1);
 });
 
 it("reads only one saved version at a time, with its own author and the card's current rev", async () => {
