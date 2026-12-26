@@ -181,7 +181,7 @@ test("an accepted message without a receipt stops every waiting Send now", async
       await expect.poll(() => requests.length).toBe(1);
     }
   } finally { release(); }
-  await expect(page.getByText("its confirmation was not saved")).toBeVisible();
+  await expect(page.getByText("Check the previous message before sending again")).toBeVisible();
   // There is nothing to wait for: no other message may go out.
   await page.waitForTimeout(500);
   expect(requests).toEqual(["Comment 1: One"]);
