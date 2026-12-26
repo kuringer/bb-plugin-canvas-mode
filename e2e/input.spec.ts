@@ -140,7 +140,8 @@ for (const [tool, key] of [["Select", "v"], ["Hand", "h"], ["Comment", "c"]] as 
   for (const button of ["left", "middle"] as const) {
     test(`${tool}: ${button === "left" ? "Space" : "middle"} drag pans from a card without moving it`, async ({ page }) => {
       await start(page, [long]);
-      await page.keyboard.press(key);
+      if (button === "left") await page.getByRole("button", { name: tool, exact: true }).click();
+      else await page.keyboard.press(key);
       const before = await view(page), pos = await placeOf(page, "Long");
       const at = await roundedCenter(page.locator(".p-scroll"));
       await page.mouse.move(at.x, at.y);

@@ -247,6 +247,9 @@ test("each canvas control has an icon or a percentage and a delayed, non-interac
   await tool(page, "Select").focus();
   await page.keyboard.press("Tab");
   await expect(page.locator(".p-tool-tip:visible")).toHaveText("HandH");
+  await page.keyboard.press("Space");
+  await expect(tool(page, "Hand")).toBeFocused();
+  await expect(tool(page, "Hand")).toHaveAttribute("aria-pressed", "true");
 });
 
 test.describe("touch", () => {
@@ -269,13 +272,13 @@ test.describe("touch", () => {
     await touch("touchEnd");
     await expect(marked(page)).toHaveText([/Two/]);
     await expect.poll(() => view(page)).not.toBe(before);
-    const zoom = await page.locator(".p-zoom").textContent();
+    const zoom = await page.locator(".p-zoom").innerText();
     const at = { x: one.x + 20, y: one.y - 40 };
     await touch("touchStart", { ...at, id: 0 });
     await touch("touchStart", { ...at, id: 0 }, { x: at.x + 60, y: at.y, id: 1 });
     for (const d of [80, 110, 140]) await touch("touchMove", { ...at, id: 0 }, { x: at.x + d, y: at.y, id: 1 });
     await touch("touchEnd");
-    await expect.poll(() => page.locator(".p-zoom").textContent()).not.toBe(zoom);
+    await expect(page.locator(".p-zoom")).not.toHaveText(zoom);
     await expect(page.locator(".p-select-box")).toBeHidden();
     await expect(marked(page)).toHaveText([/Two/]);
   });
