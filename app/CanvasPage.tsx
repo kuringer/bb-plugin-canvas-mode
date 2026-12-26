@@ -21,7 +21,7 @@ import { TrashPanel } from "./TrashPanel";
 import { readingOrder } from "./tidy";
 import { type Tool, useCanvasKeys, useHand } from "./useCanvasKeys";
 import { useCardDrag } from "./useCardDrag";
-import { useCards } from "./useCards";
+import { useCards, useNoteSaves } from "./useCards";
 import { DropLayer, useDrop } from "./useDrop";
 import { useFrameGuard } from "./useFrameGuard";
 import { useFraming } from "./useFraming";
@@ -58,7 +58,7 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
   const dock = useRef<HTMLDivElement>(null);
   const snapshotRef = useRef<Snapshot | null>(null);
   const client = useMemo(() => leanClient(rpc, () => snapshotRef.current?.artifacts ?? []), [rpc]);
-  const noteSaves = useRef(new Set<() => Promise<boolean>>());
+  const { offerSave, saveNotes } = useNoteSaves();
   const handsOn = useRef(0);
   const folderRef = useRef(folder);
   /** Where the user left the canvas when they opened a folder. */
@@ -76,7 +76,7 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
 
   const all = snapshot?.artifacts ?? [];
   const fullCard = all.find((a) => a.id === full?.id);
-  const versions = useVersions({ client, threadId, card: fullCard, fail });
+  const versions = useVersions({ client, threadId, card: fullCard, fail, saveNotes });
   const { show: showVersions, leave: leaveVersion } = versions;
 
   const { frame, visible, middle, untouched } = useFraming({ root, dock, handsOn, adapts: useCallback(() => !!snapshotRef.current?.artifacts.length && !view.current.full, []) });
@@ -209,7 +209,7 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
   // biome-ignore lint/correctness/useExhaustiveDependencies: `changed` is the signal to read again
   useEffect(() => { if (start) load(); }, [threadId, changed, !!start]);
 
-  const organize = useOrganize({ client, threadId, folder: folderRef, snapshot: snapshotRef, setNodes, setEditing, go, say, fail, places, undo, notes: noteSaves });
+  const organize = useOrganize({ client, threadId, folder: folderRef, snapshot: snapshotRef, setNodes, setEditing, go, say, fail, places, undo, saveNotes });
   const { remove, rename } = organize;
   const keys = useKeyMoves({ onNodesChange, save, hold: useCallback((ids: string[]) => { remember(ids); hold(ids); }, [remember, hold]) });
   const drop = useDrop({ root, folder: folderRef, open: useCallback((to: string | null, carry: readonly string[]) => go(to, undefined, carry), [go]) });
@@ -247,10 +247,10 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
   const { selected, many, mark, ...select } = useSelect({ root, nodes, setNodes, handsOn, surface: folderRef, off, onStart: () => setEditing(null) });
   const links = useLinks({ root, client, threadId, folder, snapshot, nodes, marked: selected.length, mark, off, places, undo, fail });
   useWheel({ root, handsOn, surface: folderRef, full: !!full, dragging: !!drop.drag || select.drawing || links.pulling });
-  const cards = useCards({ client, threadId, notes: noteSaves, working, editing, setEditing, full: full?.id ?? null, setFull, enter: go, rename, gesture, save });
+  const cards = useCards({ client, threadId, offerSave, working, editing, setEditing, full: full?.id ?? null, setFull, enter: go, rename, gesture, save });
 
   const menu = useCanvasMenu({ nodes, mark, folder, folders: all.filter((a) => a.kind === "folder"), editing, setEditing, setFull, go, comments, addNote, frame, organize });
-  const submit = useSubmit({ client, threadId, folder, ids: fullCard ? [fullCard.id] : selected.map((n) => n.id), viewing: fullCard && versions.n !== null ? { id: fullCard.id, n: versions.n } : undefined, comments, notes: noteSaves, links: links.flush, setNodes, apply, fail });
+  const submit = useSubmit({ client, threadId, folder, ids: fullCard ? [fullCard.id] : selected.map((n) => n.id), viewing: fullCard && versions.n !== null ? { id: fullCard.id, n: versions.n } : undefined, comments, saveNotes, links: links.flush, setNodes, apply, fail });
 
   const { press, own } = useCanvasKeys({
     root, selected, folder, full: !!full, editing, tool, pick, mark, setEditing, setFull, back: versions.back, go, organize, links,
@@ -324,7 +324,7 @@ function Canvas({ threadId, show }: { threadId: string; show?: readonly string[]
             cards={readingOrder(all.filter((a) => a.parent === fullCard.parent && a.kind !== "folder"))}
             from={full?.from ?? null}
             versions={versions}
-            look={(n) => { pick("select"); versions.choose(n); }}
+            look={(n, pair) => { pick("select"); void versions.choose(n, pair); }}
             putBack={(n) => void organize.revert(fullCard.id, n)}
           />
         ) : null}

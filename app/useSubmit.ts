@@ -1,5 +1,5 @@
 // A message from the dock: what must be saved before it, what the agent gets with it, and what the server hears after.
-import { type Dispatch, type RefObject, type SetStateAction, useRef } from "react";
+import { type Dispatch, type SetStateAction, useRef } from "react";
 import type { Snapshot } from "../shared/model";
 import type { useAnnotations } from "./Comments";
 import { type Client, type SendRequest, useHost } from "./host";
@@ -16,7 +16,7 @@ type Options = {
   viewing: { id: string; n: number } | undefined;
   comments: ReturnType<typeof useAnnotations>;
   /** Notes with a text that may not be saved yet. */
-  notes: RefObject<ReadonlySet<() => Promise<boolean>>>;
+  saveNotes(): Promise<boolean>;
   /** Waits for the arrows, false = one was not saved. */
   links(): Promise<boolean>;
   setNodes: Dispatch<SetStateAction<ArtifactNode[]>>;
@@ -27,7 +27,7 @@ type Options = {
 export type Submission = SendRequest | "comments" | "now";
 
 /** A refusal here puts the message back into the composer. */
-export function useSubmit({ client, threadId, folder, ids, viewing, comments, notes, links, setNodes, apply, fail }: Options) {
+export function useSubmit({ client, threadId, folder, ids, viewing, comments, saveNotes, links, setNodes, apply, fail }: Options) {
   const { send } = useHost();
   const tail = useRef<Promise<boolean> | null>(null);
   async function deliver(request: Submission, previous: Promise<boolean> | null) {
@@ -36,7 +36,7 @@ export function useSubmit({ client, threadId, folder, ids, viewing, comments, no
     if (previous && !await previous) throw new Error("Check the previous message before sending again.");
     if (!await saved) throw new Error("The comment was not saved. Try to send it again.");
     // A note the user has just written belongs to this message.
-    if ((await Promise.all([...notes.current].map((note) => note()))).includes(false)) {
+    if (!await saveNotes()) {
       throw new Error("The note was not saved. Try to send it again.");
     }
     if (!await links()) throw new Error("The arrow was not saved. Try to send it again.");

@@ -26,10 +26,10 @@ export function VersionPanel({ now, versions, look, putBack }: {
   /** The number on the canvas. */
   now: number;
   versions: ReturnType<typeof useVersions>;
-  look(n: number): void;
+  look(n: number, pair?: boolean): void;
   putBack(n: number): void;
 }) {
-  const { items, n, pair, setPair } = versions;
+  const { items, n, pair } = versions;
   const base = useId();
   const picked = n ?? now;
   const list = useRef<HTMLDivElement>(null);
@@ -55,7 +55,7 @@ export function VersionPanel({ now, versions, look, putBack }: {
       </div>
       <footer>
         {n === null ? <p>Pick an older version to look at it. Nothing changes until you put it back.</p> : <>
-          <button type="button" className="ds-btn" aria-label={`Side by side: version ${n} and now`} aria-pressed={pair} onClick={() => setPair(!pair)}>Side by side</button>
+          <button type="button" className="ds-btn" aria-label={`Side by side: version ${n} and now`} aria-pressed={pair} onClick={() => look(n, !pair)}>Side by side</button>
           <button type="button" className="ds-btn ds-btn-primary" onClick={() => putBack(n)}>Put version {n} back</button>
         </>}
       </footer>

@@ -25,10 +25,10 @@ type Options = {
   places: ReturnType<typeof usePlaces>;
   undo: ReturnType<typeof useUndo>;
   /** Notes with a text that may not be saved yet. */
-  notes: RefObject<ReadonlySet<() => Promise<boolean>>>;
+  saveNotes(id: string): Promise<boolean>;
 };
 
-export function useOrganize({ client, threadId, folder, snapshot, setNodes, setEditing, go, say, fail, places, undo, notes }: Options) {
+export function useOrganize({ client, threadId, folder, snapshot, setNodes, setEditing, go, say, fail, places, undo, saveNotes }: Options) {
   const flow = useReactFlow<ArtifactNode>();
   const { change, wasAt, arrange, run, remember, save } = places;
   const card = useCallback((id: string) => snapshot.current?.artifacts.find((a) => a.id === id), [snapshot]);
@@ -121,6 +121,7 @@ export function useOrganize({ client, threadId, folder, snapshot, setNodes, setE
   /** Version `to` takes the place of `from`, unless someone changed the card meanwhile. */
   const swap = useCallback((id: string, from: number, to: number) => run(async () => {
     const now = card(id);
+    // A saved number is sealed, so undo is safe even after a swap away and back to it.
     if (now?.n !== from) throw Object.assign(new Error("the card changed meanwhile"), { code: "conflict" });
     return client.call("revert", { threadId, id, n: to, rev: now.rev });
   }), [client, threadId, card, run]);
@@ -133,7 +134,7 @@ export function useOrganize({ client, threadId, folder, snapshot, setNodes, setE
     try {
       if (card(id)?.kind === "note") {
         // What the user has just written is the version that steps back.
-        if ((await Promise.all([...notes.current].map((note) => note()))).includes(false)) throw new Error("the note was not saved");
+        if (!await saveNotes(id)) throw new Error("the note was not saved");
         await refresh();
       }
       const was = card(id)?.n;
@@ -149,7 +150,7 @@ export function useOrganize({ client, threadId, folder, snapshot, setNodes, setE
     } finally {
       swapping.current = false;
     }
-  }, [client, threadId, folder, card, run, swap, undo, notes, fail, say]);
+  }, [client, threadId, folder, card, run, swap, undo, saveNotes, fail, say]);
 
   return { revert, remove, group, ungroup, rename, moveTo, tidyUp, putBack, empty };
 }

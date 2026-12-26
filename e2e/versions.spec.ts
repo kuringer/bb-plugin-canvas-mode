@@ -1,19 +1,14 @@
 // Versions of a card: looking at them changes nothing, putting one back swaps it with what is on the canvas.
 import { expect, type Page, test } from "@playwright/test";
-import { type Agent, away, box, card, node, painted, saved, settled, slow, start, undo } from "./actions";
+import { away, box, card, node, painted, saved, settled, slow, start, undo } from "./actions";
+import { full, pair, panel, pick, picked, putBack, rewrite, rows } from "./versionActions";
 
 const html = (n: number) => `<!doctype html><h1>Page ${n}</h1><div style="height:3000px;width:300px;background:linear-gradient(#fff,#${n}8c)">long</div>`;
 const plain = (n: number) => `# Text ${n}`;
 const chip = (page: Page, title: string) => node(page, title).getByRole("button", { name: `Versions of ${title}` });
-const panel = (page: Page) => page.getByRole("complementary", { name: "Versions" });
-const rows = (page: Page) => panel(page).getByRole("option");
-const picked = (page: Page) => panel(page).locator("[aria-selected=true]");
-const full = (page: Page) => page.locator(".p-full");
 /** The text of the pages and texts the full view shows, without the one that still waits. */
 const shown = (page: Page) => full(page).locator(".p-layer:not([data-next])");
 const pageIn = (page: Page, at = 0) => shown(page).nth(at).frameLocator("iframe").frameLocator("iframe").locator("h1");
-const pair = (page: Page) => page.getByRole("button", { name: /^Side by side/ });
-const putBack = (page: Page, n: number) => page.getByRole("button", { name: `Put version ${n} back` });
 /** Not the pins: their names begin the same way. */
 const comments = (page: Page) => page.getByRole("toolbar", { name: "Full view" }).getByRole("button", { name: /^Comment/ });
 const message = (page: Page) => page.getByLabel("Message", { exact: true });
@@ -21,11 +16,6 @@ const message = (page: Page) => page.getByLabel("Message", { exact: true });
 /** The full view grows from the card when it opens. */
 const grown = (page: Page) => full(page).evaluate(async (el) => { await Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)); });
 
-/** The agent writes the card again, whatever it is now. */
-async function rewrite(a: Agent, title: string, patch: object) {
-  const { id, rev } = await saved(a, title);
-  await a.tool("canvas_mode_update", { id, rev, ...patch });
-}
 /** A card with 4 versions: 4 is on the canvas. */
 async function four(page: Page, kind: "text" | "html" = "text", more: Record<string, unknown>[] = []) {
   const content = kind === "text" ? plain : html;
@@ -39,8 +29,6 @@ const open = async (page: Page) => {
   await chip(page, "Alpha").click();
   await expect(rows(page)).toHaveCount(4);
 };
-const pick = (page: Page, n: number) => rows(page).filter({ hasText: `v${n}` }).click();
-
 test("the chip comes with the first rewrite and opens the versions without marking the card", async ({ page }) => {
   const a = await start(page, [{ name: "Alpha", text: plain(1), x: 0, y: 0, w: 420, h: 300 }, { name: "Memo", note: "one", x: 500, y: 0 }]);
   await expect(page.locator(".p-version-chip")).toHaveCount(0);
@@ -66,19 +54,6 @@ test("the chip comes with the first rewrite and opens the versions without marki
   await expect(panel(page)).toContainText("Nothing changes until you put it back.");
   await page.keyboard.press("Escape");
   await expect(full(page)).toHaveCount(0);
-});
-
-test("the right click opens the versions of a note too", async ({ page }) => {
-  const a = await start(page, [{ name: "Memo", note: "one", x: 0, y: 0 }]);
-  await rewrite(a, "Memo", { note: "two" });
-  await expect(node(page, "two")).toBeVisible();
-  await node(page, "two").click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Versions" }).click();
-  await expect(rows(page)).toHaveCount(2);
-  await pick(page, 1);
-  await expect(full(page).locator(".p-note-text")).toHaveText("one");
-  await full(page).locator(".p-note-text").dblclick();
-  await expect(full(page).locator("textarea")).toHaveCount(0);
 });
 
 test("up and down change the version in place, left and right the card", async ({ page }) => {
@@ -259,26 +234,6 @@ test("two versions side by side: the same size, each scrolls on its own", async 
   await page.keyboard.press("ArrowUp");
   await expect(pageIn(page)).toHaveText("Page 3");
   await expect(full(page).locator("iframe")).toHaveCount(2);
-});
-
-test("a note being written is a version that steps back, not a second note", async ({ page }) => {
-  const a = await start(page, [{ name: "Memo", note: "one", x: 0, y: 0 }]);
-  await rewrite(a, "Memo", { note: "two" });
-  await a.idle();
-  await node(page, "two").click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Versions" }).click();
-  await full(page).locator(".p-note-text").dblclick();
-  await full(page).locator("textarea").fill("two and mine");
-  const { release } = await slow(page, "note");
-  await pick(page, 1);
-  await putBack(page, 1).click();
-  await painted(page);
-  release();
-  await expect.poll(async () => (await saved(a, "Memo")).content).toBe("one");
-  await expect(page.locator(".react-flow__node")).toHaveCount(1);
-  await undo(page);
-  await expect.poll(async () => (await saved(a, "Memo")).content).toBe("two and mine");
-  await expect(page.locator(".react-flow__node")).toHaveCount(1);
 });
 
 test("the agent writes while the user looks at an old version: the look stays, the list grows", async ({ page }) => {

@@ -27,7 +27,7 @@ export type CardActions = {
   /** The note as the server has it now. */
   readNote(id: string): Promise<Artifact | undefined>;
   /** Every note offers to save what is typed in it (false = it failed): a message waits for that. Returns the withdrawal. */
-  offerSave(save: () => Promise<boolean>): () => void;
+  offerSave(id: string, save: () => Promise<boolean>): () => void;
   onResizeStart(id: string, from: Box): void;
   onResizeEnd(id: string, to: Box): void;
 };
@@ -52,6 +52,8 @@ export function Note({ artifact, editing, onClose }: { artifact: Artifact; editi
 
   const save = useRef(() => queue.current);
   save.current = () => {
+    // A blur may already be saving these very words. Share its result, including a failure.
+    if (lost.current === latest.current && !failed) return queue.current;
     queue.current = queue.current.then(async () => {
       try {
         if (lost.current !== null) {
@@ -77,10 +79,10 @@ export function Note({ artifact, editing, onClose }: { artifact: Artifact; editi
     return queue.current;
   };
   useEffect(() => {
-    const withdraw = offerSave(() => save.current());
+    const withdraw = offerSave(artifact.id, () => save.current());
     // The note may go away in the middle of a save, a message still waits for it.
     return () => void save.current().then(withdraw);
-  }, [offerSave]);
+  }, [offerSave, artifact.id]);
   // Only the moment the editing starts matters: the agent's change during typing must not replace the text.
   // biome-ignore lint/correctness/useExhaustiveDependencies: see above
   useEffect(() => {

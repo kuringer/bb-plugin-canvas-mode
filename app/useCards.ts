@@ -1,23 +1,33 @@
 // What a card on the canvas can ask for: to open, to change its name, its text or its size.
-import { type RefObject, useCallback, useMemo, useRef } from "react";
+import { useMemo, useRef } from "react";
 import type { Box } from "../shared/model";
 import type { CardActions } from "./ArtifactCard";
 import type { Client } from "./host";
 import type { usePlaces } from "./usePlaces";
 
-type Options = Pick<CardActions, "working" | "editing" | "setEditing" | "full" | "setFull" | "enter" | "rename"> & Pick<ReturnType<typeof usePlaces>, "gesture" | "save"> & {
+type Options = Pick<CardActions, "working" | "editing" | "setEditing" | "full" | "setFull" | "enter" | "rename" | "offerSave"> & Pick<ReturnType<typeof usePlaces>, "gesture" | "save"> & {
   client: Client;
   threadId: string;
-  /** Where the notes put their offers to save. */
-  notes: RefObject<Set<() => Promise<boolean>>>;
 };
 
-export function useCards({ client, threadId, notes, working, editing, setEditing, full, setFull, enter, rename, gesture, save }: Options): CardActions {
+/** A message waits for every editor. A version change waits only for editors of that note. */
+export function useNoteSaves() {
+  return useMemo(() => {
+    const notes = new Map<() => Promise<boolean>, string>();
+    const offerSave: CardActions["offerSave"] = (id, save) => {
+      notes.set(save, id);
+      return () => void notes.delete(save);
+    };
+    const saveNotes = async (id?: string) => {
+      const saves = [...notes].filter(([, note]) => !id || note === id);
+      return (await Promise.all(saves.map(([save]) => save()))).every(Boolean);
+    };
+    return { offerSave, saveNotes };
+  }, []);
+}
+
+export function useCards({ client, threadId, offerSave, working, editing, setEditing, full, setFull, enter, rename, gesture, save }: Options): CardActions {
   const resizeFrom = useRef<Box | null>(null);
-  const offerSave = useCallback((note: () => Promise<boolean>) => {
-    notes.current.add(note);
-    return () => void notes.current.delete(note);
-  }, [notes]);
   return useMemo(() => ({
     working,
     many: false,

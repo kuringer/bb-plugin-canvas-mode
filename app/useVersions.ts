@@ -8,21 +8,23 @@ type Options = {
   threadId: string;
   /** The card in the full view. */
   card: Artifact | undefined;
+  saveNotes(id: string): Promise<boolean>;
   fail(what: string): (e: unknown) => false;
 };
 const EMPTY: readonly Version[] = [];
 
-export function useVersions({ client, threadId, card, fail }: Options) {
+export function useVersions({ client, threadId, card, fail, saveNotes }: Options) {
   const id = card?.id;
+  const choice = useRef(0);
   const [open, setOpen] = useState(false);
   const [pair, setPair] = useState(false);
   const [look, setLook] = useState<{ id: string; n: number } | null>(null);
   const [list, setList] = useState<{ id: string; items: readonly Version[] } | null>(null);
   /** The last content that came. It stays on the screen while the next one loads. */
   const [got, setGot] = useState<{ id: string; n: number; content: string } | null>(null);
-  /** The content of a number never changes. */
+  /** Only saved versions are cached: their numbers are sealed, even after a swap. */
   const contents = useRef(new Map<string, Promise<string>>());
-  /** The older version the user looks at, null = the one on the canvas. */
+  /** The selection in the panel, possibly still loading. */
   const n = look && look.id === id && look.n !== card?.n ? look.n : null;
   const items = list && list.id === id ? list.items : EMPTY;
 
@@ -40,7 +42,7 @@ export function useVersions({ client, threadId, card, fail }: Options) {
     setPair(false);
     if (!id) setOpen(false);
     const old = contents.current;
-    return () => old.clear();
+    return () => { choice.current++; old.clear(); };
   }, [id]);
   // Put back, by anyone: the user looks at the canvas again, and the next change of the agent must not bring the old one.
   useEffect(() => { if (look && n === null) setLook(null); }, [look, n]);
@@ -78,6 +80,7 @@ export function useVersions({ client, threadId, card, fail }: Options) {
   }, [id, now, above, under, load]);
 
   const leave = useCallback(() => {
+    choice.current++;
     setLook(null);
     setPair(false);
   }, []);
@@ -88,7 +91,6 @@ export function useVersions({ client, threadId, card, fail }: Options) {
     /** The card as it was in that version, once its content is here. */
     old: useMemo(() => (card && n !== null && got?.id === card.id ? { ...card, n: got.n, content: got.content } : undefined), [card, n, got]),
     pair,
-    setPair,
     beside,
     leave,
     show: useCallback(() => setOpen(true), []),
@@ -96,7 +98,13 @@ export function useVersions({ client, threadId, card, fail }: Options) {
       setOpen(!open);
       leave();
     },
-    choose: (version: number) => { if (id) setLook({ id, n: version }); },
+    choose: async (version: number, compare = pair) => {
+      if (!id) return;
+      const request = ++choice.current;
+      if (card.kind === "note" && (!await saveNotes(id) || request !== choice.current)) return;
+      setLook({ id, n: version });
+      setPair(compare);
+    },
     /** One step of Escape, false = the user already looks at the canvas alone. */
     back: () => {
       if (n === null) return false;
