@@ -42,7 +42,7 @@ test("Shift draws a frame that adds the cards it touches; Shift + click takes on
 
 test("click, frame, drag of the group, one undo", async ({ page }) => {
   const a = await start(page, three);
-  await expect(mode(page)).toHaveCount(0);
+  await expect(mode(page)).toHaveAttribute("aria-pressed", "true");
   await expect(bar(page)).toHaveCount(0);
   await shot(page, "select-empty");
   const before = await view(page);

@@ -145,7 +145,7 @@ export const undo = (page: Page) => page.keyboard.press("ControlOrMeta+z");
 
 export const three = [text("One", 0), text("Two", 320), text("Three", 640)];
 export const marked = (page: Page) => page.locator("article[data-selected]");
-export const mode = (page: Page) => page.getByRole("button", { name: "Select S" });
+export const mode = (page: Page) => page.getByRole("button", { name: "Select", exact: true });
 export async function beginFrame(page: Page, from: string, to: string) {
   const a = await box(node(page, from)), b = await box(node(page, to));
   await page.mouse.move(a.x - 20, a.y - 20);
