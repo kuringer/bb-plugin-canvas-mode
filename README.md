@@ -36,6 +36,7 @@ bb plugin install git:https://github.com/kuringer/bb-plugin-canvas-mode
 | Change the words on an arrow, remove it | double-click it, `Backspace` |
 | Take a folder apart, rename it | `Shift+Cmd/Ctrl+G`, `F2` |
 | One card on the whole canvas | double-click it or `Enter` (for a note, right-click and choose **Full view**); arrows go to the next card, `Esc` back |
+| Zoom a picture | open it in the full view, then pinch or `Cmd/Ctrl` + wheel; drag to move it. **Show whole picture** goes back |
 | Look at older versions of a card | click its number (`v4`), for a note right-click and choose **Versions**; `Up` and `Down` go through them, **Side by side** compares one with the current card |
 | Put an older version back | **Put version 2 back** in the list; the current one stays in the list |
 | Select all, move with the keyboard | `Cmd/Ctrl+A`, arrow keys |

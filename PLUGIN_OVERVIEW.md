@@ -22,7 +22,7 @@ When you come back to a canvas, it opens where you left it, also in a folder or 
 
 ## Focus on one card
 
-Double-click a card and it fills the canvas. For a note, right-click it and choose **Full view**. Pages are live in full view. Your message is about that card only, and you watch the agent change it.
+Double-click a card and it fills the canvas. For a note, right-click it and choose **Full view**. Pages are live in full view, pictures can be zoomed. Your message is about that card only, and you watch the agent change it.
 
 ## Go back to an older version
 
