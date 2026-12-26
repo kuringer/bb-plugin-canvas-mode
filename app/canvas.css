@@ -84,6 +84,7 @@
 
 /* View controls, empty and error state */
 .p-controls { position: absolute; top: 12px; right: 12px; z-index: 5; display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: var(--ds-r-col); background: var(--ds-raised); box-shadow: 0 0 0 1px var(--p-line); }
+.p-tools { z-index: 6; }
 .p-controls button { position: relative; }
 .p-app .p-controls .ds-icon-btn[aria-pressed=true] { color: var(--ds-bg); background: var(--ds-fg); }
 .p-tool-tip {
@@ -101,7 +102,7 @@
 }
 @container ds (max-width: 680px) {
   .p-tools { gap: 0; }
-  .p-tools .p-zoom { height: var(--ds-tap); min-width: var(--ds-tap); padding: 0; }
+  .p-tools .p-percent { height: var(--ds-tap); min-width: var(--ds-tap); padding: 0; }
   .p-tools .p-sep { margin: 0 1px; }
   .p-tools button:first-child .p-tool-tip { left: -3px; transform: none; }
 }
@@ -113,8 +114,8 @@
   .p-tools { max-width: calc(100% - 14px); }
   .p-tools .ds-icon-btn { flex-shrink: 1; }
 }
-.p-zoom { min-width: 52px; height: var(--ds-h-control-sm); border: 0; border-radius: var(--ds-radius); background: none; color: var(--ds-mfg); font: inherit; font-size: var(--ds-fs-meta); font-variant-numeric: tabular-nums; cursor: pointer; }
-.p-zoom:hover { background: var(--ds-sec); color: var(--ds-fg); }
+.p-percent, .p-count { min-width: 52px; height: var(--ds-h-control-sm); border: 0; border-radius: var(--ds-radius); background: none; color: var(--ds-mfg); font: inherit; font-size: var(--ds-fs-meta); font-variant-numeric: tabular-nums; cursor: pointer; }
+.p-percent:hover { background: var(--ds-sec); color: var(--ds-fg); }
 .p-sep { width: 1px; height: 18px; margin: 0 4px; background: var(--p-line); }
 .p-empty { position: absolute; left: 0; right: 0; top: 24%; text-align: center; color: var(--ds-mfg); pointer-events: none; }
 .p-empty h2 { margin: 0 0 6px; color: var(--ds-fg); font-size: var(--ds-fs-display); font-weight: 600; }
