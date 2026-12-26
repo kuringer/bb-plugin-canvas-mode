@@ -23,6 +23,7 @@ bb plugin install git:https://github.com/kuringer/bb-plugin-canvas-mode
 | Send comments | **Send now** (`Cmd/Ctrl+Enter`) sends all drafts without selected cards. Or send them with your next message |
 | Read an answer | Click the pin. A green check means the card changed, three dots mean an answer without a change. **Reply** continues at the same pin. **Clear** removes it |
 | Add a note | double-click the empty canvas in Select, or click Add a note |
+| Add your own picture, sound or video | drop the files on the canvas, paste them with `Cmd/Ctrl+V`, or right-click the empty canvas and choose **Add a file…**. The agent hears about them with your next message |
 | Move, resize | drag a card, drag the corner of a selected card |
 | Delete | drag to the trash in the corner, or `Backspace` |
 | Select cards | Select (`V` or `S`) is on when the canvas opens. Drag from empty space to draw a new frame. Hold `Shift` to add a frame or toggle a card. Click empty space to clear the selection |
@@ -37,7 +38,7 @@ bb plugin install git:https://github.com/kuringer/bb-plugin-canvas-mode
 | Look at older versions of a card | click its number (`v4`), for a note right-click and choose **Versions**; `Up` and `Down` go through them, **Side by side** compares one with the current card |
 | Put an older version back | **Put version 2 back** in the list; the current one stays in the list |
 | Select all, move with the keyboard | `Cmd/Ctrl+A`, arrow keys |
-| Undo | `Cmd/Ctrl+Z`: moves, sizes, folders, names, arrows, new notes, deletes, versions put back |
+| Undo | `Cmd/Ctrl+Z`: moves, sizes, folders, names, arrows, new notes, added files, deletes, versions put back |
 | Give up a drag | `Esc` |
 | Menu of a card or of the canvas | right click |
 | Use a page | open it in the full view; a page bigger than the view scrolls in all directions |
@@ -52,7 +53,7 @@ bb plugin install git:https://github.com/kuringer/bb-plugin-canvas-mode
 
 If the card cannot scroll in that direction, the canvas moves instead. Once a gesture starts, it stays with the card or the canvas until you pause. A note you are editing and the message list keep their own scroll.
 
-Kinds of cards: page (HTML), text, table, chart, image, audio (wav, mp3, m4a, ogg or opus, up to 50 MB), video (mp4 or webm, up to 500 MB), note. Sounds and videos play on the card and in full view. Starting one pauses the other.
+Kinds of cards: page (HTML), text, table, chart, image (png, jpg, webp or gif, up to 15 MB), audio (wav, mp3, m4a, ogg or opus, up to 50 MB), video (mp4 or webm, up to 500 MB), note. Sounds and videos play on the card and in full view. Starting one pauses the other.
 
 To compare sounds, ask the agent to put each file on a separate card. The agent gives `canvas_mode_create` the absolute path in `audio`. The canvas keeps a copy. To replace it, the agent gives `canvas_mode_update` the new path, the card's id and its revision.
 
@@ -69,6 +70,7 @@ Each browser remembers its own places, for the last 200 threads. A click on a ca
 
 ## Limits
 
+- Files dropped or pasted on the message box are attachments of the message, not cards. One drop adds up to 50 files. A file dropped on a card or on a folder becomes a new card next to them, it does not replace the card. A picture over 2000 px or 3.5 MB the agent opens from the disk instead of seeing it at once.
 - Desktop only. On a phone the thread stays in the regular chat.
 - A thread opened from the sidebar starts in the chat view.
 - Pages have no network: images and fonts must be inside the page. A page cannot reach bb, your cookies or other threads. This is not a full defence against a page built to leak data (Chromium cannot block WebRTC completely, Safari may still open a connection for `preconnect`), so do not put somebody else's script and confidential numbers into one page.

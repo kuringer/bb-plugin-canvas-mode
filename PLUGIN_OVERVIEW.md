@@ -8,11 +8,11 @@ In the chat, small pictures above each reply show the cards it made or changed. 
 
 ## Point at what you mean
 
-- Compare sounds side by side. Click Play on one card and the previous sound or video pauses. Click or drag on the waveform to jump.
+- Compare sounds side by side. Click or drag on the waveform to jump.
 - Click a card and write. Your message is about that card, and the agent changes that same card.
 - Press `C` to comment on one part: a heading or a button in a page, a few words in a text, a table cell, a bar in a chart, a spot in an image, a time on a waveform or a moment in a video. Press `Enter` to collect drafts, or `Cmd/Ctrl+Enter` to send all drafts now.
 - Click a pin to read the agent's answer or reply. A green check means the card changed. Three dots mean the agent answered without changing it. The next message clears read answers.
-- Double-click the canvas to leave a note. The agent reads new notes with your next message.
+- Drop your own pictures, sounds and videos on the canvas, or paste them. Double-click the canvas to leave a note. The agent gets both with your next message.
 
 ## Move around
 
@@ -31,7 +31,7 @@ When the agent rewrites a card, the old one stays. Click the number on the card 
 ## Keep it tidy
 
 - Drag a card to the corner to throw it away. The trash keeps it until you empty it.
-- The canvas opens in Select (`V` or `S`). Drag from empty space to select cards in a frame. Hold `Shift` to add to the selection or click a card to toggle it. With a finger, drag empty space to pan instead.
+- The canvas opens in Select (`V` or `S`). Drag from empty space to select cards in a frame. Hold `Shift` to add to the selection or click a card to toggle it.
 - Drag marked cards to the other corner to make a folder. Drop more cards on it, open it as its own canvas, take it apart again.
 - Drag from the side of a card to another card to join them with an arrow, and write a few words on it. The agent reads your arrows and can draw its own.
 - Moves, folders, arrows, deletes and versions put back can be undone with `Cmd/Ctrl+Z`.

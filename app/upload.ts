@@ -6,7 +6,7 @@ const PART = 4_000_000;
 const TRIES = 3;
 
 export type Pixels = { w: number; h: number };
-export type Taken = { file: File; name: string; kind: Media; pixels?: Pixels };
+type Taken = { file: File; name: string; kind: Media; pixels?: Pixels };
 
 /** What the clipboard calls every picture that is not a file. */
 const PASTED = /^image\.\w+$/;
