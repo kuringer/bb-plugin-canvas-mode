@@ -6,7 +6,7 @@ import type { Client } from "./host";
 import { afterPaint, motion } from "./motion";
 import { Nav } from "./Nav";
 import type { Mark } from "./NewDot";
-import { inView, stepFrom, ticksOf } from "./navTicks";
+import { inView, isLeft, stepFrom, ticksOf } from "./navTicks";
 import type { ArtifactNode } from "./nodes";
 import type { useFraming } from "./useFraming";
 import { useNews } from "./useNews";
@@ -34,12 +34,12 @@ type Options = {
   root: RefObject<HTMLElement | null>;
   dock: RefObject<HTMLElement | null>;
   handsOn: RefObject<number>;
-  frame: ReturnType<typeof useFraming>["frame"];
+  frameCard: ReturnType<typeof useFraming>["frameCard"];
   /** Goes to cards on any surface. */
   showCards(ids: readonly string[]): void;
 };
 
-export function useNav({ on, client, threadId, snapshot, folder, full, marked, root, dock, handsOn, frame, showCards }: Options) {
+export function useNav({ on, client, threadId, snapshot, folder, full, marked, root, dock, handsOn, frameCard, showCards }: Options) {
   const flow = useReactFlow<ArtifactNode>();
   const { news, see } = useNews({ client, threadId, on, version: snapshot?.version });
   const all = snapshot?.artifacts;
@@ -82,20 +82,22 @@ export function useNav({ on, client, threadId, snapshot, folder, full, marked, r
       for (const [i, { card }] of ticks.entries()) lines[i]?.toggleAttribute("data-in", inView(card, now));
       root.current?.querySelector<HTMLElement>("[data-hinted]")?.style.setProperty("--p-zoom", String(flow.getZoom()));
       const mine = ticks.find((t) => t.card.id === current);
-      if (mine && Date.now() > landing.current && !inView(mine.card, now)) setCurrent(null);
+      if (mine && Date.now() > landing.current && isLeft(mine.card, now)) setCurrent(null);
     });
   }, [root, dock, flow, view]);
   useOnViewportChange({ onChange: on ? showView : undefined, onEnd: on ? showView : undefined });
 
   const jump = useCallback((id: string) => {
+    const card = at.current.ticks.find((t) => t.card.id === id)?.card;
+    if (!card) return;
     handsOn.current = Date.now();
     setCurrent(id);
     // A folder is seen when its cards are.
     see([id]);
     const ms = motion(FLIGHT_MS);
     landing.current = Date.now() + ms + 50;
-    frame([id], ms, slowEnds);
-  }, [handsOn, frame, see]);
+    frameCard(card, FLIGHT_MS, slowEnds);
+  }, [handsOn, frameCard, see]);
   const step = useCallback((by: 1 | -1) => {
     const next = stepFrom(at.current.ticks, at.current.current, by, view());
     if (next) jump(next.id);

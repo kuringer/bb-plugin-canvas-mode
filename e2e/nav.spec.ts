@@ -58,6 +58,21 @@ test("a line shows its card and a click flies there without marking it", async (
   expect(context).not.toContain(await idOf(page, "Card 4"));
 });
 
+test("a very tall card opens at its top, readable, not as a small whole", async ({ page }) => {
+  await start(page, [...row(4), { ...text("Tall", 4800), w: 600, h: 3600 }], "&nav");
+  await over(page, 4);
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect.poll(async () => (await view(page)).zoom).toBeCloseTo(0.5, 2);
+  await settled(page);
+  const c = await box(node(page, "Tall")), area = await box(page.locator(".p-canvas"));
+  expect(c.y - area.y).toBeCloseTo(64, 0);
+  expect(c.x + c.width / 2).toBeCloseTo(area.x + area.width / 2, 0);
+  await expect(count(page)).toHaveText("5 / 5");
+  await page.getByRole("button", { name: "Previous card" }).click();
+  await arrived(page, "Card 4");
+});
+
 test("dragging along the strip shows the cards, letting go flies to the last one", async ({ page }) => {
   await start(page, row(6), "&nav");
   const from = await over(page, 0);

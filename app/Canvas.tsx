@@ -80,7 +80,7 @@ export function Canvas({ threadId, show }: { threadId: string; show?: readonly s
   const versions = useVersions({ client, threadId, card: fullCard, fail, saveNotes, commenting: tool === "comment" });
   const { show: showVersions, leave: leaveVersion } = versions;
 
-  const { frame, visible, middle, untouched } = useFraming({ root, dock, handsOn, adapts: useCallback(() => !!snapshotRef.current?.artifacts.length && !view.current.full, []) });
+  const { frame, frameCard, visible, middle, untouched } = useFraming({ root, dock, handsOn, adapts: useCallback(() => !!snapshotRef.current?.artifacts.length && !view.current.full, []) });
 
   const applyRef = useRef<(s: Snapshot) => void>(() => {});
   const goRef = useRef<(to: string | null, focus?: string[]) => void>(() => {});
@@ -240,7 +240,7 @@ export function Canvas({ threadId, show }: { threadId: string; show?: readonly s
   const off = tool !== "select" || !!full;
   const { selected, many, mark, ...select } = useSelect({ root, nodes, setNodes, handsOn, surface: folderRef, off, onStart: () => setEditing(null) });
   const links = useLinks({ root, client, threadId, folder, snapshot, nodes, marked: selected.length, mark, off, places, undo, fail });
-  const nav = useNav({ on: navigation, client, threadId, snapshot, folder, full: full?.id ?? null, marked: many ? undefined : selected[0]?.id, root, dock, handsOn, frame, showCards });
+  const nav = useNav({ on: navigation, client, threadId, snapshot, folder, full: full?.id ?? null, marked: many ? undefined : selected[0]?.id, root, dock, handsOn, frameCard, showCards });
   const picture = useRef<Picture | null>(null);
   useWheel({ root, handsOn, surface: folderRef, full: !!full, picture, dragging: !!drop.drag || select.drawing || links.pulling });
   const cards = useCards({ client, threadId, offerSave, working, editing, setEditing, full: full?.id ?? null, setFull, enter: go, rename, gesture, save });

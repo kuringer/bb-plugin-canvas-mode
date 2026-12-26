@@ -37,6 +37,9 @@ export const inView = (card: Box, view: Box) => {
   return share.card >= 0.5 || share.view >= 0.5;
 };
 
+/** The user is no longer at the card they went to. The top of a tall one is still there. */
+export const isLeft = (card: Box, view: Box) => !inView(card, view) && shareOf(card, view).view < 0.15;
+
 /** Where an arrow of the strip goes. Without a card the user went to: on from the only one in view, else to the one in the middle of the view. */
 export function stepFrom(ticks: readonly Tick[], current: string | null, by: 1 | -1, view: Box): Artifact | undefined {
   const next = (i: number) => ticks[(i + by + ticks.length) % ticks.length]?.card;

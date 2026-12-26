@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { inView, nearestTick, stepFrom, ticksOf } from "../app/navTicks";
+import { inView, isLeft, nearestTick, stepFrom, ticksOf } from "../app/navTicks";
 import type { Artifact } from "../shared/model";
 
 const card = (id: string, x: number, y: number, w = 100, h = 100) => ({ id, x, y, w, h }) as Artifact;
@@ -28,6 +28,11 @@ it("a card is in view by half of it, or when it fills half of the view", () => {
   expect(inView(card("x", 0, 0), { x: 40, y: 0, w: 500, h: 500 })).toBe(true);
   expect(inView(card("x", 0, 0), { x: 60, y: 0, w: 500, h: 500 })).toBe(false);
   expect(inView(card("x", 0, 0, 5000, 5000), { x: 60, y: 0, w: 500, h: 500 })).toBe(true);
+});
+
+it("the top of a tall card is still at the card, a corner of it is not", () => {
+  expect(isLeft(card("x", 0, 0, 300, 4000), { x: -450, y: -50, w: 1200, h: 800 })).toBe(false);
+  expect(isLeft(card("x", 0, 0, 300, 4000), { x: 250, y: -50, w: 1200, h: 800 })).toBe(true);
 });
 
 it("an arrow goes on from the card the user went to, around the ends", () => {
