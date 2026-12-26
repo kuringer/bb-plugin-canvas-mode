@@ -1,7 +1,7 @@
 // What the agent gets with a message from the canvas (agent-only part, the user sees only their own text).
 // Only the user's own words stand under their name: a note the agent wrote may carry text from the web.
 import type { Annotation } from "../shared/comments";
-import { type Artifact, type Link, nearestTo } from "../shared/model";
+import { type Artifact, type Link, type MediaContent, nearestTo } from "../shared/model";
 import type { CardName } from "./db";
 import type { UserChanges, UserNote } from "./store";
 import { oneLine, quote } from "./words";
@@ -44,6 +44,8 @@ export function canvasContext({ selected, open, looking, changes, all, drafts }:
     return `- ${artifact.id} (rev ${artifact.rev})${near ? ` near ${near.id} ${oneLine(near.title)}` : ""}${mixed ? `, ${AUTHOR.both}` : ""}${since}:${quote(text)}`;
   };
   section("The user's notes, new or changed since the last message:", changes.notes.map(written));
+  section("Files the user put on the canvas (look at a picture with canvas_mode_read or open its file, which is on the machine bb runs on):",
+    changes.files.map((a) => `- ${name(a)}, file ${oneLine((JSON.parse(a.content) as MediaContent).source)}`));
   section("Deleted by the user (do not create them again):", changes.deleted.map((a) => `- ${name(a)}`));
   section("Put back on the canvas by the user:", changes.restored.map((a) => `- ${name(a)}${a.kept ? `. Version ${a.n} is on the canvas now` : ""}`));
   const arrow = ({ from, to, label, madeBy }: Link) => `- ${from} -> ${to}${label ? `, ${madeBy === "user" ? "on it" : "on it, words of the agent"}: ${oneLine(label)}` : ""}`;

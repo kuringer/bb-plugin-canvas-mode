@@ -7,6 +7,7 @@ import { openStore } from "./server/store";
 import { registerTools } from "./server/tools";
 import { turnsOf } from "./server/turns";
 import { chatTag, contract } from "./shared/contract";
+import { TITLE_MAX } from "./shared/model";
 
 /** bb refuses the message when a hook takes 10 seconds. */
 const RELEASE_MS = 8000;
@@ -56,6 +57,17 @@ export default function plugin(bb: BbPluginApi) {
     addNote({ threadId, text, x, y, parent }) {
       store.enable(threadId);
       return store.create(threadId, { kind: "note", title: "Note", content: text, x, y, parent }, "user");
+    },
+    async addFiles({ threadId, known, parent, files }) {
+      const stored = await media.adopt(files);
+      try {
+        store.enable(threadId);
+        const ids = store.addFiles(threadId, files.map(({ name, x, y, w, h }, i) => ({ ...stored[i] as typeof stored[0], title: name.slice(0, TITLE_MAX), parent, x, y, w, h })));
+        return { ids, snapshot: store.snapshot(threadId, known) };
+      } catch (e) {
+        await media.drop(stored);
+        throw e;
+      }
     },
     saveNote: ({ threadId, id, baseRev, text }) => store.saveNote(threadId, id, baseRev, text),
     remove: shown(({ threadId, ids }) => store.remove(threadId, ids, "user")),

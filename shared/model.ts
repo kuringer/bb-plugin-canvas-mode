@@ -27,7 +27,7 @@ export const chartSchema = z
   })
   .refine((c) => c.series.every((s) => s.values.length === c.labels.length), "Every series needs as many values as there are labels.");
 /** The media itself lives in a file of the plugin; `file` is its name there, `source` the path the agent gave. */
-export type MediaContent = { file: string; mime: string; source: string; digest?: string };
+export type MediaContent = { file: string; mime: string; source: string; digest?: string; /** Of a picture the user added. */ pixels?: { w: number; h: number } };
 export type TableContent = z.infer<typeof tableSchema>;
 export type ChartContent = z.infer<typeof chartSchema>;
 

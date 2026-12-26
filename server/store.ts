@@ -2,6 +2,7 @@
 // the agent changing an artifact never moves it, and the user moving it never touches its content.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { Draft } from "../shared/comments";
+import { isFile } from "../shared/files";
 import { type Actor, type Artifact, type Box, defaultSize, MIN_H, MIN_W, placeFree, type Snapshot } from "../shared/model";
 import { type CommentEdit, commentsOf } from "./comments";
 import { CanvasError, type CardName, type Db, type Footprint, LIVE, type NewArtifact, newId, type Row, rowsOf, titleOf, toArtifact } from "./db";
@@ -16,7 +17,7 @@ const sizeOf = (b: { w: number; h: number }) => ({ w: Math.max(MIN_W, Math.round
 
 /** `text` = what the user saved (`mixed` = over a text of the agent); `artifact` differs when the agent rewrote or deleted the note since. */
 export type UserNote = { artifact: Artifact; text: string; mixed: boolean; gone: boolean };
-export type UserChanges = { version: number; notes: UserNote[]; deleted: CardName[]; restored: Artifact[]; links: UserLinks };
+export type UserChanges = { version: number; notes: UserNote[]; deleted: CardName[]; restored: Artifact[]; /** Pictures, sounds and videos of the user, new or put back. */ files: Artifact[]; links: UserLinks };
 
 export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (threadId: string) => void) {
   const db: Db = bb.storage.database();
@@ -56,12 +57,14 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
     const at = a.x === undefined || a.y === undefined ? placeFree(surface(threadId, parent), size) : { x: Math.round(a.x), y: Math.round(a.y) };
     const id = newId(db);
     db.prepare(
-      `INSERT INTO artifacts (id, thread_id, parent, kind, title, content, x, y, w, h, placed_by, created_by, user_seq, user_text, agent_rev, user_mixed, created_at, updated_at)
-       VALUES (@id, @threadId, @parent, @kind, @title, @content, @x, @y, @w, @h, @by, @by, @userSeq, @userText, @agentRev, @mixed, @at, @at)`,
+      `INSERT INTO artifacts (id, thread_id, parent, kind, title, content, x, y, w, h, placed_by, created_by, user_seq, user_text, agent_rev, user_mixed, back_by, created_at, updated_at)
+       VALUES (@id, @threadId, @parent, @kind, @title, @content, @x, @y, @w, @h, @by, @by, @userSeq, @userText, @agentRev, @mixed, @author, @at, @at)`,
     ).run({
       id, threadId, parent, kind: a.kind, title: titleOf(a.title), content: a.content,
       x: at.x, y: at.y, w: size.w, h: size.h, by, userSeq,
-      userText: by === "user" && a.kind !== "folder" ? a.content : null,
+      userText: by === "user" && a.kind === "note" ? a.content : null,
+      // A file has no words, its author stands apart.
+      author: by === "user" && isFile(a.kind) ? by : null,
       agentRev: by === "agent" || mixed ? 1 : null, mixed: mixed ? 1 : 0, at: Date.now(),
     });
     return toArtifact(row(threadId, id));
@@ -170,6 +173,9 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
         return made;
       }),
 
+    /** Files the user added, all or none. */
+    addFiles: (threadId: string, files: readonly NewArtifact[]) => change(threadId, (v) => files.map((f) => insert(threadId, f, "user", v).id)),
+
     /** Agent changes content. `rev` = what it last read; a newer one means someone changed it meanwhile. */
     update: (threadId: string, id: string, rev: number, patch: { title?: string; content?: string }, previousFile?: string) =>
       change(threadId, () => {
@@ -245,6 +251,8 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
       const sent = c?.sent_version ?? 0;
       const rows = db.prepare("SELECT * FROM artifacts WHERE thread_id = ? AND user_seq > ? AND deleted_by IS NOT 'user' ORDER BY user_seq").all(threadId, sent) as Row[];
       const folderDeletedByUser = (r: Row) => r.parent !== null && row(threadId, r.parent).deleted_by === "user";
+      const back = rows.filter((r) => r.user_text === null && !gone(threadId, r));
+      const own = (r: Row) => r.created_by === "user" && isFile(r.kind) && r.kept === 0;
       return {
         version: c?.version ?? 0,
         // A note in a folder the user deleted went with it. A folder the agent deleted takes no words of the user along.
@@ -252,7 +260,8 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
           artifact: toArtifact(r), text: r.user_text ?? "", mixed: r.user_mixed === 1, gone: gone(threadId, r),
         })),
         deleted: folders.deleted(threadId, sent),
-        restored: rows.filter((r) => r.user_text === null && !gone(threadId, r)).map(toArtifact),
+        restored: back.filter((r) => !own(r)).map(toArtifact),
+        files: back.filter(own).map(toArtifact),
         links: links.byUser(threadId),
       };
     },

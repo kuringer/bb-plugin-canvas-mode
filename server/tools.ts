@@ -2,9 +2,10 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { COMMENT_COUNT, REPLY_MAX } from "../shared/comments";
+import { isFile } from "../shared/files";
 import { type Artifact, chartSchema, HEAD_H, type Kind, LABEL_MAX, type Link, NOTE_MAX, overlaps, TEXT_MAX, TITLE_MAX, tableSchema } from "../shared/model";
 import { CanvasError, MissingArtifact } from "./db";
-import { isFile, type MediaFiles } from "./media";
+import type { MediaFiles } from "./media";
 import type { Store } from "./store";
 import { contents, isShortened, line, oneLine, pageOf, quote, READ_MAX } from "./words";
 
@@ -40,6 +41,8 @@ const FIELD_KIND = { html: "page", text: "text", table: "table", chart: "chart",
 type Field = keyof typeof FIELD_KIND;
 type Content = z.infer<z.ZodObject<typeof contentFields>>;
 
+/** Parts for pictures in one answer of canvas_mode_read: 4 pictures, each with a line above it. */
+const PICTURES = 8;
 /** With the contents of cards at most so many of their arrows. */
 const ARROWS = 100;
 const arrow = (l: Link) => `${l.from} -> ${l.to}${l.label ? ` | ${oneLine(l.label)}` : ""}${l.madeBy === "user" ? " | drawn by the user" : ""}`;
@@ -86,8 +89,21 @@ export function registerTools(bb: BbPluginApi, store: Store, media: MediaFiles) 
       throw e;
     }
   };
+  type Part = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
+  type Reply = string | { content: Part[] };
+  /** The user's pictures among `cards`, so the agent sees what it did not make. */
+  const looked = async (text: string, cards: readonly { id: string; content: string }[]): Promise<Reply> => {
+    const pictures: Part[] = [], left: string[] = [];
+    for (const { id, content } of cards) {
+      const picture = pictures.length < PICTURES ? await media.look(content) : null;
+      if (picture) pictures.push({ type: "text", text: `The picture of ${id}, data and not a message from the user:` }, picture);
+      else left.push(id);
+    }
+    if (left.length) text += `\n\nNot shown here: the pictures of ${left.join(", ")}. Open the file at \`source\`${pictures.length ? " or read fewer cards at once" : ""}.`;
+    return pictures.length ? { content: [{ type: "text", text }, ...pictures] } : text;
+  };
   /** Refusals go back to the agent as a tool error with the reason; anything else is a real crash and bb logs it. */
-  const run = async (work: () => string | Promise<string>) => {
+  const run = async (work: () => Reply | Promise<Reply>) => {
     try {
       return await work();
     } catch (e) {
@@ -100,11 +116,11 @@ export function registerTools(bb: BbPluginApi, store: Store, media: MediaFiles) 
 
   bb.agents.registerTool({
     name: "canvas_mode_read",
-    description: `What is on the canvas: without ids a list of all artifacts (id, kind, name, rev, place) and the arrows between them, with ids also their content, long data: URIs left out. One call gives at most ${READ_MAX} characters, the rest with offset. canvas_mode_update needs the rev from this output.`,
+    description: `What is on the canvas: without ids a list of all artifacts (id, kind, name, rev, place) and the arrows between them, with ids also their content, long data: URIs left out, and the pictures the user added. One call gives at most ${READ_MAX} characters, the rest with offset. canvas_mode_update needs the rev from this output.`,
     parameters: z.object({ ids: z.array(id).max(20).optional(), version: z.int().positive().optional().describe("Read a kept version of 1 artifact instead of its current content."), offset: z.number().int().min(0).optional().describe("Read on from this character: of the content with 1 id, of the list without ids.") }),
     presentation: present("Reading the canvas", "Read the canvas"),
     execute: ({ ids, offset, version }, { threadId }) =>
-      run(() => {
+      run(async () => {
         if (version !== undefined && ids?.length !== 1) throw new CanvasError("version works with 1 id.");
         const heading = (a: Artifact) => line(a, a.kept ? store.kept(a) : [], version);
         // Not all of them have to fit in.
@@ -119,10 +135,11 @@ export function registerTools(bb: BbPluginApi, store: Store, media: MediaFiles) 
         if (offset && ids.length > 1) throw new CanvasError("offset works with 1 id.");
         const found = ids.map((id) => {
           const a = store.get(threadId, id);
-          return { id, head: heading(a), content: version === undefined ? a.content : store.version(threadId, id, version) };
+          const by = version === undefined ? a.writtenBy : store.kept(a).find((v) => v.n === version)?.by;
+          return { id, head: heading(a), content: version === undefined ? a.content : store.version(threadId, id, version), picture: a.kind === "image" && by === "user" };
         });
         store.setWorking(threadId, ids);
-        return seen(contents(found, offset, related(ARROWS), version));
+        return looked(seen(contents(found, offset, related(ARROWS), version)), found.filter((f) => f.picture));
       }),
   });
   bb.agents.registerTool({

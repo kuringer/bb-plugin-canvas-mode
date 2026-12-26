@@ -1,7 +1,7 @@
 // Only contents off the canvas live here. Every write runs in the transaction of the card.
+import { isFile } from "../shared/files";
 import type { Actor, Artifact, Kind, MediaContent, Version } from "../shared/model";
 import { CanvasError, type Db, type Row, titleOf, toArtifact } from "./db";
-import { isFile } from "./media";
 
 export type File = Pick<Artifact, "kind" | "content">;
 const KEEP: Partial<Record<Kind, number>> = { video: 3, audio: 10, image: 20 };
@@ -81,7 +81,7 @@ export function versionsOf(db: Db, contentChanged: (id: string, agent: boolean, 
       keep(r, previousFile);
       db.prepare("UPDATE artifacts SET n = ? WHERE id = ?").run(n, r.id);
       setContent(r, title, saved.content, by, previousFile, saved);
-      if (by === "user") setWords(r.id, saved.by === "agent" ? null : saved.content, saved.by === "both", seq);
+      if (by === "user") setWords(r.id, saved.by === "agent" || isFile(r.kind) ? null : saved.content, saved.by === "both", seq);
     },
     forgetCard({ id, kind, content }: Pick<Row, "id" | "kind" | "content">): File[] {
       const files: File[] = [];
