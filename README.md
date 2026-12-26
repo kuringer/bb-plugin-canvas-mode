@@ -34,8 +34,10 @@ bb plugin install git:https://github.com/kuringer/bb-plugin-canvas-mode
 | Change the words on an arrow, remove it | double-click it, `Backspace` |
 | Take a folder apart, rename it | `Shift+Cmd/Ctrl+G`, `F2` |
 | One card on the whole canvas | double-click it or `Enter` (for a note, right-click and choose **Full view**); arrows go to the next card, `Esc` back |
+| Look at older versions of a card | click its number (`v4`), for a note right-click and choose **Versions**; `Up` and `Down` go through them, **Side by side** compares one with the current card |
+| Put an older version back | **Put version 2 back** in the list; the current one stays in the list |
 | Select all, move with the keyboard | `Cmd/Ctrl+A`, arrow keys |
-| Undo | `Cmd/Ctrl+Z`: moves, sizes, folders, names, arrows, new notes, deletes |
+| Undo | `Cmd/Ctrl+Z`: moves, sizes, folders, names, arrows, new notes, deletes, versions put back |
 | Give up a drag | `Esc` |
 | Menu of a card or of the canvas | right click |
 | Use a page | open it in the full view; a page bigger than the view scrolls in all directions |
@@ -72,7 +74,7 @@ Each browser remembers its own places, for the last 200 threads. A click on a ca
 - Pages have no network: images and fonts must be inside the page. A page cannot reach bb, your cookies or other threads. This is not a full defence against a page built to leak data (Chromium cannot block WebRTC completely, Safari may still open a connection for `preconnect`), so do not put somebody else's script and confidential numbers into one page.
 - A page runs in the same browser tab as bb. A page with an endless loop freezes the tab, also when you open that canvas again: reload, stay in **Chat** and ask the agent to delete the card.
 - A page in the full view can take the keyboard while the pointer rests on it and you do not type. While you type, the message box keeps it.
-- Older versions of a card are not kept. Undo covers what you do with cards (moves, folders, deletes), not what the agent writes. It forgets when you leave the canvas; the trash stays.
+- A card keeps up to 50 older versions (image 20, sound 10, video 3), the oldest ones go first. Versions start with the first rewrite: your own typing in a note does not make one each time. Undo covers what you do with cards (moves, folders, deletes, versions put back), not what the agent writes. It forgets when you leave the canvas; the trash stays.
 - Sound and video playback depends on the codecs in your browser. For audio, try a PCM wav; for video, an mp4 with H.264.
 - A canvas can show 50 open comments and 50 finished pins. Unread answers come first. Your next canvas message clears finished pins you opened and those without an answer.
 - A sound over 90 seconds or 12 MB shows a progress line instead of a waveform. You can still seek and comment on it.
