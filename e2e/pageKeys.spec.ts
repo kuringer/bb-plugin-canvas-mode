@@ -60,7 +60,7 @@ test("writing in the page, a held key and other shortcuts stay in the page", asy
   await expect(inside(page).getByLabel("Field")).toHaveValue("c");
   await expect(inside(page).getByLabel("Pick")).toHaveValue("cat");
   await inside(page).locator("h1").click();
-  for (const key of ["Control+c", "Meta+c", "Alt+c", "x"]) await page.keyboard.press(key);
+  for (const key of ["Control+c", "Meta+c", "Alt+c", "x", "Control+Escape"]) await page.keyboard.press(key);
   await quiet(page);
   await expect(comment(page)).toHaveAttribute("aria-pressed", "false");
   // Held: only the first press counts.
@@ -71,6 +71,13 @@ test("writing in the page, a held key and other shortcuts stay in the page", asy
   await page.keyboard.up("c");
   await quiet(page);
   await expect(comment(page)).toHaveAttribute("aria-pressed", "true");
+});
+
+test("Escape always leaves the page, also from a field and when the page used it", async ({ page }) => {
+  await live(page, "<!doctype html><h1>Form</h1><input aria-label='Field'><script>addEventListener('keydown',e=>e.preventDefault(),true)</script>");
+  await inside(page).getByLabel("Field").click();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".p-full")).toHaveCount(0);
 });
 
 test("a key the page used is the page's, also when it listens last", async ({ page }) => {

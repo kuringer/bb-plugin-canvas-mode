@@ -135,7 +135,11 @@ export function useWheel({ root, handsOn, surface, full, dragging }: Options) {
       if (route === "ignore") return;
       last = e.timeStamp;
       if (route === "canvas") owner = null;
-      if (route === "pick" && !("scale" in delta) && e.target instanceof Element) owner = localScroll(el, e.target, delta);
+      if (route === "pick" && !("scale" in delta) && e.target instanceof Element) {
+        // In Hand the pane lies over the cards.
+        const below = el.dataset.hand ? document.elementsFromPoint(e.clientX, e.clientY).find((n) => n.closest(".react-flow__node")) : undefined;
+        owner = localScroll(el, e.target.matches(".react-flow__pane") && below ? below : e.target, delta);
+      }
       if (owner) {
         if (e.target instanceof Element && owner.contains(e.target)) {
           if (owner.closest(".react-flow")) e.stopPropagation();

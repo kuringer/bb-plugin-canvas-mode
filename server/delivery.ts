@@ -68,11 +68,13 @@ export function delivery(bb: BbPluginApi, store: Store) {
     },
     async end(threadId: string, failed: boolean, request?: string) {
       // Freeze the evidence before the first await: the next dispatch may already be starting.
-      const seq = store.finishTurn(threadId, failed, request);
+      const at = Date.now(), seq = store.finishTurn(threadId, failed, request);
       if (seq === undefined) return;
-      const [last] = await bb.sdk.threads.events.list({
-        threadId, types: ["turn/completed", "turn/started", "system/thread/interrupted"], order: "desc", limit: 1,
+      const events = await bb.sdk.threads.events.list({
+        threadId, types: ["turn/completed", "turn/started", "system/thread/interrupted"], order: "desc", limit: 20,
       }).catch(() => []);
+      // The next turn may have started since: only what came before this end says how it went.
+      const last = events.find((e) => e.createdAt <= at);
       store.confirm(threadId, seq, last?.type === "turn/completed" && last.data.status === "completed");
     },
   };

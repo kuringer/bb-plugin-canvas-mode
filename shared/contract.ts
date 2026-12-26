@@ -59,7 +59,7 @@ export const contract = defineRpcContract({
   trash: { input: z.object({ threadId }), output: z.array(trashed) },
   /** Deletes for good everything the user saw in the trash. `ids` back = with the cards of the folders. */
   purge: { input: canvas.extend({ ids }), output: z.object({ ids, snapshot }) },
-  putComment: { input: canvas.extend({ draft: draftSchema, edit: receipt.optional() }), output: snapshot },
+  putComment: { input: canvas.extend({ draft: draftSchema, edit: receipt.extend({ isReply: z.boolean().optional() }).optional() }), output: snapshot },
   seenComment: { input: canvas.extend({ ...receipt.shape }), output: snapshot },
   dropComment: { input: canvas.extend({ ...receipt.shape }), output: snapshot },
   /** The agent-only part of a message: marked artifacts + what the user changed since the last one. */

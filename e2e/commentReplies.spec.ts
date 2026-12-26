@@ -88,6 +88,30 @@ test("working pin is read-only, confirmed change keeps its quote, and Reply can 
   expect((await a.state()).sent[1]?.input[0]?.text).toBe("Comment 1: Try two words");
 });
 
+test("keys pressed over an answer do not touch the selected card; a reply outlives the answer it belongs to", async ({ page }) => {
+  const a = await send(page);
+  await a.tool("canvas_mode_reply", { items: [{ comment: 1, text: "Which one?" }] });
+  await a.idle();
+  await page.keyboard.press("v");
+  await page.locator(".p-head").click();
+  await expect(page.locator("article[data-selected]")).toHaveCount(1);
+  await pin(page).click();
+  await expect(dialog(page)).toBeFocused();
+  for (const key of ["Backspace", "Delete", "Enter"]) await page.keyboard.press(key);
+  // There is nothing to wait for: no card may go or open.
+  await page.waitForTimeout(300);
+  await expect(page.locator(".react-flow__node")).toHaveCount(1);
+  await expect(page.locator(".p-full")).toHaveCount(0);
+  await expect(pin(page)).toHaveAttribute("data-seen", "true");
+  await button(page, "Reply").click();
+  await field(page).fill("The first");
+  const next = await a.post<object>("rpc/compose", { selected: [] });
+  await a.post("rpc/sent", { ...next, selected: [] });
+  await expect(pin(page)).toHaveCount(0);
+  await field(page).press("Enter");
+  await expect(page.locator(".p-chip")).toContainText("The first");
+});
+
 test("neutral answers survive sends until read, scroll on a phone, and close without clearing", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const a = await send(page);
@@ -134,6 +158,34 @@ test("reading a pin at the snapshot limit does not close the answer when the nex
   await field(page).fill("Again");
   await field(page).press("Enter");
   await expect(page.locator(".p-chip")).toContainText("Again");
+});
+
+test("an accepted message without a receipt stops every waiting Send now", async ({ page }) => {
+  await start(page, [{ ...sample, text: "One\n\nTwo\n\nThree" }]);
+  let release!: () => void;
+  const held = new Promise<void>((r) => { release = r; });
+  const requests: string[] = [];
+  await page.route("**/api/send", async (r) => {
+    requests.push(r.request().postDataJSON().request.input[0].text);
+    if (requests.length === 1) await held;
+    await r.continue();
+  });
+  await page.route("**/api/rpc/sent", (r) => r.abort());
+  await page.keyboard.press("c");
+  try {
+    for (const [i, words] of ["One", "Two", "Three"].entries()) {
+      await page.locator(".p-text p").nth(i).click();
+      await field(page).fill(words);
+      await button(page, "Send now").click();
+      await expect(page.locator(".p-chip")).toHaveCount(i + 1);
+      await expect.poll(() => requests.length).toBe(1);
+    }
+  } finally { release(); }
+  await expect(page.getByText("its confirmation was not saved")).toBeVisible();
+  // There is nothing to wait for: no other message may go out.
+  await page.waitForTimeout(500);
+  expect(requests).toEqual(["Comment 1: One"]);
+  await expect(page.locator(".p-chip")).toHaveCount(3);
 });
 
 for (const fail of [false, true]) test(`another Send now during delivery saves immediately, then sends once (second fails: ${fail})`, async ({ page }) => {

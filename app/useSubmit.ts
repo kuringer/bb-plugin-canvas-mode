@@ -52,7 +52,10 @@ export function useSubmit({ client, threadId, folder, ids, comments, notes, link
   }
   return async (request: Submission) => {
     const next = deliver(request, tail.current);
-    const settled = next.catch(() => true);
+    // A message that never went out can be sent again. An accepted one without a receipt stops everything that waits:
+    // its comments still look like drafts and would go out twice.
+    const previous = tail.current;
+    const settled = next.catch(() => previous ?? true);
     tail.current = settled;
     try {
       await next;

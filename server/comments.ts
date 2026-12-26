@@ -6,6 +6,8 @@ import { CanvasError, type Db, LIVE } from "./db";
 
 type Row = Pick<Annotation, "id" | "seq" | "n" | "state" | "text" | "reply"> & { artifact_id: string; anchor: string; changed: number; seen: number };
 
+export type CommentEdit = { id: number; seq: number; /** A reply to an answer. */ isReply?: boolean };
+
 export const commentMigrations = [
   `CREATE TABLE comments (
     id INTEGER PRIMARY KEY AUTOINCREMENT, thread_id TEXT NOT NULL, artifact_id TEXT NOT NULL,
@@ -45,9 +47,11 @@ export function commentsOf(db: Db, change: <T>(threadId: string, work: (version:
   };
   return {
     list, checkLimit,
-    put(threadId: string, version: number, draft: Draft, edit?: { id: number; seq: number }) {
+    put(threadId: string, version: number, draft: Draft, edit?: CommentEdit) {
       const { artifactId, text, anchor } = draftSchema.parse(draft);
-      if (edit) {
+      // A message sent while the user wrote a reply may have cleared the read answer: the reply is a new comment then.
+      const cleared = edit?.isReply && !db.prepare("SELECT 1 FROM comments WHERE thread_id = ? AND id = ?").get(threadId, edit.id);
+      if (edit && !cleared) {
         const result = db.prepare(`UPDATE comments SET text = ?, seq = ?, state = 'draft', seen = 0, changed = 0, queue_id = NULL, retry_of = NULL
           WHERE thread_id = ? AND artifact_id = ? AND id = ? AND seq = ? AND state IN ('draft', 'done')`)
           .run(text, version, threadId, artifactId, edit.id, edit.seq);
@@ -99,7 +103,7 @@ export function commentsOf(db: Db, change: <T>(threadId: string, work: (version:
     },
     sent(threadId: string, version: number, ids: readonly number[], retryOf?: string) {
       if (!retryOf) db.prepare("DELETE FROM comments WHERE thread_id = ? AND state = 'done' AND seq <= ? AND (reply IS NULL OR seen BETWEEN 1 AND ?)").run(threadId, version, version);
-      const send = db.prepare(`UPDATE comments SET state = 'working', baseline = ?, reply = NULL, changed = 0, queue_id = NULL, retry_of = ?
+      const send = db.prepare(`UPDATE comments SET state = 'working', baseline = ?, previous_reply = reply, reply = NULL, changed = 0, queue_id = NULL, retry_of = ?
         WHERE thread_id = ? AND id = ? AND state = 'draft' AND seq <= ?`);
       const cards = new Set<string>();
       for (const id of ids) {
@@ -116,9 +120,9 @@ export function commentsOf(db: Db, change: <T>(threadId: string, work: (version:
         .run(agent ? 1 : 0, previousFile ?? null, id);
     },
     finish(threadId: string, seq: number, failed: boolean, request?: string) {
-      const pending = db.prepare(`SELECT c.id, c.changed, c.reply, c.baseline, a.kind, a.content FROM comments c
+      const pending = db.prepare(`SELECT c.id, c.changed, c.reply, c.previous_reply, c.baseline, a.kind, a.content FROM comments c
         JOIN artifacts a ON c.artifact_id = a.id WHERE c.thread_id = ? AND c.state = 'working'`)
-        .all(threadId) as (Pick<Artifact, "kind" | "content"> & { id: number; changed: number; reply: string | null; baseline: string | null })[];
+        .all(threadId) as (Pick<Artifact, "kind" | "content"> & { id: number; changed: number; reply: string | null; previous_reply: string | null; baseline: string | null })[];
       let checking = false;
       for (const c of pending) {
         // Legacy images have no digest: do not claim a change without evidence.
@@ -128,16 +132,16 @@ export function commentsOf(db: Db, change: <T>(threadId: string, work: (version:
         // A retry can itself fail. bb queues the next attempt against the original request in the chain.
         db.prepare(`UPDATE comments SET state = ?, seq = ?, baseline = NULL, changed = ?, reply = ?,
           retry_of = CASE WHEN ? THEN coalesce(retry_of, ?) END WHERE id = ?`)
-          .run(check ? "checking" : "draft", seq, proof ? 1 : 0, failed ? null : c.reply, failed ? 1 : 0, request ?? "", c.id);
+          .run(check ? "checking" : "draft", seq, proof ? 1 : 0, check ? c.reply : c.previous_reply, failed ? 1 : 0, request ?? "", c.id);
       }
       return checking;
     },
     confirm(threadId: string, seq: number, success: boolean) {
-      db.prepare(`UPDATE comments SET state = ?, reply = CASE WHEN ? THEN reply END
+      db.prepare(`UPDATE comments SET state = ?, reply = CASE WHEN ? THEN reply ELSE previous_reply END
         WHERE thread_id = ? AND seq = ? AND state = 'checking'`).run(success ? "done" : "draft", success ? 1 : 0, threadId, seq);
     },
     hasOpen: (threadId: string) => !!db.prepare("SELECT 1 FROM comments WHERE thread_id = ? AND state != 'done'").get(threadId),
-    reset: () => db.prepare("UPDATE comments SET state = 'draft', baseline = NULL, reply = NULL WHERE state IN ('working', 'checking')").run(),
+    reset: () => db.prepare("UPDATE comments SET state = 'draft', baseline = NULL, reply = previous_reply WHERE state IN ('working', 'checking')").run(),
     forgetCard: (id: string) => void db.prepare("DELETE FROM comments WHERE artifact_id = ?").run(id),
     forget(threadId: string) {
       db.prepare("DELETE FROM comment_queue WHERE thread_id = ?").run(threadId);

@@ -12,11 +12,12 @@ export const PAGE_PROBE = `<style>html{overscroll-behavior-x:none;touch-action:p
   }
   // Only Escape and C leave the page, and never what the user writes in it.
   addEventListener("keydown", e => {
-    if (!e.isTrusted) return;
+    if (!e.isTrusted || e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
     const send = key => host.postMessage("canvas-mode:key:" + key, "*");
+    // Always the way out, also from a field: a page cannot keep the user in.
     if (e.key === "Escape") return send("Escape");
     const t = e.composedPath()[0];
-    if (e.key.toLowerCase() !== "c" || e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    if (e.key.toLowerCase() !== "c") return;
     if (document.designMode === "on" || t.isContentEditable || t.closest?.("input:not([type=range]),textarea,select,[role=textbox],[role=menu],[role=listbox]")) return;
     // After all listeners of the page: a key it used is its own.
     setTimeout(() => { if (!e.defaultPrevented) send("c"); });

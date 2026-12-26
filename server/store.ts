@@ -3,7 +3,7 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { Draft } from "../shared/comments";
 import { type Actor, type Artifact, type Box, defaultSize, MIN_H, MIN_W, placeFree, type Snapshot } from "../shared/model";
-import { commentsOf } from "./comments";
+import { type CommentEdit, commentsOf } from "./comments";
 import { CanvasError, type CardName, type Db, type Footprint, LIVE, MissingArtifact, type NewArtifact, newId, type Row, toArtifact } from "./db";
 import { foldersOf } from "./folders";
 import { linksOf, type UserLinks } from "./links";
@@ -134,7 +134,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage">, onChange: (threadId:
       return { version: canvas(threadId)?.version ?? 0, artifacts, links: links.list(threadId), comments: pins, trashed: folders.trashed(threadId), working: [...working].filter((id) => artifacts.some((a) => a.id === id)), ...(same.length && { same }) };
     },
     drafts: (threadId: string) => comments.list(threadId).filter((c) => c.state === "draft"),
-    putComment(threadId: string, draft: Draft, edit?: { id: number; seq: number }) {
+    putComment(threadId: string, draft: Draft, edit?: CommentEdit) {
       change(threadId, (v) => {
         if (liveRow(threadId, draft.artifactId).kind === "folder") throw new CanvasError("A folder takes no comments.");
         comments.put(threadId, v, draft, edit);

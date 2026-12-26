@@ -52,6 +52,8 @@ export const MIGRATIONS = [
   "UPDATE canvases SET reload = 1 WHERE enabled = 1 AND reload = 0",
   "ALTER TABLE comments ADD COLUMN reply TEXT",
   "ALTER TABLE comments ADD COLUMN seen INTEGER NOT NULL DEFAULT 0",
+  // The answer the user replies to, until the agent answers again. A failed turn gives it back.
+  "ALTER TABLE comments ADD COLUMN previous_reply TEXT",
   // Existing sessions need canvas_mode_reply.
   "UPDATE canvases SET reload = 1 WHERE enabled = 1 AND reload = 0",
 ];

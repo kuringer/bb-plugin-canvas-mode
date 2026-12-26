@@ -96,6 +96,8 @@ export function useCanvasKeys({ root, selected, folder, full, editing, tool, pic
       else setFull(null);
       return true;
     }
+    // The answer at a pin has the focus: Enter and Delete are not for the card behind it.
+    if (target.closest(".p-comment-pop")) return false;
     if (links.press(e)) return true;
     const ids = selected.map((n) => n.id);
     const [one] = selected;

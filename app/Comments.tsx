@@ -97,10 +97,10 @@ export function useAnnotations({ root, threadId, snapshot, apply, setEditing, fa
       }
       async function write() {
         if (save) {
-          const { artifactId, anchor, comment } = save;
+          const { artifactId, anchor, comment, replying } = save;
           const text = typed.current.trim();
           apply(await client.call("putComment", {
-            threadId, draft: { artifactId, anchor, text }, ...(comment ? { edit: { id: comment.id, seq: comment.seq } } : {}),
+            threadId, draft: { artifactId, anchor, text }, ...(comment ? { edit: { id: comment.id, seq: comment.seq, isReply: !!replying } } : {}),
           }));
           close();
         }
@@ -189,7 +189,7 @@ function Popup({ editor }: { editor: Editor }) {
   }, [at, field]);
   const editing = comment?.state === "draft";
   return (
-    <div ref={pop} className="p-comment-pop" role="dialog" aria-label="Comment" tabIndex={-1}>
+    <div ref={pop} className="p-comment-pop nokey" role="dialog" aria-label="Comment" tabIndex={-1}>
       {orphan ? <p role="status">The card was deleted. Your words stay here until it is back.</p> :
         <p><b>{title}</b> · {reading && anchor.quote ? `“${anchor.quote}”` : labelOf(anchor)}</p>}
       {reading && <div className="p-comment-words">{reading.text}</div>}

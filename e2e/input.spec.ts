@@ -48,6 +48,23 @@ test("one pan from empty space crosses a selected scrollable card and does not s
   expect(await body.evaluate((e) => e.scrollTop)).toBe(0);
 });
 
+test("in Hand the wheel scrolls the selected card as in Select, over another card it pans", async ({ page }) => {
+  await start(page, [long, { ...long, name: "Other", x: 320 }]);
+  const scroller = card(page, "Long").locator(".p-scroll"), other = card(page, "Other").locator(".p-scroll");
+  await scroller.click();
+  await page.keyboard.press("h");
+  const before = await view(page), at = await roundedCenter(scroller), beside = await roundedCenter(other);
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.wheel(0, 60);
+  await expect.poll(() => scroller.evaluate((e) => e.scrollTop)).toBe(60);
+  expect(await view(page)).toEqual(before);
+  await pause(page);
+  await page.mouse.move(beside.x, beside.y);
+  await page.mouse.wheel(0, 40);
+  await expect.poll(async () => (await view(page)).y).toBe(before.y - 40);
+  expect(await other.evaluate((e) => e.scrollTop)).toBe(0);
+});
+
 test("only a single selected card with room on the requested axis scrolls, through momentum", async ({ page }) => {
   await start(page, [long, text("Short", 320)]);
   const scroller = card(page, "Long").locator(".p-scroll");
