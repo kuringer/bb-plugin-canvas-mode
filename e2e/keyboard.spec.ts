@@ -2,8 +2,8 @@
 import { expect, type Page, test } from "@playwright/test";
 import { box, card, start } from "./actions";
 
-const greedy = (take: string) => `<!doctype html><h1>Greedy</h1><input id="i" value="x"><dialog id="d"><input></dialog><script>setInterval(()=>{${take}},7)</script>`;
-const WAYS = { window: "window.focus()", field: "i.focus()", select: "i.select()", dialog: "d.close();d.showModal()" };
+const greedy = (take: string) => `<!doctype html><h1>Greedy</h1><input id="i" value="x"><label id="l" for="i">Name</label><form id="f"><input required></form><div id="p" popover><input autofocus></div><dialog id="d"><input></dialog><script>setInterval(()=>{${take}},7)</script>`;
+const WAYS = { window: "window.focus()", field: "i.focus()", select: "i.select()", dialog: "d.close();d.showModal()", label: "l.click()", popover: "p.hidePopover();p.showPopover()", validation: "f.reportValidity()" };
 const WORDS = "secret message to the agent, written fast";
 const message = (page: Page) => page.getByLabel("Message", { exact: true });
 const inner = (page: Page) => page.locator(".p-full").frameLocator("iframe").frameLocator("iframe");
@@ -28,8 +28,10 @@ for (const [way, take] of Object.entries(WAYS)) {
   });
 }
 
+const FORM = `<!doctype html><button id="b" onpointerdown="one.focus();event.preventDefault()">First</button><button id="c" onclick="two.focus()">Second</button><button id="e" onmousedown="event.preventDefault()" onclick="three.focus()">Third</button><button id="g" onmousedown="event.preventDefault()" onclick="setTimeout(()=>one.focus(),50)">Later</button><input id="one"><input id="two"><input id="three">`;
+
 test("after a click the page moves the focus as it likes", async ({ page }) => {
-  await start(page, [{ name: "Form", html: `<!doctype html><button id="b" onpointerdown="one.focus();event.preventDefault()">First</button><button id="c" onclick="two.focus()">Second</button><input id="one"><input id="two">` }]);
+  await start(page, [{ name: "Form", html: FORM }]);
   await card(page, "Form").locator(".p-head").dblclick();
   await inner(page).locator("#b").click();
   await page.keyboard.type("ab");
@@ -37,4 +39,16 @@ test("after a click the page moves the focus as it likes", async ({ page }) => {
   await inner(page).locator("#c").click();
   await page.keyboard.type("cd");
   await expect(inner(page).locator("#two")).toHaveValue("cd");
+});
+
+for (const [button, field] of [["#e", "#three"], ["#g", "#one"]] as const) test(`the first click, on a button that cancels the press (${button})`, async ({ page }) => {
+  await start(page, [{ name: "Form", html: FORM }]);
+  await card(page, "Form").locator(".p-head").dblclick();
+  await message(page).focus();
+  // As long as a hand holds it.
+  await inner(page).locator(button).click({ delay: 100 });
+  await expect(inner(page).locator(field)).toBeFocused();
+  await page.keyboard.type("ef");
+  await expect(inner(page).locator(field)).toHaveValue("ef");
+  await expect(message(page)).toHaveValue("");
 });

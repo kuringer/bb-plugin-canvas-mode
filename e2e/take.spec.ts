@@ -117,7 +117,7 @@ test("a note is copied with the words still being written", async ({ page }) => 
 });
 
 test("more cards at once: a file for each, nothing for a folder", async ({ page }) => {
-  await start(page, [{ name: "One", text: "1" }, { name: "Two", table: TABLE }, { name: "Three", html: "<p>3</p>" }]);
+  await start(page, [{ name: "One", text: "1" }, { name: "Two", table: TABLE }, { name: "Three", html: "<p>3</p>" }, { name: "Box", folder: true }]);
   await page.locator(".p-canvas").focus();
   await page.keyboard.press(`${MOD}+a`);
   const names: string[] = [];
@@ -126,6 +126,20 @@ test("more cards at once: a file for each, nothing for a folder", async ({ page 
   await expect(page.getByRole("menuitem", { name: /^Copy/ })).toHaveCount(0);
   await page.getByRole("menuitem", { name: "Download (3)" }).click();
   await expect.poll(() => names.sort()).toEqual(["One.md", "Three.html", "Two.csv"]);
+});
+
+test("a chart keeps its picture when the user opens another chart before it is saved", async ({ page }) => {
+  await start(page, [...["1", "2", "3", "4"].map((name) => ({ name, text: name })), { name: "Small", chart: CHART, w: 300, h: 240 }, { name: "Other", chart: CHART, w: 480, h: 340 }]);
+  const width = await card(page, "Small").locator(".p-chart").getAttribute("width");
+  await page.locator(".p-canvas").focus();
+  await page.keyboard.press(`${MOD}+a`);
+  await card(page, "Other").locator(".p-head").click({ button: "right" });
+  const small = page.waitForEvent("download", (d) => d.suggestedFilename() === "Small.png");
+  await page.getByRole("menuitem", { name: "Download (6)" }).click();
+  await card(page, "Other").locator(".p-head").dispatchEvent("dblclick");
+  await expect(page.locator(".p-full .p-chart")).toBeVisible();
+  const png = await readFile(await (await small).path());
+  expect(png.readUInt32BE(16)).toBe(Number(width) * 2);
 });
 
 test("a browser without the clipboard says so", async ({ page }) => {

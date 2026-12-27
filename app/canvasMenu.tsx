@@ -96,7 +96,8 @@ export function useCanvasMenu({ nodes, mark, folder, folders, editing, setEditin
       const r = from?.getBoundingClientRect();
       setMenu({ ids, move: true, ...(r ? { x: r.left, y: r.bottom + 6 } : { x, y }) });
     };
-    const withFolder = on.some((n) => n.type === "folder");
+    const cards = on.map((n) => n.data.artifact).filter((a) => a.kind !== "folder");
+    const withFolder = cards.length < on.length;
     return [
       ...(many ? [] : [
         ...(kind === "note" && editing !== id && !comments.mode ? [{ label: "Edit", run: () => setEditing(id) }] : []),
@@ -105,8 +106,8 @@ export function useCanvasMenu({ nodes, mark, folder, folders, editing, setEditin
       ]),
       ...(part ? [{ label: "Comment", run: () => void comment(part) }] : []),
       ...(!many && copy ? [{ label: copy, keys: mac ? "⌘C" : "Ctrl+C", run: () => void take.copy(artifact) }] : []),
+      ...(cards.length ? [{ label: `Download ${many ? `(${cards.length})` : endingOf(artifact)}`, run: () => void take.download(cards) }] : []),
       ...(withFolder ? [] : [
-        { label: `Download ${many ? `(${on.length})` : endingOf(artifact)}`, run: () => void take.download(on.map((n) => n.data.artifact)) },
         ...(many ? [{ label: "New folder", keys: mac ? "⌘G" : "Ctrl+G", bar: true, run: () => void organize.group(ids) }] : []),
         { label: "Move to…", bar: true, run: chooseFolder },
       ]),

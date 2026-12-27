@@ -48,14 +48,20 @@ export function useTake({ client, threadId, root, snapshot, saveNotes, say, fail
         return true;
       },
       async download(cards: readonly Artifact[]) {
+        // All of them now: the user may open another card before the last one is saved.
+        const files = cards.map(async (a) => {
+          const card = await fresh(a);
+          return { name: fileName(card), from: await forFile(card, sources(a.id)) };
+        });
+        // Each one says below why it failed.
+        void Promise.allSettled(files);
         for (const [i, a] of cards.entries()) {
           try {
             if (i) await new Promise((next) => setTimeout(next, GAP_MS));
-            const card = await fresh(a);
-            const from = await forFile(card, sources(a.id));
+            const { name, from } = await (files[i] as (typeof files)[number]);
             const link = document.createElement("a");
             link.href = typeof from === "string" ? from : URL.createObjectURL(from);
-            link.download = fileName(card);
+            link.download = name;
             link.click();
             // The browser reads it after the click.
             if (typeof from !== "string") setTimeout(() => URL.revokeObjectURL(link.href), 60_000);

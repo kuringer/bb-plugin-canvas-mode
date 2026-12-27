@@ -57,13 +57,15 @@ async function chartPng(svg: SVGSVGElement) {
     for (const name of PAINT) el.style.setProperty(name, look.getPropertyValue(name));
   });
   copy.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+  // Read before the wait: the card may leave the screen.
+  const card = svg.closest(".p-card");
+  const ground = card ? getComputedStyle(card).backgroundColor : "#fff";
+  const [w, h] = [svg.width.baseVal.value * 2, svg.height.baseVal.value * 2];
   const img = new Image();
   img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(copy))}`;
   await img.decode();
-  const [w, h] = [svg.width.baseVal.value * 2, svg.height.baseVal.value * 2];
-  const card = svg.closest(".p-card");
   return png(w, h, (on) => {
-    on.fillStyle = card ? getComputedStyle(card).backgroundColor : "#fff";
+    on.fillStyle = ground;
     on.fillRect(0, 0, w, h);
     on.drawImage(img, 0, 0, w, h);
   });
