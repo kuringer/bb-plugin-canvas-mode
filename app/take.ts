@@ -21,7 +21,12 @@ export function fileName(a: Artifact) {
   return `${name.toLowerCase().endsWith(ending) ? name.slice(0, -ending.length) || "Card" : name || "Card"}${ending}`;
 }
 
-const rows = ({ columns, rows }: TableContent) => [columns, ...rows.map((r) => columns.map((_, i) => r[i] ?? ""))];
+/** "-5 %", "+421 905 123 456", "-10 až -5 °C": a sheet cannot calculate them. "-5+3" and "+421-905-123" it would. */
+const SIGNED = /^\s*[-+]\s*[€$£¥]?\s*\d[\d\s.,]*(?:\(\d+\)[\d\s.,]*)?(?:[%‰°€$£¥\p{L}][^=([|!@*^&+]*)?$/u;
+const FORMULA = /^\s*[-=+@＝＋－＠].*[\p{L}\d]/su;
+/** Words a sheet would run as a formula get an apostrophe, the sign of plain text. Numbers stay as they are. */
+const plain = (cell: string | number) => (typeof cell === "string" && FORMULA.test(cell) && !SIGNED.test(cell) ? `'${cell}` : cell);
+const rows = ({ columns, rows }: TableContent) => [columns, ...rows.map((r) => columns.map((_, i) => r[i] ?? ""))].map((r) => r.map(plain));
 const quoted = (cell: string | number, special: RegExp) => (special.test(String(cell)) ? `"${String(cell).replaceAll('"', '""')}"` : String(cell));
 export const csv = (t: TableContent) => rows(t).map((r) => r.map((c) => quoted(c, /[",\r\n]|^\s|\s$/)).join(",")).join("\r\n");
 /** For a paste into a sheet. */

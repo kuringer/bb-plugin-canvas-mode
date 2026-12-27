@@ -26,7 +26,7 @@ bb plugin install git:https://github.com/kuringer/bb-plugin-canvas-mode
 | Add a note | double-click the empty canvas in Select, or click Add a note |
 | Add your own picture, sound or video | drop the files on the canvas, paste them with `Cmd/Ctrl+V`, or right-click the empty canvas and choose **Add a file…**. The agent hears about them with your next message |
 | Copy a card | `Cmd/Ctrl+C` on a selected card, or right-click and choose **Copy**: the text, the HTML of a page, a table for a sheet or a document, a chart or a picture as a picture |
-| Download a card | right-click and choose **Download**: `.html`, `.md`, `.txt`, `.csv`, `.png`, or the original picture, sound or video. Works for more selected cards at once. The full view has both buttons, also for an older version |
+| Download a card | right-click and choose **Download**: `.html`, `.md`, `.txt`, `.csv`, `.png`, or the original picture, sound or video. Works for more selected cards at once. The full view has both buttons, also for an older version. In a table, a text a sheet would run as a formula (`=1+2`) gets an apostrophe; numbers such as `-5 %` or `+421 905 123 456` stay as they are |
 | Move, resize | drag a card, drag the corner of a selected card |
 | Delete | drag to the trash in the corner, or `Backspace` |
 | Select cards | Select (`V` or `S`) is on when the canvas opens. Drag from empty space to draw a new frame. Hold `Shift` to add a frame or toggle a card. Click empty space to clear the selection |
