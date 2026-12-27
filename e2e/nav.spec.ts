@@ -129,12 +129,20 @@ test("the keyboard goes along the strip and does not move the marked card", asyn
 
 for (const hand of ["press", "wheel"] as const) test(`the user takes the canvas during a flight (${hand})`, async ({ page }) => {
   await start(page, row(8), "&nav");
+  // A busy computer needs longer than the flight to move a hand, so the flight takes 10 times longer until then.
+  const slow = (on: boolean) => page.evaluate((on) => {
+    // biome-ignore lint/complexity/useDateNow: that is the one changed here
+    const real = () => new Date().getTime(), at = real();
+    Date.now = () => (on ? at + (real() - at) / 10 : real());
+    performance.now = () => Date.now() - performance.timeOrigin;
+  }, on);
   await over(page, 0);
   await page.mouse.down();
   await page.mouse.up();
   await arrived(page, "Card 1");
   await over(page, 7);
   const before = await view(page);
+  await slow(true);
   await page.mouse.down();
   await page.mouse.up();
   await page.mouse.move(640, 90);
@@ -145,6 +153,7 @@ for (const hand of ["press", "wheel"] as const) test(`the user takes the canvas 
   await painted(page);
   await painted(page);
   const taken = await view(page);
+  await slow(false);
   await page.waitForTimeout(700);
   const after = await view(page);
   expect(after.x).toBeCloseTo(taken.x, 0);
