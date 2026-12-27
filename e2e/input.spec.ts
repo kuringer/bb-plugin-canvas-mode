@@ -301,9 +301,11 @@ test("wheel alone protects the view from new cards, including while a dock scrol
   await expect.poll(() => messages.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
   expect(await view(page)).toEqual(held);
   await pause(page);
+  // Known in advance: a slow `hover` between the two would make the second one a new gesture.
+  const over = await center(messages);
   await page.mouse.move(30, 200);
   await page.mouse.wheel(0, -10);
-  await messages.hover();
+  await page.mouse.move(over.x, over.y);
   await page.mouse.wheel(0, -20);
   await painted(page);
   expect((await view(page)).y).toBe(held.y + 30);
