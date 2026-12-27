@@ -7,13 +7,15 @@ import { CommentMode } from "./Comments";
 import { useHost } from "./host";
 import { motion } from "./motion";
 import { Sheet } from "./Sheet";
+import { copyLabel, endingOf } from "./take";
 import { type Picture, usePicture } from "./usePicture";
+import type { useTake } from "./useTake";
 import type { useVersions } from "./useVersions";
 import { VersionPanel } from "./Versions";
 
 const GROW_MS = 220;
 
-export function FullView({ artifact, cards, from, versions, look, putBack, picture }: {
+export function FullView({ artifact, cards, from, versions, look, putBack, picture, take }: {
   artifact: Artifact;
   cards: readonly Artifact[];
   /** Where the card is on the canvas, for the way in. */
@@ -23,6 +25,7 @@ export function FullView({ artifact, cards, from, versions, look, putBack, pictu
   putBack(n: number): void;
   /** For `useWheel`. */
   picture: RefObject<Picture | null>;
+  take: ReturnType<typeof useTake>;
 }) {
   const { Icon } = useHost();
   const { setFull, working } = useCard();
@@ -46,6 +49,9 @@ export function FullView({ artifact, cards, from, versions, look, putBack, pictu
   }, []);
   const { panel, n, old } = versions;
   const pair = versions.pair && !!old;
+  /** What the user looks at. */
+  const looked = old ?? artifact;
+  const copy = copyLabel(looked);
   const stepVersion = (by: number) => {
     const next = panel ? versions.beside(by) : undefined;
     if (next !== undefined) look(next);
@@ -96,6 +102,8 @@ export function FullView({ artifact, cards, from, versions, look, putBack, pictu
           </button>
         ) : null}
         {artifact.kind === "image" ? <button type="button" className="ds-icon-btn" aria-label="Show whole picture" title="Show whole picture" disabled={!near} onClick={whole}><Icon name="Maximize2" className="ds-ic" /></button> : null}
+        {copy ? <button type="button" className="ds-icon-btn" aria-label={copy} title={copy} onClick={() => take.copy(looked)}><Icon name="Copy" className="ds-ic" /></button> : null}
+        <button type="button" className="ds-icon-btn" aria-label={`Download ${endingOf(looked)}`} title={`Download ${endingOf(looked)}`} onClick={() => void take.download([looked])}><Icon name="Download" className="ds-ic" /></button>
         <span className="p-sep" />
         <button type="button" className="ds-icon-btn" aria-label="Previous card" title="Previous card (←)" disabled={cards.length < 2} onClick={() => step(-1)}><Icon name="ArrowLeft" className="ds-ic" /></button>
         <span className="p-zoom p-count">{at + 1} / {cards.length}</span>

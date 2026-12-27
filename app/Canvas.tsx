@@ -38,6 +38,7 @@ import type { Picture } from "./usePicture";
 import { usePlaces } from "./usePlaces";
 import { GroupContext, nodeTypes, useSelect } from "./useSelect";
 import { useSubmit } from "./useSubmit";
+import { useTake } from "./useTake";
 import { useUndo } from "./useUndo";
 import { useVersions } from "./useVersions";
 import { inputProps, useWheel } from "./useWheel";
@@ -245,12 +246,14 @@ export function Canvas({ threadId, show }: { threadId: string; show?: readonly s
   useWheel({ root, handsOn, surface: folderRef, full: !!full, picture, dragging: !!drop.drag || select.drawing || links.pulling });
   const cards = useCards({ client, threadId, offerSave, working, editing, setEditing, full: full?.id ?? null, setFull, enter: go, rename, gesture, save });
 
-  const menu = useCanvasMenu({ nodes, mark, folder, folders: all.filter((a) => a.kind === "folder"), editing, setEditing, setFull, go, comments, addNote, frame, files, organize });
+  const take = useTake({ client, threadId, root, snapshot: snapshotRef, saveNotes, say, fail });
+  const menu = useCanvasMenu({ nodes, mark, folder, folders: all.filter((a) => a.kind === "folder"), editing, setEditing, setFull, go, comments, addNote, frame, files, organize, take });
   const viewing = versions.old && { id: versions.old.id, n: versions.old.n };
   const submit = useSubmit({ client, threadId, folder, ids: fullCard ? [fullCard.id] : selected.map((n) => n.id), viewing, comments, saveNotes, links: links.flush, setNodes, apply, fail });
 
   const { press, own } = useCanvasKeys({
     root, selected, folder, full: !!full, editing, tool, pick, mark, setEditing, setFull, back: versions.back, go, organize, links,
+    copy: () => take.copy(fullCard ? versions.old ?? fullCard : many ? undefined : selected[0]?.data.artifact),
     undo: () => {
       if (!undo.any()) return false;
       dismiss();
@@ -321,6 +324,7 @@ export function Canvas({ threadId, show }: { threadId: string; show?: readonly s
         {fullCard ? (
           <FullView
             picture={picture}
+            take={take}
             artifact={fullCard}
             cards={readingOrder(all.filter((a) => a.parent === fullCard.parent && a.kind !== "folder"))}
             from={full?.from ?? null}

@@ -6,8 +6,10 @@ import { type Hit, type Location, pick } from "./anchors";
 import type { useAnnotations } from "./Comments";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
 import type { ArtifactNode } from "./nodes";
+import { copyLabel, endingOf } from "./take";
 import type { useFiles } from "./useFiles";
 import type { useOrganize } from "./useOrganize";
+import type { useTake } from "./useTake";
 
 /** Size of a new note. */
 export const NOTE = defaultSize("note", "");
@@ -25,11 +27,12 @@ type Options = {
   frame(ids?: string[]): void;
   files: Pick<ReturnType<typeof useFiles>, "choose" | "paste">;
   organize: ReturnType<typeof useOrganize>;
+  take: ReturnType<typeof useTake>;
 };
 /** `ids` empty = the empty canvas. `part` = what lies under the pointer of 1 card, for a comment. `move` = the choice of a folder. */
 type Menu = { x: number; y: number; ids: string[]; move?: boolean; part?: { at: Location; hit: Promise<Hit | null> } };
 
-export function useCanvasMenu({ nodes, mark, folder, folders, editing, setEditing, setFull, go, comments, addNote, frame, files, organize }: Options) {
+export function useCanvasMenu({ nodes, mark, folder, folders, editing, setEditing, setFull, go, comments, addNote, frame, files, organize, take }: Options) {
   const flow = useReactFlow<ArtifactNode>();
   const [menu, setMenu] = useState<Menu | null>(null);
 
@@ -78,7 +81,9 @@ export function useCanvasMenu({ nodes, mark, folder, folders, editing, setEditin
     if (!one) return [];
     const ids = on.map((n) => n.id);
     if (move) return moveItems(ids);
-    const { id, kind, kept } = one.data.artifact;
+    const { artifact } = one.data;
+    const { id, kind, kept } = artifact;
+    const copy = copyLabel(artifact);
     const many = on.length > 1;
     const remove = { label: `Delete${many ? ` (${on.length})` : ""}`, keys: "⌫", danger: true, bar: true, run: () => organize.remove(ids) };
     if (kind === "folder" && !many) return [
@@ -99,7 +104,9 @@ export function useCanvasMenu({ nodes, mark, folder, folders, editing, setEditin
         ...(kept > 0 ? [{ label: "Versions", run: () => setFull(id, true) }] : []),
       ]),
       ...(part ? [{ label: "Comment", run: () => void comment(part) }] : []),
+      ...(!many && copy ? [{ label: copy, keys: mac ? "⌘C" : "Ctrl+C", run: () => void take.copy(artifact) }] : []),
       ...(withFolder ? [] : [
+        { label: `Download ${many ? `(${on.length})` : endingOf(artifact)}`, run: () => void take.download(on.map((n) => n.data.artifact)) },
         ...(many ? [{ label: "New folder", keys: mac ? "⌘G" : "Ctrl+G", bar: true, run: () => void organize.group(ids) }] : []),
         { label: "Move to…", bar: true, run: chooseFolder },
       ]),

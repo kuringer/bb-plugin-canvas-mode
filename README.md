@@ -25,6 +25,8 @@ bb plugin install git:https://github.com/kuringer/bb-plugin-canvas-mode
 | Read an answer | Click the pin. A green check means the card changed, three dots mean an answer without a change. **Reply** continues at the same pin. **Clear** removes it |
 | Add a note | double-click the empty canvas in Select, or click Add a note |
 | Add your own picture, sound or video | drop the files on the canvas, paste them with `Cmd/Ctrl+V`, or right-click the empty canvas and choose **Add a file…**. The agent hears about them with your next message |
+| Copy a card | `Cmd/Ctrl+C` on a selected card, or right-click and choose **Copy**: the text, the HTML of a page, a table for a sheet or a document, a chart or a picture as a picture |
+| Download a card | right-click and choose **Download**: `.html`, `.md`, `.txt`, `.csv`, `.png`, or the original picture, sound or video. Works for more selected cards at once. The full view has both buttons, also for an older version |
 | Move, resize | drag a card, drag the corner of a selected card |
 | Delete | drag to the trash in the corner, or `Backspace` |
 | Select cards | Select (`V` or `S`) is on when the canvas opens. Drag from empty space to draw a new frame. Hold `Shift` to add a frame or toggle a card. Click empty space to clear the selection |
@@ -84,7 +86,7 @@ Each browser remembers its own places, for the last 200 threads. A click on a ca
 - An agent session that started before the plugin was installed or updated learns about the canvas when it starts again, or after your first message from the canvas.
 - Pages have no network: images and fonts must be inside the page. A page cannot reach bb, your cookies or other threads. This is not a full defence against a page built to leak data (Chromium cannot block WebRTC completely, Safari may still open a connection for `preconnect`), so do not put somebody else's script and confidential numbers into one page.
 - A page runs in the same browser tab as bb. A page with an endless loop freezes the tab, also when you open that canvas again: reload, stay in **Chat** and ask the agent to delete the card.
-- A page in the full view can take the keyboard while the pointer rests on it and you do not type. While you type, the message box keeps it.
+- A page takes the keyboard only after you click into it in the full view.
 - A card keeps up to 50 older versions (image 20, sound 10, video 3), the oldest ones go first. Versions start with the first rewrite: your own typing in a note does not make one each time. Undo covers what you do with cards (moves, folders, deletes, versions put back), not what the agent writes. It forgets when you leave the canvas; the trash stays.
 - Sound and video playback depends on the codecs in your browser. For audio, try a PCM wav; for video, an mp4 with H.264.
 - A canvas can show 50 open comments and 50 finished pins. Unread answers come first. Your next canvas message clears finished pins you opened and those without an answer.

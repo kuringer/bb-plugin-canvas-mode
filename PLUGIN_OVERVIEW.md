@@ -24,6 +24,8 @@ When you come back to a canvas, it opens where you left it, also in a folder or 
 
 Double-click a card and it fills the canvas. For a note, right-click it and choose **Full view**. Pages are live in full view, pictures can be zoomed. Your message is about that card only, and you watch the agent change it.
 
+Copy or download any card: right-click it.
+
 ## Go back to an older version
 
 When the agent rewrites a card, the old one stays. Click the number on the card (`v4`) to go through its versions or see one side by side with the current card. Nothing changes until you put a version back, and the one it replaces stays in the list.

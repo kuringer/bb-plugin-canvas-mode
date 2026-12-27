@@ -25,6 +25,8 @@ type Options = {
   go(folder: string | null): void;
   organize: ReturnType<typeof useOrganize>;
   links: Pick<LinkActions, "press">;
+  /** Copies the only card the user is at. False = there is none, or it has nothing to copy. */
+  copy(): boolean;
   /** False = there is nothing to undo. */
   undo(): boolean;
 };
@@ -85,13 +87,15 @@ export function useHand(root: RefObject<HTMLElement | null>, full: boolean, hand
 }
 
 /** `press` says false for a key it does not know. `own` = the user clicked or focused something on the canvas. */
-export function useCanvasKeys({ root, selected, folder, full, editing, tool, pick, mark, setEditing, setFull, back, go, organize, links, undo }: Options) {
+export function useCanvasKeys({ root, selected, folder, full, editing, tool, pick, mark, setEditing, setFull, back, go, organize, links, copy, undo }: Options) {
   const press = (e: Key): boolean => {
     const target = e.target as HTMLElement;
     if (target.closest("textarea,input:not([type=range]),[contenteditable=true],[role=menu]")) return false;
     const mod = e.metaKey || e.ctrlKey;
     const key = e.key.toLowerCase();
     if (mod && key === "z" && !e.shiftKey && undo()) return true;
+    // Words marked anywhere on the page are what the user copies.
+    if (mod && key === "c" && !e.shiftKey && !e.altKey && tool !== "comment" && takesLetter(e.target, root.current) && !target.closest(".p-dock") && (getSelection()?.isCollapsed ?? true)) return !e.repeat && copy();
     if (full) {
       if (e.key !== "Escape") return false;
       if (tool === "comment") pick("select");
