@@ -12,7 +12,7 @@ import { MIGRATIONS } from "./migrations";
 import { sessionOf } from "./session";
 import { type File, versionsOf } from "./versions";
 
-export type CanvasRow = { thread_id: string; enabled: number; version: number; sent_version: number; working: string; ended_version: number; reload: number };
+export type CanvasRow = { thread_id: string; enabled: number; version: number; sent_version: number; working: string; ended_version: number; reload: number; changed_at: number };
 
 const sizeOf = (b: { w: number; h: number }) => ({ w: Math.max(MIN_W, Math.round(b.w)), h: Math.max(MIN_H, Math.round(b.h)) });
 

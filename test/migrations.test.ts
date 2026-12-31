@@ -70,3 +70,17 @@ it("starts 0.6.0 cards at version 1 and refreshes the tools of enabled canvases 
   store.update(T, "old", 7, { content: "After" });
   expect(store.version(T, "old", 1)).toBe("Before");
 });
+
+it("takes the last change of an old canvas from its cards, also from the deleted ones", () => {
+  const { bb, harness } = createFakePluginHost({ pluginId: "canvas-mode" });
+  onTestFinished(() => harness.lifecycle.dispose());
+  const db = bb.storage.database();
+  bb.storage.migrate(db, MIGRATIONS.slice(0, MIGRATIONS.findIndex((m) => m.includes("ADD COLUMN changed_at"))));
+  db.prepare("INSERT INTO canvases (thread_id) VALUES (?), ('empty')").run(T);
+  const add = db.prepare(`INSERT INTO artifacts (thread_id, id, kind, title, content, placed_by, created_by, x, y, w, h, created_at, updated_at, deleted_at)
+    VALUES (?, ?, 'text', 'Card', '', 'agent', 'agent', 0, 0, 9, 9, 1, ?, ?)`);
+  add.run(T, "a", 5, null);
+  add.run(T, "b", 3, 8);
+  openStore(bb, () => {});
+  expect(db.prepare("SELECT thread_id, changed_at FROM canvases ORDER BY changed_at").all()).toEqual([{ thread_id: "empty", changed_at: 0 }, { thread_id: T, changed_at: 8 }]);
+});

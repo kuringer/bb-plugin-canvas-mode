@@ -39,6 +39,11 @@ test("shows threads with cards, also archived ones, the last changed first", asy
   await expect(tiles(page).nth(0)).not.toContainText("Archived");
   await expect(tiles(page).nth(1).locator(".p-thumb")).toHaveCount(2);
   await expect(page.getByRole("status")).toHaveText("2 canvases");
+  // The list has no bullets, a text in a picture keeps its own.
+  expect(await tiles(page).nth(1).locator(".p-thumb").first().evaluate((el) => {
+    const ul = el.appendChild(document.createElement("ul"));
+    return getComputedStyle(ul).listStyleType;
+  })).not.toBe("none");
 });
 
 test("a click opens the canvas of an archived thread, the way back returns to the same place of the search", async ({ page }) => {
@@ -75,6 +80,8 @@ test("finds without accents, and a found card opens the canvas right at it", asy
   await settled(page);
   await expect(page.locator("article", { hasText: "Rozpočet" })).toBeInViewport({ ratio: 0.99 });
   await expect(page.locator("article", { hasText: "Mapa" })).not.toBeInViewport();
+  await back(page).click();
+  await expect(page.getByRole("button", { name: "Rozpočet" })).toBeFocused();
 });
 
 test("nothing found, then Escape shows all again", async ({ page }) => {
@@ -123,6 +130,20 @@ test("loads the contents only of canvases near the view", async ({ page }) => {
   await tiles(page).last().scrollIntoViewIfNeeded();
   await expect(tiles(page).last().locator(".p-thumb")).toHaveCount(1);
   await expect(tiles(page).first().locator(".p-thumb")).toHaveCount(0);
+});
+
+test("a picture far from the view does not keep the contents, near it they load again", async ({ page }) => {
+  const asked: string[] = [];
+  page.on("request", (r) => { if (r.url().endsWith("/rpc/cards")) asked.push((r.postDataJSON() as { threadId: string }).threadId); });
+  await open(page, Array.from({ length: 40 }, (_, i) => ({ title: `Thread ${i}`, cards: [text("Plan")] })));
+  const first = tiles(page).first();
+  await expect(first.locator(".p-thumb")).toHaveCount(1);
+  const id = await first.getAttribute("data-thread");
+  await tiles(page).last().scrollIntoViewIfNeeded();
+  await expect(first.locator(".p-thumb")).toHaveCount(0);
+  await first.scrollIntoViewIfNeeded();
+  await expect(first.locator(".p-thumb")).toHaveCount(1);
+  expect(asked.filter((t) => t === id)).toHaveLength(2);
 });
 
 test("a picture that does not load leaves an empty place, the canvas opens", async ({ page }) => {

@@ -30,5 +30,6 @@ it("a thread bb lost is found by its cards", () => {
 it("marks the found words in the original text", () => {
   expect(cutAt("Žilina: plán výletu", "plan zil")).toEqual(["", "Žil", "ina: ", "plán", " výletu"]);
   expect(cutAt("Newsletter", "")).toEqual(["Newsletter"]);
-  expect(cutAt("Mapa", "mapa map")).toEqual(["", "Mapa", ""]);
+  for (const query of ["mapa map", "map mapa"]) expect(cutAt("Mapa", query)).toEqual(["", "Mapa", ""]);
+  expect(cutAt("Rozpočet", "poc rozp")).toEqual(["", "Rozpoč", "et"]);
 });

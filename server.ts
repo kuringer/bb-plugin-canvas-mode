@@ -34,10 +34,12 @@ export default function plugin(bb: BbPluginApi) {
       default: false,
     },
   });
-  const refreshChat = (threadId: string) => bb.rpc.experimental_invalidate([chatTag(threadId), LIST_TAG]);
+  const refreshList = () => bb.rpc.experimental_invalidate([LIST_TAG]);
+  const refreshChat = (threadId: string) => bb.rpc.experimental_invalidate([chatTag(threadId)]);
   const store = openStore(bb, (threadId) => {
     bb.realtime.publish("changed", { threadId });
     refreshChat(threadId);
+    refreshList();
   });
   const turns = turnsOf(bb, store);
   const news = newsOf(bb.storage.database());
@@ -189,7 +191,6 @@ export default function plugin(bb: BbPluginApi) {
   bb.events.on("thread.idle", turnEnded(false));
   bb.events.on("thread.failed", turnEnded(true));
   // The list shows which threads are in the archive.
-  const refreshList = () => bb.rpc.experimental_invalidate([LIST_TAG]);
   bb.events.on("thread.archived", refreshList);
   bb.events.on("thread.unarchived", refreshList);
   bb.events.on("thread.deleted", async ({ thread }) => {
@@ -197,6 +198,7 @@ export default function plugin(bb: BbPluginApi) {
     news.forget(thread.id);
     const files = store.forget(thread.id);
     refreshChat(thread.id);
+    refreshList();
     await media.drop(files);
   });
 }

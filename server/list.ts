@@ -3,7 +3,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { type Kind, type Listed, nameOf } from "../shared/model";
 import { LIVE } from "./db";
 
-type Card = { thread_id: string; id: string; kind: Kind; rev: number; title: string; content: string; at: number };
+type Card = { thread_id: string; id: string; kind: Kind; rev: number; title: string; content: string; /** The last change of the canvas. */ at: number };
 type Known = { title: string; archived: boolean };
 
 /** How many ids bb takes at once. */
@@ -17,8 +17,8 @@ const rank = ({ kind }: Card) => Math.max(2, LOOKS.indexOf(kind));
 export function listOf(bb: BbPluginApi) {
   // Only a note is called by its words, their start is enough.
   const all = bb.storage.database().prepare(
-    `SELECT thread_id, id, kind, rev, title, iif(kind = 'note', substr(content, 1, 200), '') AS content, updated_at AS at
-     FROM artifacts a WHERE kind != 'folder' AND ${LIVE} ORDER BY updated_at DESC, rowid DESC`,
+    `SELECT thread_id, id, kind, rev, title, iif(kind = 'note', substr(ltrim(content, ' ' || char(9, 10, 11, 12, 13, 160, 8239, 65279)), 1, 200), '') AS content, changed_at AS at
+     FROM artifacts a JOIN canvases USING (thread_id) WHERE kind != 'folder' AND ${LIVE} ORDER BY changed_at DESC, thread_id, updated_at DESC, a.rowid DESC`,
   );
 
   async function threads(ids: string[]) {

@@ -1,6 +1,9 @@
 // The tables of the plugin, in the order they came.
 import { commentMigrations } from "./comments";
 
+/** Milliseconds, also in an SQLite without unixepoch('subsec'). */
+const NOW = "CAST(round((julianday('now') - 2440587.5) * 86400000) AS INTEGER)";
+
 /** Append-only (bb.storage.migrate). */
 export const MIGRATIONS = [
   `CREATE TABLE canvases (
@@ -70,4 +73,14 @@ export const MIGRATIONS = [
   "UPDATE comments SET sent_at = strftime('%s', 'now') * 1000 WHERE state IN ('queued', 'working', 'checking')",
   // Until when the user has seen a card, in ms. The row with an empty id is for the whole canvas.
   "CREATE TABLE seen (thread_id TEXT NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (thread_id, id))",
+  // When somebody last changed the cards, for the list of canvases. Comments, turns and a mere look do not count.
+  "ALTER TABLE canvases ADD COLUMN changed_at INTEGER NOT NULL DEFAULT 0",
+  "UPDATE canvases SET changed_at = coalesce((SELECT max(max(updated_at, coalesce(deleted_at, 0))) FROM artifacts a WHERE a.thread_id = canvases.thread_id), 0)",
+  `CREATE TRIGGER canvas_got_card AFTER INSERT ON artifacts BEGIN
+    UPDATE canvases SET changed_at = ${NOW} WHERE thread_id = new.thread_id;
+  END`,
+  `CREATE TRIGGER canvas_changed AFTER UPDATE OF title, content, x, y, w, h, parent, deleted_at ON artifacts
+  WHEN (old.title, old.content, old.x, old.y, old.w, old.h, old.parent, old.deleted_at) IS NOT (new.title, new.content, new.x, new.y, new.w, new.h, new.parent, new.deleted_at) BEGIN
+    UPDATE canvases SET changed_at = ${NOW} WHERE thread_id = new.thread_id;
+  END`,
 ];

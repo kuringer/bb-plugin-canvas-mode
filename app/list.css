@@ -1,6 +1,6 @@
 /* The page with all canvases. */
 .p-list { box-sizing: border-box; width: 100%; height: 100%; min-height: 0; overflow: hidden auto; padding: 0 28px 48px; scrollbar-gutter: stable; }
-.p-list ul { margin: 0; padding: 0; list-style: none; }
+.p-list :is(.p-list-grid, .p-list-names) { margin: 0; padding: 0; list-style: none; }
 .p-list-bar, .p-list-grid, .p-list-hint { max-width: 1240px; margin-inline: auto; }
 .p-list-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 14px; padding: 18px 0 16px; background: var(--ds-bg); }
 .p-list-bar > .ds-meta { font-variant-numeric: tabular-nums; }

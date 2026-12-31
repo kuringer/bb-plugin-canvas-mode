@@ -20,13 +20,18 @@ export function findCanvases(canvases: readonly Listed[], query: string): Match[
 /** `text` cut at the first place of each word. The odd pieces are the found ones. */
 export function cutAt(text: string, query: string): string[] {
   const folded = fold(text);
-  const places = wordTests(query).map((w) => w.exec(folded)).filter((r) => r !== null).sort((a, b) => a.index - b.index);
+  const places = wordTests(query).flatMap((w) => {
+    const hit = w.exec(folded);
+    return hit ? [[hit.index, hit.index + hit[0].length] as const] : [];
+  }).sort(([a], [b]) => a - b);
   const pieces: string[] = [];
   let at = 0;
-  for (const { index, 0: word } of places) {
-    if (index < at) continue;
-    pieces.push(text.slice(at, index), text.slice(index, index + word.length));
-    at = index + word.length;
+  for (const [start, end] of places) {
+    // Words may lie over each other: "map mapa" is 1 place.
+    if (start < at) {
+      if (end > at) pieces.push(`${pieces.pop()}${text.slice(at, end)}`);
+    } else pieces.push(text.slice(at, start), text.slice(start, end));
+    at = Math.max(at, end);
   }
   return [...pieces, text.slice(at)];
 }
