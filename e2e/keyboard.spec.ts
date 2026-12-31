@@ -44,6 +44,8 @@ test("after a click the page moves the focus as it likes", async ({ page }) => {
 for (const [button, field] of [["#e", "#three"], ["#g", "#one"]] as const) test(`the first click, on a button that cancels the press (${button})`, async ({ page }) => {
   await start(page, [{ name: "Form", html: FORM }]);
   await card(page, "Form").locator(".p-head").dblclick();
+  // In the first 0.1 s the card still grows and the button slips away under a held pointer. No hand is that fast.
+  await page.locator(".p-full-area").evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
   await message(page).focus();
   // As long as a hand holds it.
   await inner(page).locator(button).click({ delay: 100 });
