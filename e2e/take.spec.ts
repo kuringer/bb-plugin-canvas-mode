@@ -97,12 +97,14 @@ test("the full view gives the version the user looks at", async ({ page }) => {
   await said(page, "Copied: Plan");
   expect(await clipboard(page)).toEqual({ "text/plain": "new words" });
   await page.getByRole("button", { name: /^Versions/ }).click();
+  await expect(page.getByRole("listbox", { name: "Versions" }).getByRole("option")).toHaveCount(2);
   await page.keyboard.press("ArrowDown");
   await expect(page.locator(".p-full")).toContainText("old words");
   const file = await saved(page, () => page.getByRole("button", { name: "Download .md" }).click());
   expect(file).toEqual({ name: "Plan.md", bytes: Buffer.from("old words") });
   await page.keyboard.press(`${MOD}+c`);
-  await expect.poll(() => clipboard(page)).toEqual({ "text/plain": "old words" });
+  // A read in the middle of the copying throws.
+  await expect(async () => expect(await clipboard(page)).toEqual({ "text/plain": "old words" })).toPass({ timeout: 5000 });
 });
 
 test("a note is copied with the words still being written", async ({ page }) => {
