@@ -35,14 +35,20 @@ const quoted = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Accents typed as marks of their own, as in names of files from a Mac. */
 const MARKS = "[\u0300-\u036f]*";
 
+/** Texts are not composed, that would move their places: a letter of parts is found both ways. */
+const letter = (c: string) => {
+  const parts = c.normalize("NFD");
+  return parts === c ? quoted(c) : `(?:${c}|${parts})`;
+};
+
 function wordPattern(word: string, loose: boolean): string {
   // 1250 is also 1 250 and 1,250.
   if (/^\d{4,}$/.test(word)) return word.replace(/\B(?=(\d{3})+$)/g, "[ .,']?");
-  const letters = (s: string) => (loose ? [...s].map((c) => quoted(c) + MARKS).join("") : quoted(s));
+  const letters = (s: string) => [...s].map((c) => letter(c) + (loose ? MARKS : "")).join("");
   if (!/^[a-z]{3,}[aeiouy]$/.test(word)) return letters(word);
   return `(?:${letters(word)}|${letters(word.slice(0, -1))}${ENDINGS})`;
 }
-/** Composed first, as texts are. Taking all letters apart would also split scripts whose letters are no accents. */
+/** Composed first. Taking all letters apart would also split scripts whose letters are no accents. */
 const wordsOf = (query: string) => fold(query.normalize("NFC").replace(/(\d)[ \u00a0](?=\d{3}(?!\d))/g, "$1")).replace(/[\u0300-\u036f]/g, "").split(" ").filter(Boolean);
 
 type Matcher = { phrase: RegExp; loosePhrase: RegExp; words: RegExp[] };

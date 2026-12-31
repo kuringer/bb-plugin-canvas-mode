@@ -85,6 +85,8 @@ it("shows the words with what stands around them in the same paragraph", () => {
 it("finds scripts whose letters are made of parts", () => {
   expect(found("한국어 텍스트", "한국어")).toEqual(["한국어"]);
   expect(found("日本語のガイド", "ガイド")).toEqual(["ガイド"]);
+  for (const text of ["한국어", "ガイド"].flatMap((s) => [s.normalize("NFC"), s.normalize("NFD")]))
+    for (const form of ["NFC", "NFD"]) expect(found(`a ${text} b`, text.normalize(form))).toEqual([text]);
 });
 
 it("reads Markdown without its signs", () => {

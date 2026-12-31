@@ -230,3 +230,31 @@ JSON.stringify = (old => v => { if (v && v.text !== undefined) { for (let i = 0;
   await expect(status(page)).toContainText("1 place", { timeout: 8000 });
   expect(await page.evaluate(() => Number(document.body.dataset.longest))).toBeLessThan(700);
 });
+
+test("a page drawn again is read again", async ({ page }) => {
+  const html = '<p id="token"></p><script>document.getElementById("token").textContent = Date.now() + "stamp"</script>';
+  await start(page, [{ name: "Page", html, x: 0, y: 0 }, { ...text("Inside", 700), text: "foldertoken" }, text("Another", 1050)]);
+  await makeFolder(page, ["Inside", "Another"], "Folder");
+  const token = node(page, "Page").frameLocator("iframe").frameLocator("iframe").locator("#token");
+  const old = await token.innerText();
+  await find(page, old);
+  await expect(status(page)).toContainText("1 place");
+  await field(page).fill("foldertoken");
+  await expect(token).toHaveCount(0);
+  await field(page).fill("Page");
+  await expect(token).not.toHaveText(old);
+  await field(page).fill(await token.innerText());
+  await expect(status(page)).toContainText("1 place");
+});
+
+test("Enter on the note being written keeps the way back to its editor", async ({ page }) => {
+  await start(page, [{ name: "Note", note: "targettoken", x: 0, y: 0 }]);
+  await page.locator(".p-note-text").dblclick();
+  await expect(page.getByRole("textbox", { name: "Note text" })).toBeFocused();
+  await find(page, "targettoken");
+  await waitRing(page);
+  await settled(page);
+  await page.keyboard.press("Enter");
+  await pill(page).click();
+  await expect(page.getByRole("textbox", { name: "Note text" })).toBeFocused();
+});

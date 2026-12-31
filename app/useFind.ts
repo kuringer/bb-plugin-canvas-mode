@@ -80,7 +80,7 @@ export function useFind({ root, snapshot, folder, canvasView, view, versions, se
     setOpen(false);
     // The words shine a moment longer: the user sees where they have landed.
     glow.current = window.setTimeout(() => getPainter().clear(), GLOW_MS);
-    setAway(!!was && (was.folder !== folder.current || was.full !== null || getPainter().strayed() || Math.hypot(was.view.x - now.x, was.view.y - now.y) > 2 || was.view.zoom !== now.zoom));
+    setAway(!!was && (was.folder !== folder.current || was.full !== null || was.editing !== null || getPainter().strayed() || Math.hypot(was.view.x - now.x, was.view.y - now.y) > 2 || was.view.zoom !== now.zoom));
     root.current?.focus({ preventScroll: true });
   }, [flow, root, folder, getPainter]);
   const back = useCallback(() => {

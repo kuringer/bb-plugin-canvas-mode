@@ -9,7 +9,9 @@ export const PAGE_TEXT_MAX = 1_000_000;
 
 export const PAGE_FIND = `<style>${STYLE}</style><script>(()=>{
   const host = parent.parent, tools = (${pageText})(document), moved = new Map();
-  let last = null, watch = null, n = 0;
+  let last = null, watch = null;
+  // The number of the reading. A page drawn again must not repeat the numbers it had before.
+  let n = Date.now();
   const read = () => {
     // Another tab of the page may have come into view without a change of the text: that is a change of an attribute.
     watch ||= new MutationObserver(() => { last = null; });
