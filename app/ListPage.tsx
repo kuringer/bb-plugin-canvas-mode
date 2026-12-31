@@ -204,21 +204,23 @@ const ready = (e: React.SyntheticEvent) => (e.target as Element).closest(".p-thu
 /** Up to 3 cards, the first one big. A component of its own: React keeps the last state of a living one, here megabytes. */
 function Pictures({ canvas: { threadId, covers }, width, height, load }: Pick<CoverProps, "canvas" | "width" | "load"> & { height: number }) {
   const [cards, setCards] = useState<Artifact[]>();
-  const [tries, setTries] = useState(0);
   const wanted = covers.map((c) => `${c.id}:${c.rev}`).join();
   // biome-ignore lint/correctness/useExhaustiveDependencies: `wanted` is what `covers` says, a new list with the same cards is no reason to load
   useEffect(() => {
     let stale = false, timer = 0;
-    // Pictures that did not load leave an empty place and come later, the canvas opens all the same. The old ones may show a deleted card.
-    load(threadId, covers).then((next) => { if (!stale) setCards(covers.flatMap(({ id }) => next.find((c) => c.id === id) ?? [])); }, () => {
+    const read = (retries: number) => load(threadId, covers).then((next) => {
+      if (!stale) setCards(covers.flatMap(({ id }) => next.find((c) => c.id === id) ?? []));
+    }, () => {
       if (stale) return;
+      // An empty place for now, the canvas opens all the same. The old pictures may show a deleted card.
       setCards(undefined);
-      if (tries < RETRIES) timer = window.setTimeout(() => setTries(tries + 1), 1000 * 2 ** tries);
+      if (retries) timer = window.setTimeout(() => void read(retries - 1), 1000 * 2 ** (RETRIES - retries));
     });
+    void read(RETRIES);
     return () => { stale = true; window.clearTimeout(timer); };
-  }, [threadId, wanted, load, tries]);
+  }, [threadId, wanted, load]);
   if (!cards) return null;
   const big = covers.length > 1 ? Math.round(width * 0.62) : width;
   const small = covers.length > 2 ? Math.floor((height - SEAM) / 2) : height;
-  return cards.map((card, i) => <Thumb key={card.id} artifact={card} w={i ? width - big - SEAM : big} h={i ? small : height} drawn />);
+  return cards.map((card, i) => <Thumb key={`${card.id}:${card.rev}`} artifact={card} w={i ? width - big - SEAM : big} h={i ? small : height} cover />);
 }

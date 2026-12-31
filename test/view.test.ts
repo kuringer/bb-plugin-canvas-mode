@@ -61,6 +61,7 @@ it("rows of comments without a doctype (WordPress export) do not freeze the canv
 it("a preview runs scripts only of a page that draws itself, and never without the shut network", () => {
   expect(drawsItself("<h1>script</h1>")).toBe(false);
   expect(drawsItself("<SCRIPT>draw()</SCRIPT>")).toBe(true);
+  expect(drawsItself("<body onload=draw()>")).toBe(true);
   expect(drawsItself("<style>@keyframes in{}</style>")).toBe(true);
   expect(stillDoc("<p>")).toContain('<iframe sandbox="" ');
   expect(drawnDoc("<p>")).toContain('<iframe sandbox="allow-scripts" ');

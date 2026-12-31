@@ -84,15 +84,15 @@ export const Body = memo(function Body({ artifact, width, height, active = false
   return <div className="p-scroll">{artifact.kind === "table" ? <Table table={json as TableContent} /> : <div className="p-text"><Markdown content={artifact.content} /></div>}</div>;
 });
 
-/** A still picture `w` x `h` px of a card: its top, made smaller to the width, never larger. `drawn` = also what the scripts of a page draw. */
-export const Thumb = memo(function Thumb({ artifact, w, h, drawn = false }: { artifact: Artifact; w: number; h: number; drawn?: boolean }) {
+/** A still picture `w` x `h` px of a card: its top, scaled to the width. `cover` = for the list: also what the scripts of a page draw, and a small card is not blown up. */
+export const Thumb = memo(function Thumb({ artifact, w, h, cover = false }: { artifact: Artifact; w: number; h: number; cover?: boolean }) {
   const { Icon } = useLook();
   const { kind } = artifact;
-  const draws = drawn && kind === "page" && drawsItself(artifact.content);
+  const draws = cover && kind === "page" && drawsItself(artifact.content);
   const still = useMemo(() => (kind === "page" ? (draws ? drawnDoc : stillDoc)(artifact.content) : ""), [kind, draws, artifact.content]);
   if (kind === "folder") return <div className="p-thumb p-thumb-folder" style={{ width: w, height: h }}><Icon name="canvas-mode/folder" className="ds-ic" /></div>;
   if (kind === "audio") return <div className="p-thumb" data-kind={kind} style={{ width: w, height: h }} aria-hidden inert><AudioStill /></div>;
-  const scale = Math.min(1, w / artifact.w);
+  const scale = Math.min(cover ? 1 : Infinity, w / artifact.w);
   const size = { width: w / scale, height: Math.max(artifact.h - HEAD_H, h / scale) };
   return (
     <div className="p-thumb" data-kind={kind} style={{ width: w, height: h }} aria-hidden inert>

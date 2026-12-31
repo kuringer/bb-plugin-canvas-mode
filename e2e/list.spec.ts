@@ -184,6 +184,22 @@ test("a page that draws itself has a picture, which then stands still", async ({
   expect(await drawn.textContent()).toBe(last);
 });
 
+test("a chain of animations stops too, and a page drawn by onload has a picture", async ({ page }) => {
+  const chain = "<style>@keyframes a{to{left:9px}}@keyframes b{to{left:9px}}p{position:relative;animation:a .1s}</style><p>0</p><script>let n = 0; const p = document.querySelector('p'); p.addEventListener('animationend', () => { p.textContent = ++n; p.style.animationName = n % 2 ? 'b' : 'a'; });</script>";
+  await open(page, [
+    { title: "Chain", cards: [{ name: "Chain", html: chain, w: 600, h: 400, x: 0, y: 0 }] },
+    { title: "Loaded", cards: [{ name: "Loaded", html: "<body onload=\"document.body.textContent='Drawn'\">", w: 600, h: 400, x: 0, y: 0 }] },
+  ]);
+  const inside = (i: number) => tiles(page).nth(i).locator(".p-thumb").frameLocator("iframe").frameLocator("iframe");
+  await expect(inside(0).locator("body")).toHaveText("Drawn");
+  const step = inside(1).locator("p");
+  await expect(step).not.toHaveText("0");
+  await page.waitForTimeout(2200);
+  const last = await step.textContent();
+  await page.waitForTimeout(500);
+  expect(await step.textContent()).toBe(last);
+});
+
 test("a canvas changed meanwhile keeps its place, a new one comes first, the user stays where he is", async ({ page }) => {
   await open(page, [{ title: "One", cards: [text("A")] }, { title: "Two", cards: [text("B")] }]);
   await expect(names(page)).toHaveText(["Two", "One"]);

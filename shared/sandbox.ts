@@ -42,12 +42,12 @@ export const withDoctype = (page: string) => (DOCTYPE.test(page) ? page : `<!doc
 export const stillDoc = (page: string) => wrap(page, "", NO_BARS);
 /** A picture of a page that draws itself or moves: it runs for a moment, then stands. */
 export const drawnDoc = (page: string) => wrap(page, SANDBOX, NO_BARS + PAGE_FOCUS + PAGE_STILL);
-export const drawsItself = (page: string) => /<script\b|@keyframes/i.test(page);
+export const drawsItself = (page: string) => /<script\b|@keyframes|\son\w+\s*=/i.test(page);
 /** `full` = the page fills the full view, a window of another size than the card it was made for. */
-export const sandboxDoc = (page: string, full = false) => wrap(page, SANDBOX, PAGE_FIND + PAGE_FOCUS + (full ? PAGE_REACH : ""));
+export const sandboxDoc = (page: string, full = false) => wrap(page, SANDBOX, PAGE_FIND + PAGE_FOCUS + (full ? PAGE_REACH : "") + PAGE_PROBE);
 
-function wrap(page: string, sandbox: string, extra = ""): string {
+function wrap(page: string, sandbox: string, extra: string): string {
   const head = DOCTYPE.exec(page)?.[0] ?? "";
-  const html = head + NO_RTC + extra + PAGE_PROBE + page.slice(head.length);
+  const html = head + NO_RTC + extra + page.slice(head.length);
   return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}"><style>html,body{margin:0;height:100%;overflow:hidden}iframe{display:block;border:0;width:100%;height:100%;background:#fff}</style><iframe sandbox="${sandbox}" srcdoc="${attr(html)}"></iframe>`;
 }
