@@ -59,8 +59,16 @@ export function Find({ finder, snapshot, folder, nodes, root, dock, handsOn, goT
   /** Where the view is going. A flight the user stops never tells its end, so it also has a time. */
   const goal = useRef<{ view: Viewport; until: number } | null>(null);
   const flight = useRef(0);
-  /** The first place waits for a pause in the typing. */
-  const soon = useRef(0);
+  /** The first place waits for a pause in the typing. The cards may be read again meanwhile: then it is the same place in the new text. */
+  const soon = useRef<{ timer: number; hit: Hit } | null>(null);
+  const later = useCallback((hit: Hit | null, go?: (hit: Hit) => void) => {
+    window.clearTimeout(soon.current?.timer);
+    soon.current = hit && go ? { hit, timer: window.setTimeout(() => {
+      const next = soon.current;
+      soon.current = null;
+      if (next) go(next.hit);
+    }, PAUSE_MS) } : null;
+  }, []);
   /** The last Enter. Any later choice takes its place. */
   const wish = useRef(0);
   /** Enter came before the cards were read. */
@@ -128,10 +136,10 @@ export function Find({ finder, snapshot, folder, nodes, root, dock, handsOn, goT
   const choose = useCallback((hit: Hit) => {
     early.current = false;
     wish.current++;
-    window.clearTimeout(soon.current);
+    later(null);
     setNow(hit);
     void show(hit);
-  }, [show]);
+  }, [show, later]);
   const at = now ? hits.indexOf(now) : -1;
   const step = (by: 1 | -1) => {
     const next = hits[at < 0 ? (by > 0 ? 0 : hits.length - 1) : (at + by + hits.length) % hits.length];
@@ -150,6 +158,10 @@ export function Find({ finder, snapshot, folder, nodes, root, dock, handsOn, goT
       const same = samePlace(hits, now);
       if (same) {
         setNow(same);
+        if (soon.current) {
+          soon.current.hit = same;
+          return stop;
+        }
         // Written again: the words may have moved inside of the card. The view stays, the user may have gone on.
         const other = same.part.text !== now.part.text;
         const mine = flight.current, off = () => mine !== flight.current;
@@ -167,9 +179,8 @@ export function Find({ finder, snapshot, folder, nodes, root, dock, handsOn, goT
       setOpen(new Set());
       if (hits.length) typed.current = "";
     }
-    if (!first) return stop;
-    soon.current = window.setTimeout(() => void show(first), PAUSE_MS);
-    return () => { stop(); window.clearTimeout(soon.current); };
+    later(first ?? null, (hit) => void show(hit));
+    return stop;
   }, [hits]);
   // The cards of another surface are drawn, or some have been added: they have no paint yet.
   const drawn = nodes.map((n) => n.id).join();
@@ -180,7 +191,7 @@ export function Find({ finder, snapshot, folder, nodes, root, dock, handsOn, goT
     afterPaint(() => { if (!off) painter.paint(hits, cards); });
     return () => { off = true; };
   }, [drawn]);
-  useEffect(() => () => { flight.current++; wish.current++; }, []);
+  useEffect(() => () => { flight.current++; wish.current++; later(null); }, [later]);
 
   useEffect(() => {
     finder.field.current?.focus({ preventScroll: true });
@@ -224,7 +235,7 @@ export function Find({ finder, snapshot, folder, nodes, root, dock, handsOn, goT
 
   const stayAt = async (hit: Hit) => {
     const mine = ++wish.current;
-    window.clearTimeout(soon.current);
+    later(null);
     // Enter right after the last letter: the view has not left yet.
     if (ring?.hit !== hit) await show(hit);
     if (mine !== wish.current) return;

@@ -90,6 +90,9 @@ export function useHand(root: RefObject<HTMLElement | null>, full: boolean, hand
 
 /** `press` says false for a key it does not know. `own` = the user clicked or focused something on the canvas. */
 export function useCanvasKeys({ root, selected, folder, full, editing, tool, pick, mark, setEditing, setFull, back, go, organize, links, find, copy, undo }: Options) {
+  /** Selected before the search: Escape on the way back leaves it, the button says so. */
+  const held = useRef("");
+  if (!find.away) held.current = selected.map((n) => n.id).join();
   const press = (e: Key): boolean => {
     const target = e.target as HTMLElement;
     if (target.closest("textarea,input:not([type=range]),[contenteditable=true],[role=menu]")) return false;
@@ -112,7 +115,7 @@ export function useCanvasKeys({ root, selected, folder, full, editing, tool, pic
     if (e.key === "Escape") {
       if (editing) setEditing(null);
       else if (find.open) find.back();
-      else if (ids.length) mark(() => false);
+      else if (ids.length && !(find.away && ids.join() === held.current)) mark(() => false);
       else if (tool !== "select") pick("select");
       else if (find.away) find.back();
       else if (folder !== null) go(null);

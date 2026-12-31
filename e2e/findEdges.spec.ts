@@ -255,6 +255,44 @@ test("Enter on the note being written keeps the way back to its editor", async (
   await waitRing(page);
   await settled(page);
   await page.keyboard.press("Enter");
-  await pill(page).click();
+  await expect(pill(page)).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("textbox", { name: "Note text" })).toBeFocused();
+});
+
+test("Escape after Enter goes back at once, a card chosen since then is let go first", async ({ page }) => {
+  await start(page, [text("Start", 0), { ...text("Far", 3000), text: "targettoken" }]);
+  await node(page, "Start").locator(".p-head").click();
+  await settled(page);
+  const before = await view(page);
+  for (const chosen of [false, true]) {
+    // The field still holds the last words: the same ones again would be no change.
+    await find(page, chosen ? "targettok" : "targettoken");
+    await waitRing(page);
+    await page.keyboard.press("Enter");
+    await expect(pill(page)).toBeVisible();
+    await settled(page);
+    if (chosen) {
+      await node(page, "Far").locator(".p-head").click();
+      await page.keyboard.press("Escape");
+      await expect(pill(page)).toBeVisible();
+    }
+    await page.keyboard.press("Escape");
+    await expect(pill(page)).toHaveCount(0);
+    await settled(page);
+    expect(await view(page)).toEqual(before);
+  }
+});
+
+test("cards read during the pause after typing do not cancel the way to the first place", async ({ page }) => {
+  const agent = await start(page, [text("Start", 0), { ...text("Far", 3000), text: "targettoken" }]);
+  const before = await view(page);
+  await page.keyboard.press("ControlOrMeta+f");
+  await page.waitForTimeout(500);
+  await field(page).fill("targettoken");
+  await expect(selection(page)).toContainText("targettoken", { timeout: 1000 });
+  await agent.update(0, { text: "Something else" });
+  await waitRing(page);
+  await settled(page);
+  expect(await view(page)).not.toEqual(before);
 });
