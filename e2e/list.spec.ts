@@ -1,5 +1,6 @@
 // The page with all canvases: what it shows, the search, the way to a canvas and back.
 import { expect, type Page, test } from "@playwright/test";
+import { drawnDoc } from "../shared/sandbox";
 import { settled } from "./actions";
 
 type Thread = { title?: string; archived?: boolean; cards: object[] };
@@ -25,6 +26,15 @@ const tiles = (page: Page) => page.locator(".p-list-grid > li");
 const names = (page: Page) => page.locator(".p-list-open > strong");
 const search = (page: Page) => page.getByLabel("Search threads and cards");
 const back = (page: Page) => page.getByRole("button", { name: "Canvases" });
+
+test("a picture that started without a size lays itself out again", async ({ page }) => {
+  await page.setContent('<div style="width:0;height:0"><iframe sandbox="allow-scripts" style="width:100%;height:100%;border:0"></iframe></div>');
+  const inner = page.frameLocator("iframe").frameLocator("iframe").locator("p");
+  await page.locator("iframe").evaluate((el, html) => { (el as HTMLIFrameElement).srcdoc = html; }, drawnDoc("<!doctype html><p></p><script>document.querySelector('p').textContent = innerWidth + ' x ' + innerHeight;</script>"));
+  await expect(inner).toHaveText("0 x 0");
+  await page.locator("div").evaluate((el) => { el.style.cssText = "width:600px;height:400px"; });
+  await expect(inner).toHaveText("600 x 400");
+});
 
 test("shows threads with cards, also archived ones, the last changed first", async ({ page }) => {
   await open(page, [

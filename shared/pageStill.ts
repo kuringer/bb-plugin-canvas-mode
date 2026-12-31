@@ -6,6 +6,12 @@ const DRAW_MS = 1500;
 /** A picture has no scrollbars. */
 export const NO_BARS = "<style>html{overflow:hidden!important}*,::before,::after{scrollbar-width:none!important}</style>";
 
+/**
+ * With many frames at once Chromium sometimes starts the inner one 0 x 0 and tells it the size a moment later. A page that
+ * lays itself out once would stay broken, so it starts again. Not for a live card: a question asked at load would be lost.
+ */
+export const HAS_SIZE = "<script>if (!innerWidth || !innerHeight) addEventListener('resize', () => location.reload(), { once: true });</script>";
+
 export const PAGE_STILL = `<script>(()=>{
   const frame = requestAnimationFrame.bind(window), timeout = setTimeout.bind(window), interval = setInterval.bind(window), clear = clearInterval.bind(window);
   const repeated = new Map();
