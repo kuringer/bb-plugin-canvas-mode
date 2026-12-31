@@ -1,7 +1,7 @@
 // The search of the canvas: a list of what was found with the words around it. The canvas moves along with the list, and
 // the number of a card in the list is the number on the card.
 import { useReactFlow, type Viewport } from "@xyflow/react";
-import { type KeyboardEvent, type RefObject, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, type RefObject, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Snapshot } from "../shared/model";
 import { Card, Nothing, placeOf, rowId } from "./FindList";
@@ -149,9 +149,10 @@ export function Find({ finder, snapshot, folder, nodes, root, dock, handsOn, goT
   };
 
   // After a change of the words the first place, once the user stops typing. After a change of the cards the same place.
+  // Before anything else can happen: Enter must never meet new results with the old place, or with none.
   const typed = useRef<string | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: only new results are a reason
-  useEffect(() => {
+  useLayoutEffect(() => {
     const fresh = typed.current !== null && typed.current === asked;
     // The paint of a thousand places would hold back the next letter.
     const paint = window.setTimeout(() => painter.paint(hits, cards), fresh ? PAINT_MS : 0);

@@ -1,6 +1,6 @@
 // The search when things happen at once: a fast hand, a card that changes, a page that lies, and a way back to everything.
 import { expect, type Page, test } from "@playwright/test";
-import { box, idOf, makeFolder, node, saved, settled, shot, start, text, view } from "./actions";
+import { box, card, idOf, makeFolder, node, saved, settled, shot, start, text, view } from "./actions";
 
 const field = (page: Page) => page.getByRole("combobox", { name: "Find on the canvas" });
 const selection = (page: Page) => page.locator(".p-find [aria-selected=true]");
@@ -296,3 +296,24 @@ test("cards read during the pause after typing do not cancel the way to the firs
   await settled(page);
   expect(await view(page)).not.toEqual(before);
 });
+
+for (const [was, title] of [["", "Enter at the moment the results are drawn stays at the first one"], ["kakao", "Enter at the moment other words are found stays at them, not at the old ones"]] as const) {
+  test(title, async ({ page }) => {
+    await start(page, [{ ...text("Kakao", 0), text: "kakao" }, { ...text("Smotana", 6000), text: "smotana" }]);
+    await find(page, was);
+    if (was) await waitRing(page);
+    await page.evaluate(() => {
+      const list = document.querySelector("#canvas-find-list") as Element;
+      new MutationObserver((_, seen) => {
+        if (!list.textContent?.includes("smotana")) return;
+        seen.disconnect();
+        document.querySelector(".p-find input")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      }).observe(list, { childList: true, subtree: true, characterData: true });
+    });
+    await field(page).fill("smotana");
+    await expect(page.locator(".p-find")).toHaveCount(0);
+    await expect(pill(page)).toBeVisible();
+    await expect(card(page, "Smotana")).toBeInViewport({ ratio: 0.9 });
+    await expect(card(page, "Kakao")).not.toBeInViewport();
+  });
+}
