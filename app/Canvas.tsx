@@ -221,7 +221,7 @@ export function Canvas({ threadId, show }: { threadId: string; show?: readonly s
     setEditing(null);
     setTool(next);
   };
-  const find = useFind({ root, snapshot: snapshotRef, folder: folderRef, canvasView, view, setFull: setFullCard, goTo, leave: () => { pick("select"); setEditing(null); } });
+  const find = useFind({ root, snapshot: snapshotRef, folder: folderRef, canvasView, view, versions, setFull: setFullCard, setEditing, goTo, leave: () => { pick("select"); setEditing(null); } });
   finder.current = find;
   const { open: finding, stay } = find;
   // A card opened from the search is what the user was looking for.

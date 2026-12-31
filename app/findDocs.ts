@@ -10,11 +10,16 @@ import { readingOrder } from "./tidy";
 
 export const partOf = (where: Part["in"], text: string, ref?: number): Part => ({ in: where, text, fold: fold(text), ...(ref !== undefined && { ref }) });
 
-/** Without the signs of Markdown. The words stay in their order, so a hit is found again in the drawn text. */
+/**
+ * Without the signs of Markdown. The words stay in their order, so a hit is found again in the drawn text.
+ * No pattern may look over the same letters again from another start: a card has up to 600 000 of them, some on 1 line.
+ */
+const LINK = /!?\[([^[\]\n]*)\]\([^)[\n]*\)/g;
 const unmarked = (md: string) => md
-  .replace(/^(?:`{3,}|~{3,}).*$/gm, "").replace(/^\s*(?:[-*_]\s*){3,}$/gm, "").replace(/^\s{0,3}(?:#{1,6}|>|[-*+]|\d+[.)])\s+/gm, LINE)
-  .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^\s*\|?[\s:|-]+\|[\s:|-]*$/gm, "").replace(/\|/g, CELL)
-  .replace(/(\*\*|__|~~|`)/g, "").replace(/(^|\W)[*_](\S(?:.*?\S)?)[*_](?=\W|$)/gm, "$1$2").replace(/\n\s*\n/g, LINE);
+  .replace(/^(?:`{3,}|~{3,}).*$/gm, "").replace(/^[ \t]*(?:[-*_][ \t]*){3,}$/gm, "").replace(/^ {0,3}(?:#{1,6}|>|[-*+]|\d{1,9}[.)])[ \t]+/gm, LINE)
+  // Twice: a picture may be a link.
+  .replace(LINK, "$1").replace(LINK, "$1").replace(/^[ \t:|-]+$/gm, "").replace(/\|/g, CELL)
+  .replace(/(\*\*|__|~~|`)/g, "").replace(/(^|\W)\*([^\s*][^*\n]*)\*(?=\W|$)/gm, "$1$2").replace(/(^|\W)_([^\s_][^_\n]*)_(?=\W|$)/gm, "$1$2").replace(/\n\s*\n/g, LINE);
 
 const number = (n: number | undefined) => (n === undefined ? "" : n.toLocaleString());
 /** 1 line for every label of a chart, in their order. */

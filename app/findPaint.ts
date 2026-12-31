@@ -20,6 +20,7 @@ export function painter(root: HTMLElement) {
   const pages = new Map<HTMLIFrameElement, { key: string; list: Words[] }>();
   /** The page that has the current hit. */
   let nowIn: HTMLIFrameElement | null = null;
+  let pageMoved = false;
   const nodeOf = (id: string) => root.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"]`);
   const frameOf = (id: string) => nodeOf(id)?.querySelector<HTMLIFrameElement>("article .p-frame") ?? null;
 
@@ -112,6 +113,7 @@ export function painter(root: HTMLElement) {
       if (!frame) return undefined;
       if (!pages.has(frame)) pages.set(frame, { key: "", list: [words(h)] });
       const answer = await showInPage(frame, pages.get(frame)?.list ?? [], words(h));
+      pageMoved ||= !!answer?.moved;
       return answer && { size: answer.size, boxes: answer.boxes.map((b) => ({ ...b, y: HEAD_H + b.y })) };
     }
     const el = h.part.in === "text" && kind === "chart" ? plotOf(h) : bodyOf(h);
@@ -139,6 +141,8 @@ export function painter(root: HTMLElement) {
       return el ? readOf(el, true).text : undefined;
     },
     frameOf,
+    /** Something inside of a card is not where it was before the search. */
+    strayed: () => pageMoved || moved.size > 0,
     /** Takes the paint away. The cards stay scrolled at what the user has found. */
     clear() {
       CSS.highlights.delete(HIT);
@@ -150,12 +154,14 @@ export function painter(root: HTMLElement) {
     back() {
       for (const put of moved.values()) put();
       moved.clear();
+      pageMoved = false;
       for (const frame of pages.keys()) clearPage(frame, "back");
       pages.clear();
     },
     /** A new search: from now on the cards are where they should be. */
     forget() {
       moved.clear();
+      pageMoved = false;
       for (const frame of pages.keys()) clearPage(frame, "forget");
       pages.clear();
     },

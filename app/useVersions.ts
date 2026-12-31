@@ -58,10 +58,9 @@ export function useVersions({ client, threadId, card, fail, saveNotes, commentin
   }, [client, threadId]);
 
   useEffect(() => {
-    setPair(false);
-    if (!id) setOpen(false);
+    if (!id) return setOpen(false);
     const old = contents.current;
-    return () => { choice.current++; old.clear(); };
+    return () => { choice.current++; old.clear(); setPair(false); };
   }, [id]);
   // Put back, by anyone: the user looks at the canvas again, and the next change of the agent must not bring the old one.
   useEffect(() => { if (look && n === null) setLook(null); }, [look, n]);
@@ -117,6 +116,13 @@ export function useVersions({ client, threadId, card, fail, saveNotes, commentin
     beside,
     leave,
     show: useCallback(() => setOpen(true), []),
+    /** What the user looks at, and the way back to it once the card is in the full view again. */
+    at: { panel, n, pair },
+    restore: useCallback((of: string, at: { panel: boolean; n: number | null; pair: boolean }) => {
+      setOpen(at.panel);
+      setLook(at.n === null ? null : { id: of, n: at.n });
+      setPair(at.pair);
+    }, []),
     toggle: () => {
       setOpen(!open);
       leave();

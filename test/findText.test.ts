@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { textOf } from "../app/findDocs";
 import { type Doc, fold, samePlace, search, snippet } from "../app/findText";
 import { CELL, LINE } from "../shared/pageText";
 
@@ -79,4 +80,20 @@ it("shows the words with what stands around them in the same paragraph", () => {
   expect(after).toMatch(/^ vozíme z farmy.*Potom…$/);
   const [cell] = search([doc("a", "", `Latte${CELL}3,20 €${CELL}mlieko`)], "3,20", null).hits;
   expect(snippet(cell as NonNullable<typeof cell>)).toEqual(["Latte · ", "3,20", " € · mlieko"]);
+});
+
+it("finds scripts whose letters are made of parts", () => {
+  expect(found("한국어 텍스트", "한국어")).toEqual(["한국어"]);
+  expect(found("日本語のガイド", "ガイド")).toEqual(["ガイド"]);
+});
+
+it("reads Markdown without its signs", () => {
+  const md = "# Price *list*\n\n- a **bold** word\n- [![logo](a.png) Shop](https://a.sk)\n\n***\n| Tea | 2 |\n| --- | --: |\nsnake_case_name and _soft_";
+  expect(textOf({ kind: "text", content: md }).replaceAll(LINE, " ").replaceAll(CELL, " ").split(/\s+/).filter(Boolean)).toEqual(["Price", "list", "a", "bold", "word", "logo", "Shop", "Tea", "2", "snake_case_name", "and", "soft"]);
+});
+
+it.each([["blank lines", "a\n", "\n"], ["brackets", "", "["], ["links", "", "[]("], ["cells", "", "|  "], ["stars", "", " *a"], ["dashes", "", "- "], ["lines", "", " _a b"]])("reads a long text of %s at once", (_, start, part) => {
+  const began = performance.now();
+  textOf({ kind: "text", content: `${start}${part.repeat(600_000 / part.length)}x` });
+  expect(performance.now() - began).toBeLessThan(1000);
 });

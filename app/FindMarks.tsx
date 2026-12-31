@@ -6,15 +6,21 @@ import type { Group, Hit } from "./findText";
 import type { ArtifactNode } from "./nodes";
 
 /** The cards of the open surface that have the words: `own` = in themselves, otherwise in the cards of the folder. */
-function byNode(groups: readonly Group[], folder: string | null) {
+function byNode(groups: readonly Group[], folder: string | null, now: Hit | null) {
   const out = new Map<string, { n: number; group: Group; more: number }>();
   groups.forEach((group, i) => {
     const { surface, id } = group.doc;
+    // An arrow has its number at its words.
+    if (group.doc.kind === "arrow" && surface === folder) return;
     const node = surface === folder ? id : folder === null ? surface : null;
     if (node === null) return;
     const same = out.get(node);
-    if (same) same.more++;
-    else out.set(node, { n: i + 1, group, more: 0 });
+    if (!same) out.set(node, { n: i + 1, group, more: 0 });
+    else {
+      same.more++;
+      // On a folder the number of the current card.
+      if (group.doc.key === now?.doc.key) Object.assign(same, { n: i + 1, group });
+    }
   });
   return out;
 }
@@ -26,9 +32,19 @@ export function Veil({ groups, on }: { groups: readonly Group[]; on: boolean }) 
   return <style>{`.p-canvas[data-finding] .react-flow__node:not(${ids.map((id) => `[data-id="${CSS.escape(id)}"]`).join()})::after{content:"";position:absolute;inset:-2px;z-index:3;border-radius:12px;background:color-mix(in srgb,var(--p-bg) 68%,transparent);pointer-events:none}`}</style>;
 }
 
+/** The number of an arrow is written into its words, wherever they lie. */
+export function ArrowPins({ groups, folder, now }: { groups: readonly Group[]; folder: string | null; now: Hit | null }) {
+  const rules = groups.flatMap(({ doc }, i) => {
+    if (doc.kind !== "arrow" || doc.surface !== folder) return [];
+    const at = `.p-canvas[data-finding] .p-link-words[data-link="${CSS.escape(doc.key)}"]`;
+    return [`${at}{--p-find-n:"${i + 1}"${doc.key === now?.doc.key ? ";--p-find-no:var(--ds-fg)" : ""}}`];
+  });
+  return rules.length ? <style>{rules.join("")}</style> : null;
+}
+
 export function Pins({ groups, folder, nodes, ring, now, choose }: { groups: readonly Group[]; folder: string | null; nodes: readonly ArtifactNode[]; ring: { hit: Hit; place: Place } | null; now: Hit | null; choose(hit: Hit): void }) {
   const zoom = useViewportStore((s) => s.transform[2]);
-  const found = useMemo(() => byNode(groups, folder), [groups, folder]);
+  const found = useMemo(() => byNode(groups, folder, now), [groups, folder, now]);
   const at = ring && nodes.find((n) => n.id === ring.hit.doc.id)?.position;
   return (
     <ViewportPortal>
@@ -37,9 +53,8 @@ export function Pins({ groups, folder, nodes, ring, now, choose }: { groups: rea
           const its = found.get(id);
           const [hit] = its?.group.hits ?? [];
           if (!its || !hit) return null;
-          const isNow = now !== null && (now.doc.surface === folder ? now.doc.id === id : now.doc.surface === id);
           return (
-            <Pin key={id} n={its.n} more={its.more} hit={hit} now={isNow} x={position.x} y={position.y} choose={choose} />
+            <Pin key={id} n={its.n} more={its.more} hit={hit} now={now?.doc.key === its.group.doc.key} x={position.x} y={position.y} choose={choose} />
           );
         })}
         {ring && at && ring.hit.doc.surface === folder ? ring.place.boxes.map((b) => (

@@ -35,23 +35,29 @@ const Table = memo(function Table({ table }: { table: TableContent }) {
 const MAC = navigator.platform.startsWith("Mac");
 const PAGE_KEYS = new Map<string, KeyboardEventInit>([["Escape", { key: "Escape" }], ["c", { key: "c" }], ["find", { key: "f", metaKey: MAC, ctrlKey: !MAC }]]);
 
+/** Keys go through the page only in the full view: elsewhere the user is never in it, but the page may take the keyboard for a moment. */
 function Page({ html, title, active, full }: { html: string; title: string; active: boolean; full: boolean }) {
   const doc = useMemo(() => sandboxDoc(html, full), [html, full]);
   const frame = useRef<HTMLIFrameElement>(null);
   // Also under the shield: the page may still have the keyboard at the moment it goes on.
   useEffect(() => {
+    if (!full) return;
     const listen = (e: MessageEvent) => {
       const el = frame.current;
       if (typeof e.data !== "string" || !e.data.startsWith("canvas-mode:key:") || !el || document.activeElement !== el || e.source !== innerWindow(el)) return;
       const key = PAGE_KEYS.get(e.data.slice("canvas-mode:key:".length));
       const target = el.closest<HTMLElement>("[tabindex]");
       if (!key || !target) return;
-      // As if pressed on the card. The page keeps the keyboard when nobody here wanted the key.
-      if (!target.dispatchEvent(new KeyboardEvent("keydown", { ...key, bubbles: true, cancelable: true }))) target.focus({ preventScroll: true });
+      // After `useFrameGuard`, which gives a stolen keyboard back in a task of its own.
+      setTimeout(() => {
+        if (document.activeElement !== el) return;
+        // As if pressed on the card. The page keeps the keyboard when nobody here wanted the key.
+        if (!target.dispatchEvent(new KeyboardEvent("keydown", { ...key, bubbles: true, cancelable: true }))) target.focus({ preventScroll: true });
+      });
     };
     window.addEventListener("message", listen);
     return () => window.removeEventListener("message", listen);
-  }, []);
+  }, [full]);
   // The shield keeps drag, zoom and comments working over the frame.
   return (
     <>

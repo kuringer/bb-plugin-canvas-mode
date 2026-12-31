@@ -42,7 +42,8 @@ function wordPattern(word: string, loose: boolean): string {
   if (!/^[a-z]{3,}[aeiouy]$/.test(word)) return letters(word);
   return `(?:${letters(word)}|${letters(word.slice(0, -1))}${ENDINGS})`;
 }
-const wordsOf = (query: string) => fold(query.replace(/(\d)[ \u00a0](?=\d{3}(?!\d))/g, "$1")).normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(" ").filter(Boolean);
+/** Composed first, as texts are. Taking all letters apart would also split scripts whose letters are no accents. */
+const wordsOf = (query: string) => fold(query.normalize("NFC").replace(/(\d)[ \u00a0](?=\d{3}(?!\d))/g, "$1")).replace(/[\u0300-\u036f]/g, "").split(" ").filter(Boolean);
 
 type Matcher = { phrase: RegExp; loosePhrase: RegExp; words: RegExp[] };
 function matcher(query: string): Matcher | null {

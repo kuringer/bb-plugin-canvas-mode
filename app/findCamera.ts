@@ -12,7 +12,8 @@ const READABLE = 10.5;
 const NICE = 14;
 const EDGE = 24;
 
-const around = (boxes: readonly Box[]): Box | null => {
+/** The smallest box with all of these in it. */
+export const around = (boxes: readonly Box[]): Box | null => {
   const [first] = boxes;
   if (!first) return null;
   const x = Math.min(...boxes.map((b) => b.x)), y = Math.min(...boxes.map((b) => b.y));

@@ -1,13 +1,13 @@
 // The search of the canvas: a list of what was found with the words around it. The canvas moves along with the list, and
 // the number of a card in the list is the number on the card.
-import { useReactFlow, type Viewport, } from "@xyflow/react";
+import { useReactFlow, type Viewport } from "@xyflow/react";
 import { type KeyboardEvent, type RefObject, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Snapshot } from "../shared/model";
 import { Card, Nothing, placeOf, rowId } from "./FindList";
-import { Pins, Veil } from "./FindMarks";
-import { type Area, aim, type Place } from "./findCamera";
-import { type Hit, samePlace, search, } from "./findText";
+import { ArrowPins, Pins, Veil } from "./FindMarks";
+import { type Area, aim, around, type Place } from "./findCamera";
+import { type Hit, samePlace, search } from "./findText";
 import { useHost } from "./host";
 import { afterPaint, motion } from "./motion";
 import type { ArtifactNode } from "./nodes";
@@ -45,8 +45,8 @@ export function Find({ finder, snapshot, folder, nodes, root, dock, handsOn, goT
   const flow = useReactFlow<ArtifactNode>();
   const painter = finder.getPainter();
   const [query, setQuery] = useState(finder.query.current);
-  const { docs, ready } = useFindIndex(snapshot, folder, painter, finder.known);
   const asked = useDeferredValue(query);
+  const { docs, ready } = useFindIndex(snapshot, folder, painter, finder.known, asked);
   const { groups, hits, more } = useMemo(() => search(docs, asked, finder.from), [docs, asked, finder.from]);
   const [now, setNow] = useState<Hit | null>(null);
   const [ring, setRing] = useState<{ hit: Hit; place: Place } | null>(null);
@@ -59,6 +59,10 @@ export function Find({ finder, snapshot, folder, nodes, root, dock, handsOn, goT
   /** Where the view is going. A flight the user stops never tells its end, so it also has a time. */
   const goal = useRef<{ view: Viewport; until: number } | null>(null);
   const flight = useRef(0);
+  /** The first place waits for a pause in the typing. */
+  const soon = useRef(0);
+  /** The last Enter. Any later choice takes its place. */
+  const wish = useRef(0);
   /** Enter came before the cards were read. */
   const early = useRef(false);
   const cards = useMemo(() => new Map(snapshot?.artifacts.map((a) => [a.id, a])), [snapshot]);
@@ -71,6 +75,17 @@ export function Find({ finder, snapshot, folder, nodes, root, dock, handsOn, goT
     if (covered.right > w * 0.7) return { left: 0, top: covered.bottom, right: w, bottom: h };
     return { left: covered.right, top: TOP, right: w, bottom: h - (dock.current?.offsetHeight ?? 0) - 16 };
   }, [root, dock]);
+
+  /** Where the hit is. A card that is not drawn yet, or a page that still loads, gets `patience` ms. */
+  const placeOfHit = useCallback(async (hit: Hit, reveal: boolean, patience: number, off: () => boolean) => {
+    const until = performance.now() + patience;
+    for (;;) {
+      const place = await painter.locate(hit, hit.doc.kind === "arrow" ? "text" : hit.doc.kind, reveal);
+      if (off() || place !== undefined || performance.now() > until) return place;
+      await new Promise((done) => setTimeout(done, 60));
+      if (off()) return undefined;
+    }
+  }, [painter]);
 
   /** Brings the hit in front of the user: its surface, its place in the card, then the view. */
   const show = useCallback(async (hit: Hit) => {
@@ -92,20 +107,15 @@ export function Find({ finder, snapshot, folder, nodes, root, dock, handsOn, goT
       goal.current = null;
       goTo(hit.doc.surface, aim(nowhere, area(), first, whole) ?? nowhere);
     }
-    const began = performance.now();
-    let place: Place | null | undefined;
-    for (;;) {
-      place = await painter.locate(hit, hit.doc.kind === "arrow" ? "text" : hit.doc.kind, true);
-      if (off()) return;
-      if (place !== undefined || performance.now() - began > (entering ? DRAWN_MS : 0)) break;
-      await new Promise((done) => setTimeout(done, 60));
-      if (off()) return;
-    }
+    const place = await placeOfHit(hit, true, entering ? DRAWN_MS : 0, off);
+    if (off()) return;
     const card = boxOf();
     if (!card) return;
     const at = place ?? whole;
     const from = goal.current && goal.current.until > performance.now() ? goal.current.view : flow.getViewport();
-    const to = aim(from, area(), card, { ...at, boxes: at.boxes.map((b) => ({ ...b, x: card.x + b.x, y: card.y + b.y })) });
+    const boxes = at.boxes.map((b) => ({ ...b, x: card.x + b.x, y: card.y + b.y }));
+    // The words of an arrow lie far from the card it starts at.
+    const to = aim(from, area(), (hit.doc.kind === "arrow" && around(boxes)) || card, { ...at, boxes });
     if (place?.boxes.length) setRing({ hit, place });
     if (!to) return;
     const ms = entering ? 0 : motion(FLIGHT_MS);
@@ -113,10 +123,12 @@ export function Find({ finder, snapshot, folder, nodes, root, dock, handsOn, goT
     const mission = { view: to, until: performance.now() + ms + LATE_MS };
     goal.current = mission;
     void flow.setViewport(to, ms ? { duration: ms, ease: glide } : undefined).then(() => { if (goal.current === mission) goal.current = null; });
-  }, [flow, painter, handsOn, area, goTo]);
+  }, [flow, placeOfHit, handsOn, area, goTo]);
 
   const choose = useCallback((hit: Hit) => {
     early.current = false;
+    wish.current++;
+    window.clearTimeout(soon.current);
     setNow(hit);
     void show(hit);
   }, [show]);
@@ -138,7 +150,10 @@ export function Find({ finder, snapshot, folder, nodes, root, dock, handsOn, goT
       const same = samePlace(hits, now);
       if (same) {
         setNow(same);
-        if (same.doc.surface === folder) void painter.locate(same, same.doc.kind === "arrow" ? "text" : same.doc.kind, false).then((place) => setRing(place?.boxes.length ? { hit: same, place } : null));
+        // Written again: the words may have moved inside of the card. The view stays, the user may have gone on.
+        const other = same.part.text !== now.part.text;
+        const mine = flight.current, off = () => mine !== flight.current;
+        if (same.doc.surface === folder) void placeOfHit(same, other, other ? DRAWN_MS : 0, off).then((place) => { if (!off()) setRing(place?.boxes.length ? { hit: same, place } : null); });
         return stop;
       }
     }
@@ -153,8 +168,8 @@ export function Find({ finder, snapshot, folder, nodes, root, dock, handsOn, goT
       if (hits.length) typed.current = "";
     }
     if (!first) return stop;
-    const timer = window.setTimeout(() => void show(first), PAUSE_MS);
-    return () => { stop(); window.clearTimeout(timer); };
+    soon.current = window.setTimeout(() => void show(first), PAUSE_MS);
+    return () => { stop(); window.clearTimeout(soon.current); };
   }, [hits]);
   // The cards of another surface are drawn, or some have been added: they have no paint yet.
   const drawn = nodes.map((n) => n.id).join();
@@ -165,7 +180,7 @@ export function Find({ finder, snapshot, folder, nodes, root, dock, handsOn, goT
     afterPaint(() => { if (!off) painter.paint(hits, cards); });
     return () => { off = true; };
   }, [drawn]);
-  useEffect(() => () => { flight.current++; }, []);
+  useEffect(() => () => { flight.current++; wish.current++; }, []);
 
   useEffect(() => {
     finder.field.current?.focus({ preventScroll: true });
@@ -208,8 +223,11 @@ export function Find({ finder, snapshot, folder, nodes, root, dock, handsOn, goT
   }, [ring, root, cards, painter]);
 
   const stayAt = async (hit: Hit) => {
+    const mine = ++wish.current;
+    window.clearTimeout(soon.current);
     // Enter right after the last letter: the view has not left yet.
     if (ring?.hit !== hit) await show(hit);
+    if (mine !== wish.current) return;
     finder.stay(goal.current && goal.current.until > performance.now() ? goal.current.view : undefined);
   };
   const stay = () => {
@@ -250,6 +268,7 @@ export function Find({ finder, snapshot, folder, nodes, root, dock, handsOn, goT
   return (
     <>
       <Veil groups={groups} on={written && groups.length > 0} />
+      <ArrowPins groups={groups} folder={folder} now={now} />
       <Pins groups={groups} folder={folder} nodes={nodes} ring={ring} now={now} choose={choose} />
       {createPortal(
         // The keys work also when the focus is on a button of the panel.
@@ -271,6 +290,7 @@ export function Find({ finder, snapshot, folder, nodes, root, dock, handsOn, goT
               value={query}
               onChange={(e) => {
                 early.current = false;
+                wish.current++;
                 typed.current = e.target.value;
                 finder.query.current = e.target.value;
                 setQuery(e.target.value);

@@ -32,6 +32,8 @@ function ask<S extends z.ZodType<{ id: string }>, R>(frame: HTMLIFrameElement, q
   const source = innerWindow(frame);
   if (!source) return Promise.resolve(undefined);
   const id = crypto.randomUUID();
+  // Both scripts write the id first. A page may send megabytes: nothing is parsed before it is known to be the answer.
+  const head = `${prefix}{"id":"${id}"`;
   return new Promise((resolve) => {
     const finish = (result: R | undefined) => {
       clearTimeout(timer);
@@ -39,7 +41,7 @@ function ask<S extends z.ZodType<{ id: string }>, R>(frame: HTMLIFrameElement, q
       resolve(result);
     };
     const receive = (e: MessageEvent) => {
-      if (e.source !== source || source !== innerWindow(frame) || typeof e.data !== "string" || e.data.length > longest || !e.data.startsWith(prefix)) return;
+      if (e.source !== source || source !== innerWindow(frame) || typeof e.data !== "string" || e.data.length > longest || !e.data.startsWith(head)) return;
       let raw: unknown;
       try {
         raw = JSON.parse(e.data.slice(prefix.length));
@@ -73,19 +75,19 @@ export function probe(frame: HTMLIFrameElement, to: Point, from?: Point, saved?:
 }
 
 const id = z.string().max(64);
-const textReply = z.object({ id, text: z.string().max(PAGE_TEXT_MAX) });
-const boxesReply = z.object({ id, boxes: z.array(z.object({ x: coord, y: coord, w: coord.positive(), h: coord.positive() })).max(8).optional(), size: z.number().min(0).max(1000).optional() });
+const textReply = z.object({ id, n: z.int().nonnegative(), text: z.string().max(PAGE_TEXT_MAX).optional() });
+const boxesReply = z.object({ id, boxes: z.array(z.object({ x: coord, y: coord, w: coord.positive(), h: coord.positive() })).max(8).optional(), size: z.number().min(0).max(1000).optional(), moved: z.boolean().optional() });
 /** A place in the text of the page and the words that are there. */
 export type Words = [start: number, words: string];
 
-/** What the page shows now, as text. undefined = it has not loaded yet or does not answer. */
-export const readPage = (frame: HTMLIFrameElement, wait: number) =>
+/** What the page shows now: `text` is missing when nothing has changed since the reading `n`. undefined = it has not loaded yet or does not answer. */
+export const readPage = (frame: HTMLIFrameElement, wait: number, n?: number) =>
   // Escaped, 1 character may take 6.
-  ask(frame, { type: "canvas-mode:find", op: "read" }, FIND, PAGE_TEXT_MAX * 6, wait, textReply, (r) => r.text);
-/** Paints the words and scrolls to `now`. No boxes = the words are not in view there. */
+  ask(frame, { type: "canvas-mode:find", op: "read", n }, FIND, PAGE_TEXT_MAX * 6, wait, textReply, (r) => (r.text === undefined && r.n !== n ? undefined : { n: r.n, text: r.text }));
+/** Paints the words and scrolls to `now`. `moved` = the page is not where it was before the search. No boxes = the words are not in view there. */
 export const showInPage = (frame: HTMLIFrameElement, hits: Words[], now: Words | null) =>
-  ask(frame, { type: "canvas-mode:find", op: "show", hits, now }, FIND, 8192, 400, boxesReply, ({ boxes = [], size = 0 }) =>
-    ({ boxes: boxes.map((b) => clipped(b, frame)).filter((b) => b.w > 0 && b.h > 0), size }));
+  ask(frame, { type: "canvas-mode:find", op: "show", hits, now }, FIND, 8192, 400, boxesReply, ({ boxes = [], size = 0, moved = false }) =>
+    ({ boxes: boxes.map((b) => clipped(b, frame)).filter((b) => b.w > 0 && b.h > 0), size, moved }));
 /** Takes the paint away. "back" also scrolls the page where it was, "forget" keeps it where it is for good. */
 export const clearPage = (frame: HTMLIFrameElement, op: "clear" | "back" | "forget") => {
   innerWindow(frame)?.postMessage({ type: "canvas-mode:find", op }, "*");
