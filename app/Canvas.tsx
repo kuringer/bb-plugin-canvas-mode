@@ -3,36 +3,39 @@
 import { Background, BackgroundVariant, ReactFlow, useNodesState, useReactFlow, type Viewport } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Artifact, Snapshot } from "../shared/model";
+import type { Snapshot } from "../shared/model";
 import { CardContext } from "./ArtifactCard";
 import { CommentContext, CommentOverlay, useAnnotations } from "./Comments";
 import { useCanvasMenu } from "./canvasMenu";
 import { Dock } from "./Dock";
 import { EmptySurface } from "./EmptySurface";
+import { BackPill, Find } from "./Find";
 import { DropContext } from "./Folder";
 import { FullView } from "./FullView";
 import { ShowContext, useHost } from "./host";
 import { Links } from "./Links";
 import { leanClient } from "./leanClient";
-import { afterPaint } from "./motion";
+import { afterPaint, motion } from "./motion";
 import { MarkContext } from "./NewDot";
 import { type ArtifactNode, keepSame, NONE } from "./nodes";
 import { TopBar, ViewControls } from "./TopBar";
 import { TrashPanel } from "./TrashPanel";
 import { readingOrder } from "./tidy";
 import { useAddNote } from "./useAddNote";
+import { useArrivals } from "./useArrivals";
 import { type Tool, useCanvasKeys, useHand } from "./useCanvasKeys";
 import { useCardDrag } from "./useCardDrag";
 import { useCards, useNoteSaves } from "./useCards";
 import { DropLayer, useDrop } from "./useDrop";
 import { ComingCards, FileDrop, useFiles } from "./useFiles";
+import { type Finder, useFind } from "./useFind";
 import { useFrameGuard } from "./useFrameGuard";
 import { useFraming } from "./useFraming";
 import { useKeyMoves } from "./useKeyMoves";
 import { useLastView } from "./useLastView";
 import { useLinks } from "./useLinks";
 import { useNav } from "./useNav";
-import { addedText, useFailure, useNotice } from "./useNotice";
+import { useFailure, useNotice } from "./useNotice";
 import { useOrganize } from "./useOrganize";
 import type { Picture } from "./usePicture";
 import { usePlaces } from "./usePlaces";
@@ -45,9 +48,6 @@ import { inputProps, useWheel } from "./useWheel";
 import "./canvas.css";
 import "./links.css";
 import "./organize.css";
-
-/** The user touched the view this recently: a new artifact must not move it away from them. */
-const HANDS_ON_MS = 4000;
 
 export function Canvas({ threadId, show }: { threadId: string; show?: readonly string[] }) {
   const { client: rpc, changed, thread, start, navigation } = useHost();
@@ -113,8 +113,10 @@ export function Canvas({ threadId, show }: { threadId: string; show?: readonly s
     if (withVersions) showVersions();
     setNodes((prev) => prev.map((n) => (n.selected === (n.id === id) ? n : { ...n, selected: n.id === id })));
   }, [flow, frame, visible, setNodes, showVersions]);
-  /** Shows a surface. `carry` = cards the user holds in the hand, `focus` = cards to bring into view. */
-  const go = useCallback((to: string | null, focus?: string[], carry: readonly string[] = []) => {
+  const finder = useRef<Finder | null>(null);
+  /** Shows a surface. `carry` = cards the user holds in the hand, `focus` = cards to bring into view, `at` = the exact view of the search. */
+  const go = useCallback((to: string | null, focus?: string[], carry: readonly string[] = [], at?: Viewport) => {
+    if (!at) finder.current?.forget();
     setFullCard(null);
     setEditingId(null);
     // A new card may still move the view, except under the user's hand.
@@ -126,6 +128,10 @@ export function Canvas({ threadId, show }: { threadId: string; show?: readonly s
     carried.current = new Set(carry);
     if (from !== to) setNodes((prev) => prev.filter((n) => carry.includes(n.id)));
     settle();
+    if (at) {
+      handsOn.current = Date.now();
+      return void flow.setViewport(at);
+    }
     root.current?.focus({ preventScroll: true });
     const cards = (snapshotRef.current?.artifacts ?? []).filter((a) => a.parent === to && !carry.includes(a.id));
     if (focus) return afterPaint(() => frame(focus));
@@ -144,6 +150,11 @@ export function Canvas({ threadId, show }: { threadId: string; show?: readonly s
     const [first] = cards;
     if (first) goRef.current(first.parent, cards.filter((a) => a.parent === first.parent).map((a) => a.id));
   }, []);
+  const goTo = useCallback((to: string | null, at: Viewport) => {
+    if (to !== folderRef.current || view.current.full) return go(to, undefined, [], at);
+    handsOn.current = Date.now();
+    void flow.setViewport(at, { duration: motion(260) });
+  }, [flow, go]);
   const showRef = useRef(show);
   showRef.current = show;
   // The first load shows them itself, before it there is nothing to go to.
@@ -151,8 +162,7 @@ export function Canvas({ threadId, show }: { threadId: string; show?: readonly s
 
   const goBack = useLastView({ threadId, start, root, canvasView, handsOn, folder: folderRef, snapshot: snapshotRef, view, setFolder, setFull: setFullCard, untouched, frame });
 
-  // A card that returns from the trash is not news.
-  const seen = useRef(new Set<string>());
+  const arrived = useArrivals({ folder: folderRef, view, handsOn, show: showRef, goRef, showCards, frame, visible, say });
   const apply = useCallback((got: Snapshot) => {
     const before = snapshotRef.current;
     if (before && got.version < before.version) return;
@@ -160,6 +170,8 @@ export function Canvas({ threadId, show }: { threadId: string; show?: readonly s
     const surface = folderRef.current;
     snapshotRef.current = next;
     setSnapshot(next);
+    // A new card must not take the user away from what they have found.
+    if (finder.current?.open) handsOn.current = Date.now();
     clearRead();
     const known = !before && !showRef.current ? goBack(next.artifacts) : null;
     const gone = (id: string) => !next.artifacts.some((a) => a.id === id);
@@ -167,37 +179,8 @@ export function Canvas({ threadId, show }: { threadId: string; show?: readonly s
     if (view.current.full && gone(view.current.full.id)) setFullCard(null);
     if (surface !== null && gone(surface)) goRef.current(null);
     else settle();
-    const added = next.artifacts.filter((a) => a.createdBy === "agent" && !seen.current.has(a.id));
-    for (const a of added) seen.current.add(a.id);
-    // Cards out of sight.
-    const tell = (news: readonly Artifact[]) => {
-      const [first] = news;
-      if (first) say(addedText(first, folderRef.current, next.artifacts), "Show", () => goRef.current(first.parent, news.filter((a) => a.parent === first.parent).map((a) => a.id)));
-    };
-    if (known) return afterPaint(() => tell(added.filter((a) => !known.has(a.id) && (view.current.full || a.parent !== folderRef.current || !visible(a)))));
-    if (!before) {
-      if (next.artifacts.length > 0) afterPaint(() => {
-        if (handsOn.current) return;
-        const to = showRef.current;
-        frame(undefined, to ? 0 : undefined);
-        // From the whole canvas to the cards: the user sees where they lie.
-        if (to) showCards(to);
-      });
-      return;
-    }
-    const wasEmpty = !before.artifacts.some((a) => a.parent === surface);
-    const here = added.filter((a) => a.parent === folderRef.current);
-    const inFull = view.current.full !== null;
-    const unseen = here.filter((a) => inFull || !visible(a));
-    // The first card of an empty canvas would otherwise stay in the corner.
-    if (unseen.length ? !inFull : here.length && wasEmpty) {
-      // The new card must be measured before fitView can see it.
-      if (view.current.editing === null && Date.now() - handsOn.current > HANDS_ON_MS) {
-        return afterPaint(() => { if (Date.now() - handsOn.current > HANDS_ON_MS) frame(); });
-      }
-    }
-    tell(unseen.length ? unseen : added.filter((a) => !here.includes(a)));
-  }, [frame, visible, say, settle, showCards, goBack, clearRead]);
+    arrived(before, next, surface, known);
+  }, [settle, goBack, clearRead, arrived]);
   applyRef.current = apply;
 
   // The first load also compares the queue with bb, so it repeats until it succeeds; every later signal only reads.
@@ -238,6 +221,11 @@ export function Canvas({ threadId, show }: { threadId: string; show?: readonly s
     setEditing(null);
     setTool(next);
   };
+  const find = useFind({ root, snapshot: snapshotRef, folder: folderRef, canvasView, view, setFull: setFullCard, goTo, leave: () => { pick("select"); setEditing(null); } });
+  finder.current = find;
+  const { open: finding, stay } = find;
+  // A card opened from the search is what the user was looking for.
+  useEffect(() => { if (full && finding) stay(); }, [full, finding, stay]);
   const off = tool !== "select" || !!full;
   const { selected, many, mark, ...select } = useSelect({ root, nodes, setNodes, handsOn, surface: folderRef, off, onStart: () => setEditing(null) });
   const links = useLinks({ root, client, threadId, folder, snapshot, nodes, marked: selected.length, mark, off, places, undo, fail });
@@ -252,7 +240,7 @@ export function Canvas({ threadId, show }: { threadId: string; show?: readonly s
   const submit = useSubmit({ client, threadId, folder, ids: fullCard ? [fullCard.id] : selected.map((n) => n.id), viewing, comments, saveNotes, links: links.flush, setNodes, apply, fail });
 
   const { press, own } = useCanvasKeys({
-    root, selected, folder, full: !!full, editing, tool, pick, mark, setEditing, setFull, back: versions.back, go, organize, links,
+    root, selected, folder, full: !!full, editing, tool, pick, mark, setEditing, setFull, back: versions.back, go, organize, links, find,
     copy: () => take.copy(fullCard ? versions.old ?? fullCard : many ? undefined : selected[0]?.data.artifact),
     undo: () => {
       if (!undo.any()) return false;
@@ -270,6 +258,7 @@ export function Canvas({ threadId, show }: { threadId: string; show?: readonly s
       data-commenting={comments.mode || undefined}
       data-marked={(many && !comments.mode) || undefined}
       data-over={drop.target ? "" : undefined}
+      data-finding={finding || undefined}
       ref={root}
       tabIndex={-1}
       onPointerDownCapture={() => { handsOn.current = Date.now(); nav.stop(); own(); }}
@@ -316,6 +305,7 @@ export function Canvas({ threadId, show }: { threadId: string; show?: readonly s
         >
           <Background variant={BackgroundVariant.Dots} gap={22} size={1.5} />
           <Links root={root} nodes={nodes} actions={links} handsOn={handsOn} off={off} busy={!!busy || off || many || links.editing} />
+          {finding ? <Find finder={find} snapshot={snapshot} folder={folder} nodes={nodes} root={root} dock={dock} handsOn={handsOn} goTo={goTo} /> : null}
           <ComingCards coming={files.coming} folder={folder} />
         </ReactFlow>
         </MarkContext.Provider>
@@ -334,6 +324,7 @@ export function Canvas({ threadId, show }: { threadId: string; show?: readonly s
           />
         ) : null}
       </CardContext.Provider>
+      {find.away && !fullCard ? <BackPill finder={find} /> : null}
       {error ? <div className="ds-banner p-error" role="alert"><span>{error}</span><button type="button" className="ds-btn" onClick={() => { wasRead(); load(); }}>Try again</button></div> : null}
       {snapshot && nodes.length === 0 && !drop.drag && !files.coming.length ? <EmptySurface folder={folder !== null} /> : null}
       <TopBar
@@ -346,7 +337,7 @@ export function Canvas({ threadId, show }: { threadId: string; show?: readonly s
         onClear={() => mark(() => false)}
         onGo={(to) => (to === folder ? setFull(null) : go(to))}
       />
-      {fullCard ? null : <ViewControls tool={tool} pick={pick} onFit={() => { nav.leave(); frame(); }} onNote={() => { pick("select"); void addNote(middle()); }} />}
+      {fullCard ? null : <ViewControls tool={tool} pick={pick} finding={finding} onFind={() => (finding ? find.back() : find.start())} onFit={() => { nav.leave(); frame(); }} onNote={() => { pick("select"); void addNote(middle()); }} />}
       <ShowContext.Provider value={showCards}>
         <Dock
           ref={dock}

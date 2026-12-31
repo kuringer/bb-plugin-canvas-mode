@@ -156,7 +156,7 @@ function Words({ shown, path, actions }: { shown: Shown; path: Path; actions: Li
     if (text !== null) actions.write(shown, text);
   };
   return (
-    <div className="p-link-words nopan nodrag" data-selected={on || undefined} data-place={path.words} style={{ left: path.mid.x, top: path.mid.y }}>
+    <div className="p-link-words nopan nodrag" data-link={shown.key} data-selected={on || undefined} data-place={path.words} style={{ left: path.mid.x, top: path.mid.y }}>
       {editing ? (
         <input
           ref={reveal}

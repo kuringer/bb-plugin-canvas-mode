@@ -219,15 +219,16 @@ for (const [width, height] of [[560, 720], [900, 700]] as const) {
   });
 }
 
+const [MOD_F, HINT_F] = process.platform === "darwin" ? ["Meta+F", "⌘F"] : ["Control+F", "Ctrl F"];
 test("each canvas control has an icon or a percentage and a delayed, non-interactive tooltip", async ({ page }) => {
   await start(page, three);
-  const names = ["Select", "Hand", "Comment", "Add a note", "Zoom out", "Zoom to 100%", "Zoom in", "Show whole canvas"];
+  const names = ["Find", "Select", "Hand", "Comment", "Add a note", "Zoom out", "Zoom to 100%", "Zoom in", "Show whole canvas"];
   const buttons = page.getByRole("toolbar", { name: "Canvas" }).getByRole("button");
   await expect(buttons).toHaveCount(names.length);
   const canvas = await box(page.locator(".p-canvas"));
   for (const [i, name] of names.entries()) {
     const button = buttons.nth(i);
-    const keys = ["V S", "H", "C"][i];
+    const keys = [MOD_F, "V S", "H", "C"][i];
     await expect(button).toHaveAccessibleName(name);
     await expect(button).not.toHaveAttribute("title");
     if (keys) await expect(button).toHaveAttribute("aria-keyshortcuts", keys);
@@ -236,7 +237,7 @@ test("each canvas control has an icon or a percentage and a delayed, non-interac
     await button.hover();
     await expect(tip).toBeHidden();
     await expect(tip).toBeVisible();
-    await expect(tip).toHaveText(name + (keys?.[0] ?? ""));
+    await expect(tip).toHaveText(name + (i ? keys?.[0] ?? "" : HINT_F));
     await expect(tip).toHaveCSS("pointer-events", "none");
     const r = await box(tip), b = await box(button);
     expect(r.y).toBeGreaterThan(b.y + b.height);

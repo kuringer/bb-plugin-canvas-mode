@@ -1,6 +1,7 @@
 // Keys on the canvas. The full view has its own, only undo and Escape are common.
 import { type RefObject, useCallback, useEffect, useRef } from "react";
 import type { ArtifactNode } from "./nodes";
+import type { Finder } from "./useFind";
 import type { LinkActions } from "./useLinks";
 import type { useOrganize } from "./useOrganize";
 
@@ -25,6 +26,7 @@ type Options = {
   go(folder: string | null): void;
   organize: ReturnType<typeof useOrganize>;
   links: Pick<LinkActions, "press">;
+  find: Pick<Finder, "open" | "away" | "start" | "back">;
   /** Copies the only card the user is at. False = there is none, or it has nothing to copy. */
   copy(): boolean;
   /** False = there is nothing to undo. */
@@ -87,7 +89,7 @@ export function useHand(root: RefObject<HTMLElement | null>, full: boolean, hand
 }
 
 /** `press` says false for a key it does not know. `own` = the user clicked or focused something on the canvas. */
-export function useCanvasKeys({ root, selected, folder, full, editing, tool, pick, mark, setEditing, setFull, back, go, organize, links, copy, undo }: Options) {
+export function useCanvasKeys({ root, selected, folder, full, editing, tool, pick, mark, setEditing, setFull, back, go, organize, links, find, copy, undo }: Options) {
   const press = (e: Key): boolean => {
     const target = e.target as HTMLElement;
     if (target.closest("textarea,input:not([type=range]),[contenteditable=true],[role=menu]")) return false;
@@ -109,8 +111,10 @@ export function useCanvasKeys({ root, selected, folder, full, editing, tool, pic
     const [one] = selected;
     if (e.key === "Escape") {
       if (editing) setEditing(null);
+      else if (find.open) find.back();
       else if (ids.length) mark(() => false);
       else if (tool !== "select") pick("select");
+      else if (find.away) find.back();
       else if (folder !== null) go(null);
       else return false;
       return true;
@@ -137,18 +141,34 @@ export function useCanvasKeys({ root, selected, folder, full, editing, tool, pic
   const own = useCallback(() => { owned.current = true; }, []);
   const latest = useRef(press);
   latest.current = press;
+  const toFind = useRef(find.start);
+  toFind.current = find.start;
   useEffect(() => {
     // Runs before React's handlers.
     const elsewhere = () => { owned.current = false; };
     const key = (e: KeyboardEvent) => { if (owned.current && e.target === document.body && !e.defaultPrevented && latest.current(e)) e.preventDefault(); };
     window.addEventListener("pointerdown", elsewhere, true);
     window.addEventListener("focusin", elsewhere, true);
+    // Also from the message and from other fields of the canvas. Taken before bb and the browser open their own search;
+    // over bb's messages and outside of the canvas it stays theirs.
+    const seek = (e: KeyboardEvent) => {
+      const mac = navigator.platform.startsWith("Mac");
+      if (e.key.toLowerCase() !== "f" || e.isComposing || e.altKey || e.shiftKey || (mac ? !e.metaKey || e.ctrlKey : !e.ctrlKey || e.metaKey)) return;
+      const t = e.target;
+      const mine = t === document.body ? owned.current : t instanceof Element && root.current?.contains(t) && !t.closest(".p-timeline");
+      if (!mine) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) toFind.current();
+    };
     window.addEventListener("keydown", key);
+    window.addEventListener("keydown", seek, true);
     return () => {
       window.removeEventListener("pointerdown", elsewhere, true);
       window.removeEventListener("focusin", elsewhere, true);
       window.removeEventListener("keydown", key);
+      window.removeEventListener("keydown", seek, true);
     };
-  }, []);
+  }, [root]);
   return { press, own };
 }

@@ -2,8 +2,9 @@
 import { z } from "zod";
 import { type Anchor, QUOTE_MAX } from "../shared/comments";
 import type { Box } from "../shared/model";
+import { PAGE_TEXT_MAX } from "../shared/pageFind";
 
-const prefix = "canvas-mode:part:";
+const PART = "canvas-mode:part:", FIND = "canvas-mode:find:";
 const coord = z.number().finite().min(-1e6).max(1e6);
 const reply = z.object({
   id: z.string().max(64), label: z.string().min(1).max(120), quote: z.string().max(QUOTE_MAX),
@@ -26,43 +27,66 @@ function clipped(box: Box, frame: HTMLIFrameElement) {
   return { x, y, w: Math.min(frame.clientWidth, box.x + box.w) - x, h: Math.min(frame.clientHeight, box.y + box.h) - y };
 }
 
-/** A response can describe an existing pointer gesture. It cannot initiate one, supply comment text, or send. */
-export function probe(frame: HTMLIFrameElement, to: Point, from?: Point, saved?: Anchor, changed = false): Promise<Reply | null | undefined> {
+/** 1 question, 1 answer. `take` = what the answer says, undefined = not an answer to this. A page that stays silent for `wait` ms gives undefined. */
+function ask<S extends z.ZodType<{ id: string }>, R>(frame: HTMLIFrameElement, question: object, prefix: string, longest: number, wait: number, schema: S, take: (reply: z.infer<S>) => R | undefined): Promise<R | undefined> {
   const source = innerWindow(frame);
   if (!source) return Promise.resolve(undefined);
   const id = crypto.randomUUID();
   return new Promise((resolve) => {
-    const finish = (result: Reply | null | undefined) => {
+    const finish = (result: R | undefined) => {
       clearTimeout(timer);
       window.removeEventListener("message", receive);
       resolve(result);
     };
     const receive = (e: MessageEvent) => {
-      if (e.source !== source || source !== innerWindow(frame) || typeof e.data !== "string" ||
-          e.data.length > 8192 || !e.data.startsWith(prefix)) return;
+      if (e.source !== source || source !== innerWindow(frame) || typeof e.data !== "string" || e.data.length > longest || !e.data.startsWith(prefix)) return;
       let raw: unknown;
       try {
         raw = JSON.parse(e.data.slice(prefix.length));
       } catch {
         return;
       }
-      const parsed = response.safeParse(raw);
+      const parsed = schema.safeParse(raw);
       if (!parsed.success || parsed.data.id !== id) return;
-      const hit = parsed.data;
-      if ("missing" in hit) return finish(null);
-      if (saved && (saved.kind === "words") !== (hit.start !== undefined)) return;
-      if (saved && hit.quote !== saved.quote) return;
-      if (!from && !saved && hit.start !== undefined) return finish(null);
-      const rects = hit.rects.map((b) => clipped(b, frame)).filter((b) => b.w > 0 && b.h > 0);
-      if (!saved && !rects.some((r) => {
-        const at = from ?? to;
-        return at.x >= r.x - 6 && at.x <= r.x + r.w + 6 && at.y >= r.y - 6 && at.y <= r.y + r.h + 6;
-      })) return finish(null);
-      finish({ ...hit, rects });
+      const result = take(parsed.data);
+      if (result !== undefined) finish(result);
     };
-    const timer = window.setTimeout(() => finish(undefined), 200);
+    const timer = window.setTimeout(() => finish(undefined), wait);
     window.addEventListener("message", receive);
-    source.postMessage({ type: "canvas-mode:probe", id, ...to, from, key: saved?.key, start: saved?.start,
-      tag: saved?.tag, quote: saved?.quote, changed }, "*");
+    source.postMessage({ id, ...question }, "*");
   });
 }
+
+/** A response can describe an existing pointer gesture. It cannot initiate one, supply comment text, or send. */
+export function probe(frame: HTMLIFrameElement, to: Point, from?: Point, saved?: Anchor, changed = false): Promise<Reply | null | undefined> {
+  return ask(frame, { type: "canvas-mode:probe", ...to, from, key: saved?.key, start: saved?.start, tag: saved?.tag, quote: saved?.quote, changed }, PART, 8192, 200, response, (hit) => {
+    if ("missing" in hit) return null;
+    if (saved && ((saved.kind === "words") !== (hit.start !== undefined) || hit.quote !== saved.quote)) return;
+    if (!from && !saved && hit.start !== undefined) return null;
+    const rects = hit.rects.map((b) => clipped(b, frame)).filter((b) => b.w > 0 && b.h > 0);
+    if (!saved && !rects.some((r) => {
+      const at = from ?? to;
+      return at.x >= r.x - 6 && at.x <= r.x + r.w + 6 && at.y >= r.y - 6 && at.y <= r.y + r.h + 6;
+    })) return null;
+    return { ...hit, rects };
+  });
+}
+
+const id = z.string().max(64);
+const textReply = z.object({ id, text: z.string().max(PAGE_TEXT_MAX) });
+const boxesReply = z.object({ id, boxes: z.array(z.object({ x: coord, y: coord, w: coord.positive(), h: coord.positive() })).max(8).optional(), size: z.number().min(0).max(1000).optional() });
+/** A place in the text of the page and the words that are there. */
+export type Words = [start: number, words: string];
+
+/** What the page shows now, as text. undefined = it has not loaded yet or does not answer. */
+export const readPage = (frame: HTMLIFrameElement, wait: number) =>
+  // Escaped, 1 character may take 6.
+  ask(frame, { type: "canvas-mode:find", op: "read" }, FIND, PAGE_TEXT_MAX * 6, wait, textReply, (r) => r.text);
+/** Paints the words and scrolls to `now`. No boxes = the words are not in view there. */
+export const showInPage = (frame: HTMLIFrameElement, hits: Words[], now: Words | null) =>
+  ask(frame, { type: "canvas-mode:find", op: "show", hits, now }, FIND, 8192, 400, boxesReply, ({ boxes = [], size = 0 }) =>
+    ({ boxes: boxes.map((b) => clipped(b, frame)).filter((b) => b.w > 0 && b.h > 0), size }));
+/** Takes the paint away. "back" also scrolls the page where it was, "forget" keeps it where it is for good. */
+export const clearPage = (frame: HTMLIFrameElement, op: "clear" | "back" | "forget") => {
+  innerWindow(frame)?.postMessage({ type: "canvas-mode:find", op }, "*");
+};

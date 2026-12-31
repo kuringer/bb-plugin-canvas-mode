@@ -32,7 +32,8 @@ const Table = memo(function Table({ table }: { table: TableContent }) {
   );
 });
 
-const PAGE_KEYS = new Set(["Escape", "c"]);
+const MAC = navigator.platform.startsWith("Mac");
+const PAGE_KEYS = new Map<string, KeyboardEventInit>([["Escape", { key: "Escape" }], ["c", { key: "c" }], ["find", { key: "f", metaKey: MAC, ctrlKey: !MAC }]]);
 
 function Page({ html, title, active, full }: { html: string; title: string; active: boolean; full: boolean }) {
   const doc = useMemo(() => sandboxDoc(html, full), [html, full]);
@@ -42,11 +43,11 @@ function Page({ html, title, active, full }: { html: string; title: string; acti
     const listen = (e: MessageEvent) => {
       const el = frame.current;
       if (typeof e.data !== "string" || !e.data.startsWith("canvas-mode:key:") || !el || document.activeElement !== el || e.source !== innerWindow(el)) return;
-      const key = e.data.slice("canvas-mode:key:".length);
+      const key = PAGE_KEYS.get(e.data.slice("canvas-mode:key:".length));
       const target = el.closest<HTMLElement>("[tabindex]");
-      if (!PAGE_KEYS.has(key) || !target) return;
+      if (!key || !target) return;
       // As if pressed on the card. The page keeps the keyboard when nobody here wanted the key.
-      if (!target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }))) target.focus({ preventScroll: true });
+      if (!target.dispatchEvent(new KeyboardEvent("keydown", { ...key, bubbles: true, cancelable: true }))) target.focus({ preventScroll: true });
     };
     window.addEventListener("message", listen);
     return () => window.removeEventListener("message", listen);

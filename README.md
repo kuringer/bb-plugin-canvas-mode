@@ -49,6 +49,7 @@ bb plugin install git:https://github.com/kuringer/bb-plugin-canvas-mode
 | Play or pause a sound | click its round button, or press `Space` or `Enter` on it |
 | Jump in a sound | click or drag on the waveform, or focus it and use the arrow keys |
 | Comment on a sound | press `C` to pause, then click a time on the waveform or click beside it for the paused time |
+| Find a text | `Cmd+F` (`Ctrl+F` on Windows and Linux) or the **Find** button, then write a part of it. `Up` and `Down` go through the places and the canvas moves along, `Enter` stays, `Esc` takes you back |
 | Pan | Hand (`H`): drag anywhere, even on a card. In any tool, slide two fingers, turn the wheel, or drag with the middle button or `Space` held down |
 | Pan sideways with a mouse | `Shift` + wheel |
 | Zoom at the pointer | pinch or `Cmd/Ctrl` + wheel |
@@ -60,6 +61,8 @@ If the card cannot scroll in that direction, the canvas moves instead. Once a ge
 Kinds of cards: page (HTML), text, table, chart, image (png, jpg, webp or gif, up to 15 MB), audio (wav, mp3, m4a, ogg or opus, up to 50 MB), video (mp4 or webm, up to 500 MB), note. Sounds and videos play on the card and in full view. Starting one pauses the other.
 
 To compare sounds, ask the agent to put each file on a separate card. The agent gives `canvas_mode_create` the absolute path in `audio`. The canvas keeps a copy. To replace it, the agent gives `canvas_mode_update` the new path, the card's id and its revision.
+
+The search reads names, texts, tables, notes, the words in pages, labels of charts, words on arrows, comments and cards in folders. Accents and capitals do not matter, and a word is found also with another Slovak or Czech ending. Each card with the words has the same number in the list and on the canvas, the other cards step back. The view moves only when the place is not in front of you, and zooms only when the letters would be too small to read. After `Enter` a button (or `Esc`) still takes you back to where you were, also out of a folder.
 
 An arrow follows its cards. When a card lies in a folder, the canvas shows a dashed arrow to the folder. An arrow between two cards of one folder is seen only in the folder. The agent sees the arrows, and can draw and remove them.
 
@@ -86,6 +89,7 @@ Each browser remembers its own places, for the last 200 threads. A click on a ca
 - An agent session that started before the plugin was installed or updated learns about the canvas when it starts again, or after your first message from the canvas.
 - Pages have no network: images and fonts must be inside the page. A page cannot reach bb, your cookies or other threads. This is not a full defence against a page built to leak data (Chromium cannot block WebRTC completely, Safari may still open a connection for `preconnect`), so do not put somebody else's script and confidential numbers into one page.
 - A page runs in the same browser tab as bb. A page with an endless loop freezes the tab, also when you open that canvas again: reload, stay in **Chat** and ask the agent to delete the card.
+- The search finds pictures, sounds and videos only by their name and comments. Words that a page in a closed folder writes with a script are found once the folder is open. The key works on the canvas; over the messages and in the rest of bb it belongs to bb.
 - A page takes the keyboard only after you click into it in the full view.
 - A card keeps up to 50 older versions (image 20, sound 10, video 3), the oldest ones go first. Versions start with the first rewrite: your own typing in a note does not make one each time. Undo covers what you do with cards (moves, folders, deletes, versions put back), not what the agent writes. It forgets when you leave the canvas; the trash stays.
 - Sound and video playback depends on the codecs in your browser. For audio, try a PCM wav; for video, an mp4 with H.264.

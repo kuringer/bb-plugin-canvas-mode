@@ -2,6 +2,7 @@
 // - outer document (ours, no script): CSP without any network. A srcdoc child inherits it, and `frame-src 'none'`
 //   stops the child from navigating itself to a web address (a CSP inside the page alone would not).
 // - inner iframe: sandbox "allow-scripts" only, so an opaque origin: no bb cookies, storage, parent DOM, popups or forms.
+import { PAGE_FIND } from "./pageFind";
 import { PAGE_FOCUS } from "./pageFocus";
 import { PAGE_PROBE } from "./pageProbe";
 import { PAGE_REACH } from "./pageReach";
@@ -39,7 +40,7 @@ export const withDoctype = (page: string) => (DOCTYPE.test(page) ? page : `<!doc
 /** The same page as a still picture: no scripts at all. For small previews. */
 export const stillDoc = (page: string) => wrap(page, "");
 /** `full` = the page fills the full view, a window of another size than the card it was made for. */
-export const sandboxDoc = (page: string, full = false) => wrap(page, SANDBOX, PAGE_FOCUS + (full ? PAGE_REACH : ""));
+export const sandboxDoc = (page: string, full = false) => wrap(page, SANDBOX, PAGE_FIND + PAGE_FOCUS + (full ? PAGE_REACH : ""));
 
 function wrap(page: string, sandbox: string, extra = ""): string {
   const head = DOCTYPE.exec(page)?.[0] ?? "";

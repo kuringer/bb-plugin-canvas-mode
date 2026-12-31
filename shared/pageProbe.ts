@@ -10,10 +10,17 @@ export const PAGE_PROBE = `<style>html{overscroll-behavior-x:none;touch-action:p
       if (name !== "wheel" || e.ctrlKey || e.metaKey) e.preventDefault();
     }, { capture: true, passive: false });
   }
-  // Only Escape and C leave the page, and never what the user writes in it.
+  // Only Escape, C and the shortcut to find leave the page, and never what the user writes in it.
   addEventListener("keydown", e => {
-    if (!e.isTrusted || e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    if (!e.isTrusted || e.repeat || e.isComposing || e.altKey || e.shiftKey) return;
     const send = key => host.postMessage("canvas-mode:key:" + key, "*");
+    const mac = navigator.platform.startsWith("Mac");
+    if (e.key.toLowerCase() === "f" && (mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)) {
+      // The browser would search the whole window with a bar of its own.
+      e.preventDefault();
+      return send("find");
+    }
+    if (e.ctrlKey || e.metaKey) return;
     // Always the way out, also from a field: a page cannot keep the user in.
     if (e.key === "Escape") return send("Escape");
     const t = e.composedPath()[0];

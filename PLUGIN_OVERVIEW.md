@@ -1,6 +1,6 @@
 ## What you get
 
-Every thread gets a **Chat | Canvas** switch in front of its title, with the number of cards on its canvas. The canvas is an infinite surface with a message box below it. The agent puts its results there as separate cards: HTML pages, texts, tables, charts, images, sounds and videos. Variants stand side by side, so you compare them instead of scrolling a chat.
+Every thread gets a **Chat | Canvas** switch in front of its title, with the number of cards on its canvas. The canvas is an infinite surface with a message box below it. The agent puts its results there as separate cards: HTML pages, texts, tables, charts, images, sounds and videos. Variants stand side by side.
 
 It stays the same thread: switch back to **Chat** at any time.
 
@@ -16,15 +16,17 @@ In the chat, small pictures above each reply show the cards it made or changed. 
 
 ## Move around
 
-Choose Hand (`H`) to drag the canvas even over a card. Slide two fingers or turn the wheel to pan in any tool. With a mouse, use `Shift` + wheel to move sideways, or drag with the middle button or `Space` held down. Pinch or use `Cmd/Ctrl` + wheel to zoom at the pointer. To scroll inside a text or table, select just that card first.
+Choose Hand (`H`) to drag the canvas even over a card. Slide two fingers or turn the wheel to pan in any tool. With a mouse, `Shift` + wheel moves sideways. Pinch or use `Cmd/Ctrl` + wheel to zoom at the pointer. To scroll inside a text or table, select just that card first.
 
-When you come back to a canvas, it opens where you left it, also in a folder or in the full view of a card. In the settings of the plugin you can choose to always see the whole canvas instead.
+When you come back to a canvas, it opens where you left it, also in a folder or in the full view of a card. A setting shows the whole canvas instead.
+
+## Find a text
+
+Press `Cmd/Ctrl+F` and write a part of a word, with or without accents. The canvas goes to the exact place, also inside a long page or a folder. `Esc` takes you back.
 
 ## Focus on one card
 
-Double-click a card and it fills the canvas. For a note, right-click it and choose **Full view**. Pages are live in full view, pictures can be zoomed. Your message is about that card only, and you watch the agent change it.
-
-Copy or download any card: right-click it.
+Double-click a card and it fills the canvas. For a note, right-click it and choose **Full view**. Pages are live in full view, pictures can be zoomed. Your message is about that card only, and you watch the agent change it. Right-click any card to copy or download it.
 
 ## Go back to an older version
 

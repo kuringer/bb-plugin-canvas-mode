@@ -46,24 +46,28 @@ export function TopBar({ folder, full, working, over, actions, marked, onClear, 
   );
 }
 
-function Control({ name, icon, keys, pressed, run, zoom }: {
-  name: string; icon?: string; keys?: string; pressed?: boolean; run(): void; zoom?: string;
+const MAC = navigator.platform.startsWith("Mac");
+
+function Control({ name, icon, keys, hint, pressed, run, zoom }: {
+  name: string; icon?: string; keys?: string; /** When the shortcut is more than 1 letter. */ hint?: string; pressed?: boolean; run(): void; zoom?: string;
 }) {
   const { Icon } = useHost();
   return <button type="button" className={icon ? "ds-icon-btn" : "p-percent"} aria-label={name} aria-keyshortcuts={keys} aria-pressed={pressed} onClick={run}>
     {icon ? <Icon name={icon} className="ds-ic" /> : <span className="p-zoom">{zoom}</span>}
-    <span className="p-tool-tip" aria-hidden="true">{name}{keys && <kbd className="ds-kbd">{keys[0]}</kbd>}</span>
+    <span className="p-tool-tip" aria-hidden="true">{name}{keys && <kbd className="ds-kbd">{hint ?? keys[0]}</kbd>}</span>
   </button>;
 }
 
-export function ViewControls({ tool, pick, onFit, onNote }: { tool: Tool; pick(next: Tool): void; onFit(): void; onNote(): void }) {
+export function ViewControls({ tool, pick, finding, onFind, onFit, onNote }: { tool: Tool; pick(next: Tool): void; finding: boolean; onFind(): void; onFit(): void; onNote(): void }) {
   const flow = useReactFlow();
   const { zoom } = useViewport();
   return (
     <div className="p-controls p-tools" role="toolbar" aria-label="Canvas" onClickCapture={(e) => {
-      // After a mouse click Space pans. A keyboard click keeps the focus on the button.
-      if (e.detail) e.currentTarget.closest<HTMLElement>(".p-canvas")?.focus({ preventScroll: true });
+      // After a mouse click Space pans, but the search takes the focus. A keyboard click keeps the focus on the button.
+      if (e.detail && !(e.target as Element).closest('[aria-label=Find]')) e.currentTarget.closest<HTMLElement>(".p-canvas")?.focus({ preventScroll: true });
     }}>
+      <Control name="Find" keys={MAC ? "Meta+F" : "Control+F"} hint={MAC ? "⌘F" : "Ctrl F"} icon="Search" pressed={finding} run={onFind} />
+      <span className="p-sep" />
       <Control name="Select" keys="V S" icon="canvas-mode/select" pressed={tool === "select"} run={() => pick("select")} />
       <Control name="Hand" keys="H" icon="canvas-mode/hand" pressed={tool === "hand"} run={() => pick("hand")} />
       <CommentMode />

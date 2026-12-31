@@ -69,7 +69,7 @@ function localScroll(root: HTMLElement, target: Element, delta: Delta) {
     if (el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY)) return el;
     if (el.scrollWidth > el.clientWidth && /auto|scroll/.test(getComputedStyle(el).overflowX)) return el;
   }
-  return target.closest(".p-menu,.p-trash,.p-comment-pop");
+  return target.closest(".p-menu,.p-trash,.p-comment-pop,.p-find");
 }
 
 type Options = {
