@@ -4,7 +4,7 @@ import type { Artifact, Listed } from "../shared/model";
 import { Thumb } from "./Content";
 import { type Look, LookContext, useLook } from "./host";
 import { forget, leave, leftAt } from "./listPlace";
-import { cutAt, findCanvases, type Match } from "./listSearch";
+import { cutAt, findCanvases, fromFound, type Match } from "./listSearch";
 import { day } from "./when";
 import "./canvas.css";
 import "./organize.css";
@@ -154,7 +154,7 @@ function Tile({ match: { canvas, cards }, query, width, scroller, load, open }: 
         : <button type="button" className="p-list-open" onClick={() => open(threadId)}>{inside}</button>}
       {cards.length && !gone ? (
         <ul className="p-list-names" aria-label="Found cards">
-          {cards.slice(0, NAMES).map((c) => <li key={c.id}><button type="button" data-card={c.id} title={`Open at ${c.name}`} onClick={() => open(threadId, c.id)}><Found text={c.name} query={query} /></button></li>)}
+          {cards.slice(0, NAMES).map((c) => <li key={c.id}><button type="button" data-card={c.id} title={`Open at ${c.name}`} aria-label={c.name} onClick={() => open(threadId, c.id)}><Found text={fromFound(c.name, query)} query={query} /></button></li>)}
           {cards.length > NAMES ? <li className="ds-meta">+{cards.length - NAMES}</li> : null}
         </ul>
       ) : null}

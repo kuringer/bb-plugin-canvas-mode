@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { cutAt, findCanvases } from "../app/listSearch";
+import { cutAt, findCanvases, fromFound } from "../app/listSearch";
 import type { Listed } from "../shared/model";
 
 const canvas = (title: string | null, ...names: string[]): Listed => ({ threadId: `thr_${title}`, title, archived: false, at: 0, cards: names.map((name, i) => ({ id: `c${i}`, name })), covers: [] });
@@ -32,4 +32,11 @@ it("marks the found words in the original text", () => {
   expect(cutAt("Newsletter", "")).toEqual(["Newsletter"]);
   for (const query of ["mapa map", "map mapa"]) expect(cutAt("Mapa", query)).toEqual(["", "Mapa", ""]);
   expect(cutAt("Rozpočet", "poc rozp")).toEqual(["", "Rozpoč", "et"]);
+});
+
+it("a long name starts close to the found word", () => {
+  expect(fromFound("Mission dnes: karta Hotové, test", "test")).toBe("…Hotové, test");
+  expect(fromFound("Mission dnes test", "mission")).toBe("Mission dnes test");
+  expect(fromFound("Veľmipredlhéslovotest a viac", "test")).toBe("…test a viac");
+  expect(fromFound("A name without it and quite long", "zebra")).toBe("A name without it and quite long");
 });

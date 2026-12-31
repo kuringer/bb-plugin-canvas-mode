@@ -17,6 +17,15 @@ export function findCanvases(canvases: readonly Listed[], query: string): Match[
   });
 }
 
+/** The start of a long name goes away before the found word, so a narrow place still shows the word. */
+const BEFORE = 12;
+export function fromFound(text: string, query: string) {
+  const start = cutAt(text, query)[0] ?? "";
+  if (start.length === text.length || start.length <= BEFORE) return text;
+  const from = start.indexOf(" ", start.length - BEFORE) + 1;
+  return `…${text.slice(from || start.length)}`;
+}
+
 /** `text` cut at the first place of each word. The odd pieces are the found ones. */
 export function cutAt(text: string, query: string): string[] {
   const folded = fold(text);
