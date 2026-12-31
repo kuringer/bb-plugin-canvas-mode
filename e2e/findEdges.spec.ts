@@ -123,7 +123,7 @@ test("Esc restores the version shown in the full view", async ({ page }) => {
   await expect(page.locator(".p-full")).toContainText("versionone", { timeout: 1000 });
 });
 
-test("the first result still flies after clicking a different folder", async ({ page }) => {
+test("a folder opened during the pause after typing stays open", async ({ page }) => {
   await start(page, [{ ...text("One", 0), text: "targettoken" }, text("Two", 600), text("Three", 900)]);
   await makeFolder(page, ["Two", "Three"], "Folder");
   await page.keyboard.press("ControlOrMeta+f");

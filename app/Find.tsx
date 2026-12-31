@@ -63,10 +63,12 @@ export function Find({ finder, snapshot, folder, nodes, root, dock, handsOn, goT
   const soon = useRef<{ timer: number; hit: Hit } | null>(null);
   const later = useCallback((hit: Hit | null, go?: (hit: Hit) => void) => {
     window.clearTimeout(soon.current?.timer);
+    const { folder } = latest.current;
     soon.current = hit && go ? { hit, timer: window.setTimeout(() => {
       const next = soon.current;
       soon.current = null;
-      if (next) go(next.hit);
+      // Into another folder meanwhile: the user goes their own way.
+      if (next && latest.current.folder === folder) go(next.hit);
     }, PAUSE_MS) } : null;
   }, []);
   /** The last Enter. Any later choice takes its place. */
