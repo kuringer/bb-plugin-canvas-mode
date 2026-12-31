@@ -1,0 +1,143 @@
+// The page with all canvases: what it shows, the search, the way to a canvas and back.
+import { expect, type Page, test } from "@playwright/test";
+import { settled } from "./actions";
+
+type Thread = { title?: string; archived?: boolean; cards: object[] };
+const text = (name: string, x = 0) => ({ name, text: `# ${name}`, w: 300, h: 200, x, y: 0 });
+
+/** A canvas per thread, made in this order: the last one is the first in the list. No `title` = bb does not know the thread. */
+async function open(page: Page, threads: Thread[], more = "") {
+  const prefix = `thr_${test.info().testId.slice(-12)}${test.info().retry}_`;
+  const post = async (path: string, threadId: string, input: object) => {
+    const res = await page.request.post(`/api/${path}`, { data: { threadId, input } });
+    expect(res.ok()).toBe(true);
+  };
+  for (const [i, { title, archived, cards }] of threads.entries()) {
+    const id = `${prefix}${i}`;
+    if (title) await post("thread", id, { title, archived });
+    for (const card of cards) await post("tool/canvas_mode_create", id, card);
+    if (!cards.length) await post("rpc/open", id, {});
+  }
+  await page.addInitScript(() => { if (window === window.top) localStorage.setItem("canvas-mode.messages", "0"); });
+  await page.goto(`/?t=${prefix}&list${more}`);
+}
+const tiles = (page: Page) => page.locator(".p-list-grid > li");
+const names = (page: Page) => page.locator(".p-list-open > strong");
+const search = (page: Page) => page.getByLabel("Search threads and cards");
+const back = (page: Page) => page.getByRole("button", { name: "Canvases" });
+
+test("shows threads with cards, also archived ones, the last changed first", async ({ page }) => {
+  await open(page, [
+    { title: "Old trip", archived: true, cards: [text("Map"), text("Budget", 400)] },
+    { title: "Only looked at", cards: [] },
+    { title: "Landing page", cards: [text("Hero")] },
+  ]);
+  await expect(names(page)).toHaveText(["Landing page", "Old trip"]);
+  await expect(tiles(page).nth(1)).toContainText("2 cards");
+  await expect(tiles(page).nth(1)).toContainText("Archived");
+  await expect(tiles(page).nth(0)).toContainText("1 card");
+  await expect(tiles(page).nth(0)).not.toContainText("Archived");
+  await expect(tiles(page).nth(1).locator(".p-thumb")).toHaveCount(2);
+  await expect(page.getByRole("status")).toHaveText("2 canvases");
+});
+
+test("a click opens the canvas of an archived thread, the way back returns to the same place of the search", async ({ page }) => {
+  await open(page, [{ title: "Old trip", archived: true, cards: [text("Map"), text("Budget", 400)] }, ...Array.from({ length: 14 }, (_, i) => ({ title: `Trip ${i}`, cards: [text("Plan")] }))]);
+  await search(page).fill("trip");
+  const old = page.getByRole("button", { name: "Old trip" });
+  await old.scrollIntoViewIfNeeded();
+  const top = await page.locator(".p-list").evaluate((el) => el.scrollTop);
+  expect(top).toBeGreaterThan(100);
+  await old.click();
+  await expect(page.locator("article")).toHaveCount(2);
+  await settled(page);
+  await back(page).click();
+  await expect(search(page)).toHaveValue("trip");
+  await expect(old).toBeFocused();
+  expect(await page.locator(".p-list").evaluate((el) => el.scrollTop)).toBe(top);
+  // Not a word about it to bb: the thread stays in the archive.
+  await expect(tiles(page).last()).toContainText("Archived");
+});
+
+test("finds without accents, and a found card opens the canvas right at it", async ({ page }) => {
+  await open(page, [
+    { title: "Žilina: plán výletu", cards: [text("Mapa"), { ...text("Rozpočet", 6000), y: 4000 }] },
+    { title: "Newsletter", cards: [text("Úvod")] },
+  ]);
+  await expect(search(page)).toBeFocused();
+  await page.keyboard.type("ziLINA");
+  await expect(names(page)).toHaveText(["Žilina: plán výletu"]);
+  await expect(names(page).locator("mark")).toHaveText("Žilina");
+  await expect(page.getByRole("status")).toHaveText("1 of 2");
+  await search(page).fill("rozpocet");
+  await expect(names(page)).toHaveText(["Žilina: plán výletu"]);
+  await page.getByRole("list", { name: "Found cards" }).getByRole("button", { name: "Rozpočet" }).click();
+  await settled(page);
+  await expect(page.locator("article", { hasText: "Rozpočet" })).toBeInViewport({ ratio: 0.99 });
+  await expect(page.locator("article", { hasText: "Mapa" })).not.toBeInViewport();
+});
+
+test("nothing found, then Escape shows all again", async ({ page }) => {
+  await open(page, [{ title: "Newsletter", cards: [text("Intro")] }]);
+  await search(page).fill("zebra");
+  await expect(page.getByRole("heading", { name: "Nothing found" })).toBeVisible();
+  await search(page).press("Escape");
+  await expect(names(page)).toHaveText(["Newsletter"]);
+  await search(page).fill("zebra");
+  await page.getByRole("button", { name: "Clear the search" }).last().click();
+  await expect(tiles(page)).toHaveCount(1);
+  await expect(search(page)).toBeFocused();
+});
+
+test("no canvas yet", async ({ page }) => {
+  await open(page, [{ title: "Only looked at", cards: [] }]);
+  await expect(page.getByRole("heading", { name: "No canvases yet" })).toBeVisible();
+  await expect(search(page)).toHaveCount(0);
+});
+
+test("a thread bb lost is there, but does not open", async ({ page }) => {
+  await open(page, [{ cards: [text("Left behind")] }, { title: "Newsletter", cards: [text("Intro")] }]);
+  await expect(names(page)).toHaveText(["Newsletter", "Thread not found"]);
+  await expect(tiles(page).nth(1).getByRole("button")).toHaveCount(0);
+  await expect(tiles(page).nth(1)).toContainText("bb no longer has this thread");
+  await search(page).fill("behind");
+  await expect(tiles(page)).toHaveCount(1);
+  await expect(tiles(page).getByRole("button")).toHaveCount(0);
+});
+
+test("a list that did not load says so and can be tried again", async ({ page }) => {
+  await page.route("**/api/rpc/list", (route) => route.fulfill({ status: 500, body: "{}" }), { times: 1 });
+  await open(page, [{ title: "Newsletter", cards: [text("Intro")] }]);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(names(page)).toHaveText(["Newsletter"]);
+});
+
+test("loads the contents only of canvases near the view", async ({ page }) => {
+  const asked: string[] = [];
+  page.on("request", (r) => { if (r.url().endsWith("/rpc/cards")) asked.push((r.postDataJSON() as { threadId: string }).threadId); });
+  await open(page, Array.from({ length: 40 }, (_, i) => ({ title: `Thread ${i}`, cards: [text("Plan")] })));
+  await expect(tiles(page).first().locator(".p-thumb")).toHaveCount(1);
+  await expect(tiles(page)).toHaveCount(40);
+  expect(new Set(asked).size).toBeLessThan(25);
+  await expect(tiles(page).last().locator(".p-thumb")).toHaveCount(0);
+  await tiles(page).last().scrollIntoViewIfNeeded();
+  await expect(tiles(page).last().locator(".p-thumb")).toHaveCount(1);
+  await expect(tiles(page).first().locator(".p-thumb")).toHaveCount(0);
+});
+
+test("a picture that does not load leaves an empty place, the canvas opens", async ({ page }) => {
+  await page.route("**/api/rpc/cards", (route) => route.fulfill({ status: 500, body: "{}" }));
+  await open(page, [{ title: "Newsletter", cards: [text("Intro")] }]);
+  await page.getByRole("button", { name: "Newsletter" }).click();
+  await expect(page.locator("article")).toHaveCount(1);
+});
+
+test("on a phone the list fits and a tap opens the chat", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 760 });
+  await open(page, [{ title: "A very long name of a thread that does not fit on a phone", archived: true, cards: [text("Intro")] }], "&phone");
+  await expect(page.getByText("Canvases open on a computer")).toBeVisible();
+  await expect(search(page)).not.toBeFocused();
+  expect(await page.locator(".p-list").evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  await tiles(page).first().getByRole("button").click();
+  await expect(page.getByText(/^Chat of thr_/)).toBeVisible();
+});

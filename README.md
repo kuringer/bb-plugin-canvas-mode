@@ -49,6 +49,7 @@ bb plugin install git:https://github.com/kuringer/bb-plugin-canvas-mode
 | Play or pause a sound | click its round button, or press `Space` or `Enter` on it |
 | Jump in a sound | click or drag on the waveform, or focus it and use the arrow keys |
 | Comment on a sound | press `C` to pause, then click a time on the waveform or click beside it for the paused time |
+| See the canvases of all threads | **Canvases** in the sidebar, or the arrow in front of the title of a canvas |
 | Find a text | `Cmd+F` (`Ctrl+F` on Windows and Linux) or the **Find** button, then write a part of it. `Up` and `Down` go through the places and the canvas moves along, `Enter` stays, `Esc` takes you back |
 | Pan | Hand (`H`): drag anywhere, even on a card. In any tool, slide two fingers, turn the wheel, or drag with the middle button or `Space` held down |
 | Pan sideways with a mouse | `Shift` + wheel |
@@ -63,6 +64,8 @@ Kinds of cards: page (HTML), text, table, chart, image (png, jpg, webp or gif, u
 To compare sounds, ask the agent to put each file on a separate card. The agent gives `canvas_mode_create` the absolute path in `audio`. The canvas keeps a copy. To replace it, the agent gives `canvas_mode_update` the new path, the card's id and its revision.
 
 The search reads names, texts, tables, notes, the words in pages, labels of charts, words on arrows, comments and cards in folders. Accents and capitals do not matter, and a word is found also with another Slovak or Czech ending. Each card with the words has the same number in the list and on the canvas, the other cards step back. The view moves only when the place is not in front of you, and zooms only when the letters would be too small to read. After `Enter` a button (or `Esc`) still takes you back to where you were, also out of a folder.
+
+**Canvases** in the sidebar shows every thread that has a card, the last changed first. Threads in the archive stay there, with a label: a click opens the canvas and the thread stays archived. The search takes names of threads and cards, and a click on a found card opens the canvas right at it.
 
 An arrow follows its cards. When a card lies in a folder, the canvas shows a dashed arrow to the folder. An arrow between two cards of one folder is seen only in the folder. The agent sees the arrows, and can draw and remove them.
 
@@ -84,7 +87,8 @@ Each browser remembers its own places, for the last 200 threads. A click on a ca
 ## Limits
 
 - Files dropped or pasted on the message box are attachments of the message, not cards. One drop adds up to 50 files. A file dropped on a card or on a folder becomes a new card next to them, it does not replace the card. A picture over 2000 px or 3.5 MB the agent opens from the disk instead of seeing it at once.
-- Desktop only. On a phone the thread stays in the regular chat.
+- Desktop only. On a phone the thread stays in the regular chat, and **Canvases** opens the chat of the thread.
+- **Canvases** shows a thread that bb deleted or no longer knows in gray: its canvas cannot be opened.
 - A thread opened from the sidebar starts in the chat view.
 - An agent session that started before the plugin was installed or updated learns about the canvas when it starts again, or after your first message from the canvas.
 - Pages have no network: images and fonts must be inside the page. A page cannot reach bb, your cookies or other threads. This is not a full defence against a page built to leak data (Chromium cannot block WebRTC completely, Safari may still open a connection for `preconnect`), so do not put somebody else's script and confidential numbers into one page.

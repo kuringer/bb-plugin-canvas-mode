@@ -1,7 +1,7 @@
 // The strip itself: a line for every card, its picture on the way over it, an arrow on each side and what is new.
 import { type CSSProperties, type KeyboardEvent, memo, type PointerEvent, type RefObject, useEffect, useRef, useState } from "react";
-import type { Artifact, News } from "../shared/model";
-import { nameOf, Thumb } from "./Content";
+import { type Artifact, type News, nameOf } from "../shared/model";
+import { Thumb } from "./Content";
 import { cardCount } from "./Folder";
 import { useHost } from "./host";
 import { type Mark, WORD } from "./NewDot";

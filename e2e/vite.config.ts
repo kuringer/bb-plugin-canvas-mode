@@ -25,6 +25,11 @@ function api(): Plugin {
       busy.add(threadId);
       return { delivery: "sent", messageSequence: 1 };
     },
+    thread: async (host, _, { threadId, input }) => {
+      const { title, archived } = input as { title: string; archived?: boolean };
+      host.threads.set(threadId, { title, ...(archived && { archivedAt: 1 }) });
+      return null;
+    },
     // Stands for bb's API: only the server knows whether a request came, the page sees a CORS error either way.
     probe: async () => ({ probes: ++probes }),
     queue: async (host, id, { threadId }) => {

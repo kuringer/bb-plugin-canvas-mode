@@ -1,8 +1,7 @@
 // Bottom of the canvas: last messages (collapsible), undo / new-artifact notices, bb's composer with chips of the marked artifacts.
 import { type ReactNode, type Ref, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { Artifact } from "../shared/model";
+import { type Artifact, nameOf } from "../shared/model";
 import { CommentChips, useComments } from "./Comments";
-import { nameOf } from "./Content";
 import { useHost } from "./host";
 import type { Submission } from "./useSubmit";
 

@@ -1,9 +1,9 @@
 /* Folders, the full view, the trash and the targets of a drag. */
-.p-app, .p-chat {
+.p-app, .p-chat, .p-list {
   --p-fold: #d9d2c3; --p-fold-low: #c9c0ad; --p-fold-in: #b8ae99; --p-fold-fg: #4a4334;
   --p-ease: cubic-bezier(.2, .8, .2, 1);
 }
-.dark :is(.p-app, .p-chat) { --p-fold: #57503f; --p-fold-low: #4a4435; --p-fold-in: #393427; --p-fold-fg: #ddd5c2; }
+.dark :is(.p-app, .p-chat, .p-list) { --p-fold: #57503f; --p-fold-low: #4a4435; --p-fold-in: #393427; --p-fold-fg: #ddd5c2; }
 
 /* Path and actions of the marked cards */
 .p-top { position: absolute; top: 12px; left: 12px; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: calc(100% - 480px); min-width: 0; pointer-events: none; }

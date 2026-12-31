@@ -25,11 +25,11 @@ import {
   useSdk,
   useSettings,
 } from "@get-bb/plugin-sdk/app";
-import { type ComponentProps, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentProps, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { inRow } from "./app/chatRow";
 import { type ComposerProps, type Host, type Look, type SendRequest, ShowContext } from "./app/host";
 import { type Contract, contract } from "./shared/contract";
-import type { Turn } from "./shared/model";
+import type { Listed, Turn } from "./shared/model";
 import "./app/bb-ds.css";
 import "./app/head.css";
 
@@ -37,6 +37,8 @@ type FollowUp = Parameters<ComponentProps<typeof FollowUpComposer>["onSubmit"]>[
 const CanvasPage = experimental_lazy(() => import("./app/CanvasPage").then((m) => ({ default: m.CanvasPage })));
 
 const ChatCards = experimental_lazy(() => import("./app/ChatCards").then((m) => ({ default: m.ChatCards })));
+
+const ListPage = experimental_lazy(() => import("./app/ListPage").then((m) => ({ default: m.ListPage })));
 
 const look: Look = {
   mediaUrl: (file) => `/api/v1/plugins/canvas-mode/http/media?f=${encodeURIComponent(file)}`,
@@ -57,6 +59,9 @@ function useCompact(): boolean {
   return compact;
 }
 
+/** Addresses of the pages: 1 canvas and the list of all. */
+const CANVAS = "t";
+const LIST = "all";
 /** `<thread>` or `<thread>/<card>,<card>`: the cards to bring into view. */
 const threadOf = (subPath: string) => decodeURIComponent(subPath.split("/")[0] ?? "");
 const cardsOf = (subPath: string) => decodeURIComponent(subPath.split("/")[1] ?? "").split(",").filter(Boolean);
@@ -138,6 +143,18 @@ function CanvasRoute({ subPath }: { subPath: string }) {
   return <CanvasPage key={threadId} threadId={threadId} host={host} show={show.length ? show : undefined} />;
 }
 
+function ListRoute() {
+  const client = useRpc<Contract>();
+  const navigate = useBbNavigate();
+  const compact = useCompact();
+  const { data, error, refetch } = experimental_useRpcQuery({ contract, method: "list", input: {} });
+  const load = useCallback((threadId: string, cards: Listed["covers"]) => client.call("cards", { threadId, cards }), [client]);
+  return (
+    <ListPage canvases={data} failed={error !== null} retry={() => void refetch()} compact={compact} look={look} load={load}
+      open={(threadId, card) => (compact ? navigate.toThread(threadId) : navigate.toPluginPanel(CANVAS, { subPath: card ? `${threadId}/${card}` : threadId }))} />
+  );
+}
+
 const useCounts = (threadIds: string[], enabled: boolean): Record<string, number> =>
   experimental_useRpcKeyedQuery({ contract, method: "counts", keys: threadIds, enabled: enabled && threadIds.length > 0 }).data ?? {};
 const cardsText = (n: number) => `${n} ${n === 1 ? "card" : "cards"}`;
@@ -160,9 +177,14 @@ function Head({ threadId, view }: { threadId: string; view: "chat" | "canvas" })
   if (compact) return title;
   return (
     <div className="canvas-mode-head">
+      {view === "canvas" ? (
+        <span className="ds canvas-mode-back">
+          <button type="button" className="ds-tab" title="All canvases" onClick={() => navigate.toPluginPanel(LIST)}><Icon name="ArrowLeft" className="ds-ic" />Canvases</button>
+        </span>
+      ) : null}
       <fieldset className="ds canvas-mode-switch" aria-label="Thread view">
         <button type="button" className="ds-tab" aria-pressed={view === "chat"} onClick={() => view === "chat" || navigate.toThread(threadId)}>Chat</button>
-        <button type="button" className="ds-tab" aria-pressed={view === "canvas"} title={count ? cardsText(count) : undefined} onClick={() => view === "canvas" || navigate.toPluginPanel("t", { subPath: threadId })}>
+        <button type="button" className="ds-tab" aria-pressed={view === "canvas"} title={count ? cardsText(count) : undefined} onClick={() => view === "canvas" || navigate.toPluginPanel(CANVAS, { subPath: threadId })}>
           Canvas{count ? <span className="canvas-mode-n">{count}</span> : null}
         </button>
       </fieldset>
@@ -194,7 +216,7 @@ function TurnCards({ message, turn }: { message: Message; turn: Turn }) {
   useEffect(() => { if (data) before.current = data; }, [data]);
   const contents = data ?? before.current;
   if (!last) return null;
-  return <ChatCards turn={turn} contents={contents} look={look} show={showHere ?? ((ids) => navigate.toPluginPanel("t", { subPath: `${threadId}/${ids.join(",")}` }))} />;
+  return <ChatCards turn={turn} contents={contents} look={look} show={showHere ?? ((ids) => navigate.toPluginPanel(CANVAS, { subPath: `${threadId}/${ids.join(",")}` }))} />;
 }
 function MessageCards({ message }: ExperimentalMessageMetadataProps) {
   const compact = useCompact();
@@ -207,10 +229,17 @@ function MessageCards({ message }: ExperimentalMessageMetadataProps) {
 export default definePluginApp((app) => {
   app.slots.experimental_messageMetadata({ id: "cards", component: MessageCards });
   app.slots.navPanel({
+    id: "canvases",
+    title: "Canvases",
+    icon: "canvas-mode/canvas",
+    path: LIST,
+    component: ListRoute,
+  });
+  app.slots.navPanel({
     id: "canvas",
     title: "Canvas",
     icon: "canvas-mode/canvas",
-    path: "t",
+    path: CANVAS,
     component: CanvasRoute,
     experimental_headerTitle: CanvasHead,
     experimental_hideFromNavigation: true,
@@ -232,6 +261,6 @@ export default definePluginApp((app) => {
     group: GROUPS.open,
     useData: useCompact,
     item: ({ thread, data: compact, navigate }) =>
-      compact ? null : { label: "Open canvas", icon: "canvas-mode/canvas", run: () => navigate.toPluginPanel("t", { subPath: thread.id }) },
+      compact ? null : { label: "Open canvas", icon: "canvas-mode/canvas", run: () => navigate.toPluginPanel(CANVAS, { subPath: thread.id }) },
   });
 });

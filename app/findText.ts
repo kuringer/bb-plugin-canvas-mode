@@ -58,6 +58,8 @@ function matcher(query: string): Matcher | null {
   const phrase = (loose: boolean) => new RegExp(words.map((w) => wordPattern(w, loose)).join(" +"), "g");
   return { phrase: phrase(false), loosePhrase: phrase(true), words: words.map((w) => new RegExp(wordPattern(w, true))) };
 }
+/** For the search of canvases: 1 test per word of the query, all of them for a folded text. */
+export const wordTests = (query: string) => matcher(query)?.words ?? [];
 const hasMarks = (s: string) => /[\u0300-\u036f]/.test(s);
 
 function phrasesIn(doc: Doc, part: Part, m: Matcher): Hit[] {

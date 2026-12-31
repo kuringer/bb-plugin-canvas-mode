@@ -1,7 +1,7 @@
 // The trash in the corner of the canvas: put back by button or by dragging out, empty for good after a question.
 import { type PointerEvent, useEffect, useRef, useState } from "react";
-import type { Trashed } from "../shared/model";
-import { nameOf, Thumb } from "./Content";
+import { nameOf, type Trashed } from "../shared/model";
+import { Thumb } from "./Content";
 import { cardCount } from "./Folder";
 import { useHost } from "./host";
 

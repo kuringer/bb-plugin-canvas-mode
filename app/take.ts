@@ -1,8 +1,7 @@
 // What a card gives when the user copies or downloads it: the source of its content, not a picture of the card.
 import { extOf, isFile } from "../shared/files";
-import type { Artifact, MediaContent, TableContent } from "../shared/model";
+import { type Artifact, type MediaContent, nameOf, type TableContent } from "../shared/model";
 import { withDoctype } from "../shared/sandbox";
-import { nameOf } from "./Content";
 
 const COPY: Partial<Record<Artifact["kind"], string>> = { page: "Copy HTML", text: "Copy text", note: "Copy text", table: "Copy table", chart: "Copy picture", image: "Copy picture" };
 const ENDING: Partial<Record<Artifact["kind"], string>> = { page: ".html", text: ".md", note: ".txt", table: ".csv", chart: ".png" };

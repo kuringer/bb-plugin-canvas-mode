@@ -2,8 +2,7 @@
 // them. Not edges of React Flow: those need handles inside every card and know nothing about cards in folders.
 import { useReactFlow, useViewportStore, ViewportPortal, type XYPosition } from "@xyflow/react";
 import { type CSSProperties, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
-import { type Box, clamp, LABEL_MAX } from "../shared/model";
-import { nameOf } from "./Content";
+import { type Box, clamp, LABEL_MAX, nameOf } from "../shared/model";
 import { useHost } from "./host";
 import { keyOf, type Path, pathOf, type Shown } from "./linkPath";
 import type { ArtifactNode } from "./nodes";

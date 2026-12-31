@@ -2,13 +2,14 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { delivery } from "./server/delivery";
 import { guideAgents, SIDE_CHAT } from "./server/guide";
+import { listOf } from "./server/list";
 import { registerMedia } from "./server/media";
 import { canvasContext, commentLine } from "./server/message";
 import { newsOf } from "./server/news";
 import { openStore } from "./server/store";
 import { registerTools } from "./server/tools";
 import { turnsOf } from "./server/turns";
-import { chatTag, contract } from "./shared/contract";
+import { chatTag, contract, LIST_TAG } from "./shared/contract";
 import { TITLE_MAX } from "./shared/model";
 
 /** bb refuses the message when a hook takes 10 seconds. */
@@ -33,13 +34,14 @@ export default function plugin(bb: BbPluginApi) {
       default: false,
     },
   });
-  const refreshChat = (threadId: string) => bb.rpc.experimental_invalidate([chatTag(threadId)]);
+  const refreshChat = (threadId: string) => bb.rpc.experimental_invalidate([chatTag(threadId), LIST_TAG]);
   const store = openStore(bb, (threadId) => {
     bb.realtime.publish("changed", { threadId });
     refreshChat(threadId);
   });
   const turns = turnsOf(bb, store);
   const news = newsOf(bb.storage.database());
+  const list = listOf(bb);
   const media = registerMedia(bb);
   store.clearAllWorking();
   const messages = delivery(bb, store);
@@ -58,6 +60,7 @@ export default function plugin(bb: BbPluginApi) {
       return store.snapshot(threadId, known);
     },
     canvas: ({ threadId, known }) => store.snapshot(threadId, known),
+    list,
     counts: ({ keys }) => Object.fromEntries(keys.map((id) => [id, store.count(id)])),
     turns: ({ threadId }) => turns.list(threadId),
     cards: ({ threadId, cards }) => store.cards(threadId, cards.map((c) => c.id)),
@@ -185,6 +188,10 @@ export default function plugin(bb: BbPluginApi) {
   for (const id of store.pendingThreads()) messages.reconcile(id).catch((e) => bb.log.warn(`canvas-mode: comments of ${id} wait for the next look: ${e}`));
   bb.events.on("thread.idle", turnEnded(false));
   bb.events.on("thread.failed", turnEnded(true));
+  // The list shows which threads are in the archive.
+  const refreshList = () => bb.rpc.experimental_invalidate([LIST_TAG]);
+  bb.events.on("thread.archived", refreshList);
+  bb.events.on("thread.unarchived", refreshList);
   bb.events.on("thread.deleted", async ({ thread }) => {
     turns.forget(thread.id);
     news.forget(thread.id);

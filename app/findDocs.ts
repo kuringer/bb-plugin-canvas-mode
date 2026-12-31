@@ -1,9 +1,8 @@
 // What the search knows about every card and arrow: its text as the user reads it. Cards that are drawn give the text of the
 // screen, the others the text of their content. Never the source of a page or the signs of Markdown.
 import type { Annotation } from "../shared/comments";
-import type { Artifact, ChartContent, Link, TableContent } from "../shared/model";
+import { type Artifact, type ChartContent, type Link, nameOf, type TableContent } from "../shared/model";
 import { CELL, LINE, pageText } from "../shared/pageText";
-import { nameOf } from "./Content";
 import { type Doc, fold, type Part } from "./findText";
 import { keyOf } from "./linkPath";
 import { readingOrder } from "./tidy";

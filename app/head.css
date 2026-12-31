@@ -5,6 +5,8 @@
 .canvas-mode-head > .canvas-mode-title { font-size: 13px; line-height: 20px; }
 /* .ds twice: other plugins bring their own .ds rules, and the last one loaded would win. */
 /* In the desktop app the header drags the window and would swallow the clicks. */
+.ds.canvas-mode-back { position: relative; z-index: 50; -webkit-app-region: no-drag; app-region: no-drag; flex: none; background: none; font-size: var(--ds-fs-head); }
+.ds.canvas-mode-back .ds-tab { display: flex; align-items: center; gap: 5px; height: 26px; }
 .ds.canvas-mode-switch { position: relative; z-index: 50; -webkit-app-region: no-drag; app-region: no-drag; display: flex; flex: none; gap: 2px; margin: 0; padding: 2px; border: 0; border-radius: var(--ds-r-col); background: var(--ds-sec); font-size: var(--ds-fs-head); }
 .ds.canvas-mode-switch .ds-tab { height: 26px; }
 .canvas-mode-n { padding: 0 6px; border-radius: 9px; background: var(--ds-violet-bg); color: var(--ds-violet); font-size: var(--ds-fs-kbd); line-height: 17px; font-variant-numeric: tabular-nums; }

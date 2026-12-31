@@ -76,6 +76,12 @@ export type Turn = { after: number; until: number | null; cards: { id: string; r
 /** A deleted card. A folder lies in the trash together with what was in it. */
 export type Trashed = { artifact: Artifact; /** Cards inside a folder. */ count: number; /** Name of the folder it goes back to. */ from: string | null };
 
+/** How to call a card in a list: a note has no title of its own, its first words are the name. */
+export const nameOf = (a: Pick<Artifact, "kind" | "title" | "content">) => (a.kind === "note" ? a.content.trimStart().split("\n", 1)[0]?.slice(0, 40) || "Note" : a.title);
+
+/** The canvas of 1 thread on the page with all of them. `covers` = the cards to show as its picture. */
+export type Listed = { threadId: string; /** null = bb has no such thread. */ title: string | null; archived: boolean; at: number; cards: { id: string; name: string }[]; covers: { id: string; rev: number }[] };
+
 /** Title bar of a card; the content gets the rest of the height. */
 export const HEAD_H = 36;
 export const MIN_W = 140;

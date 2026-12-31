@@ -16,13 +16,15 @@ In the chat, small pictures above each reply show the cards it made or changed. 
 
 ## Move around
 
-Choose Hand (`H`) to drag the canvas even over a card. Slide two fingers or turn the wheel to pan in any tool. With a mouse, `Shift` + wheel moves sideways. Pinch or use `Cmd/Ctrl` + wheel to zoom at the pointer. To scroll inside a text or table, select just that card first.
+Choose Hand (`H`) to drag the canvas even over a card. Slide two fingers or turn the wheel to pan. With a mouse, `Shift` + wheel moves sideways. Pinch or use `Cmd/Ctrl` + wheel to zoom at the pointer. To scroll inside a text or table, select just that card first.
 
 When you come back to a canvas, it opens where you left it, also in a folder or in the full view of a card. A setting shows the whole canvas instead.
 
+**Canvases** in the sidebar lists all of them, also of archived threads.
+
 ## Find a text
 
-Press `Cmd/Ctrl+F` and write a part of a word, with or without accents. The canvas goes to the exact place, also inside a long page or a folder. `Esc` takes you back.
+Press `Cmd/Ctrl+F` and write a part of a word. The canvas goes right to it, also in a page or a folder.
 
 ## Focus on one card
 

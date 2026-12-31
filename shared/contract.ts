@@ -2,7 +2,7 @@
 import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { COMMENT_COUNT, commentSchema, draftSchema } from "./comments";
-import { KINDS, LABEL_MAX, type News, NOTE_MAX, type Snapshot, TITLE_MAX, type Trashed, type Turn, type Version } from "./model";
+import { KINDS, LABEL_MAX, type Listed, type News, NOTE_MAX, type Snapshot, TITLE_MAX, type Trashed, type Turn, type Version } from "./model";
 
 const threadId = z.string().min(1).max(64);
 /** Cards in 1 call: "Select all" and "Empty trash" send everything at once. */
@@ -30,6 +30,13 @@ const news = z.object({ at, state: z.enum(["new", "changed", "seen"]) }) satisfi
 const trashed = z.object({ artifact, count: z.number(), from: z.string().nullable() }) satisfies z.ZodType<Trashed>;
 
 const turn = z.object({ after: z.number(), until: z.number().nullable(), cards: z.array(z.object({ id: z.string(), rev: z.number(), title: z.string(), isNew: z.boolean() })) }) satisfies z.ZodType<Turn>;
+const listed = z.object({
+  threadId: z.string(), /** null = bb has no such thread. */ title: z.string().nullable(), archived: z.boolean(), at,
+  cards: z.array(z.object({ id: z.string(), name: z.string() })), covers: z.array(z.object({ id: z.string(), rev: z.number() })),
+}) satisfies z.ZodType<Listed>;
+
+/** The page with all canvases reads them again. */
+export const LIST_TAG = "list";
 /** The chat reads the canvas of a thread again when it changes or a turn ends. */
 export const chatTag = (thread: string) => `chat:${thread}`;
 
@@ -37,6 +44,8 @@ export const contract = defineRpcContract({
   /** The user opened the canvas: like `canvas`, but first compares the waiting messages with bb. */
   open: { input: canvas, output: snapshot },
   canvas: { input: canvas, output: snapshot },
+  /** Every canvas with a card on it, the last changed first. Without contents: `covers` = the cards to show, for `cards`. */
+  list: { input: z.object({}), output: z.array(listed), tags: () => [LIST_TAG] },
   /** For the switch in the header and the thread list: how many cards each thread has. */
   counts: { input: z.object({ keys: z.array(threadId).max(MANY) }), output: z.record(z.string(), z.number()), keyTags: (thread) => [chatTag(thread)] },
   /** For the chat: what each turn made or changed. */
