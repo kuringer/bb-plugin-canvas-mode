@@ -81,6 +81,12 @@ it("takes the last change of an old canvas from its cards, also from the deleted
     VALUES (?, ?, 'text', 'Card', '', 'agent', 'agent', 0, 0, 9, 9, 1, ?, ?)`);
   add.run(T, "a", 5, null);
   add.run(T, "b", 3, 8);
+  // Put back to the version from 2: the agent did it at 40, the version it replaced is from 30.
+  db.prepare("INSERT INTO canvases (thread_id) VALUES ('back'), ('kept')").run();
+  add.run("back", "c", 2, null);
+  db.prepare("UPDATE artifacts SET changes = '[30,40]' WHERE id = 'c'").run();
+  add.run("kept", "d", 2, null);
+  db.prepare("INSERT INTO versions (artifact_id, n, written_by, at, content) VALUES ('d', 2, 'user', 30, '')").run();
   openStore(bb, () => {});
-  expect(db.prepare("SELECT thread_id, changed_at FROM canvases ORDER BY changed_at").all()).toEqual([{ thread_id: "empty", changed_at: 0 }, { thread_id: T, changed_at: 8 }]);
+  expect(db.prepare("SELECT thread_id, changed_at FROM canvases ORDER BY changed_at").all()).toEqual([{ thread_id: "empty", changed_at: 0 }, { thread_id: T, changed_at: 8 }, { thread_id: "kept", changed_at: 30 }, { thread_id: "back", changed_at: 40 }]);
 });

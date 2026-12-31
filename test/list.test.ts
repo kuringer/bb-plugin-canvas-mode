@@ -128,6 +128,8 @@ it("is read again after a change, a move to the archive and back", async () => {
   expect(await news(() => card(h, "A"))).toBe(true);
   // A turn elsewhere is no news for the list.
   expect(await news(() => h.idle("thr_other"))).toBe(false);
+  // bb may give the thread a name during a turn.
+  expect(await news(() => h.idle(T))).toBe(true);
   for (const event of ["thread.archived", "thread.unarchived", "thread.deleted"] as const) {
     expect(await news(() => h.harness.behavior.emitThreadEvent(event, { thread: { id: T } } as never))).toBe(true);
   }

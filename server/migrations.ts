@@ -75,7 +75,12 @@ export const MIGRATIONS = [
   "CREATE TABLE seen (thread_id TEXT NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (thread_id, id))",
   // When somebody last changed the cards, for the list of canvases. Comments, turns and a mere look do not count.
   "ALTER TABLE canvases ADD COLUMN changed_at INTEGER NOT NULL DEFAULT 0",
-  "UPDATE canvases SET changed_at = coalesce((SELECT max(max(updated_at, coalesce(deleted_at, 0))) FROM artifacts a WHERE a.thread_id = canvases.thread_id), 0)",
+  // A card put back to an older version has the time of that version, the others tell when it was rewritten.
+  `UPDATE canvases SET changed_at = coalesce((SELECT max(at) FROM (
+      SELECT max(updated_at, coalesce(deleted_at, 0)) AS at FROM artifacts a WHERE a.thread_id = canvases.thread_id
+      UNION ALL SELECT v.at FROM versions v JOIN artifacts a ON a.id = v.artifact_id WHERE a.thread_id = canvases.thread_id
+      UNION ALL SELECT c.value FROM artifacts a, json_each(a.changes) c WHERE a.thread_id = canvases.thread_id
+    )), 0)`,
   `CREATE TRIGGER canvas_got_card AFTER INSERT ON artifacts BEGIN
     UPDATE canvases SET changed_at = ${NOW} WHERE thread_id = new.thread_id;
   END`,

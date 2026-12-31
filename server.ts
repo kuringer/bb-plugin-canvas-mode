@@ -185,6 +185,8 @@ export default function plugin(bb: BbPluginApi) {
     await messages.reconcile(thread.id);
     // What comes next belongs to another reply.
     refreshChat(thread.id);
+    // bb may have named the thread meanwhile, it has no event for that.
+    if (store.count(thread.id)) refreshList();
   };
   // The turns went on without the plugin while it was loading.
   for (const id of store.pendingThreads()) messages.reconcile(id).catch((e) => bb.log.warn(`canvas-mode: comments of ${id} wait for the next look: ${e}`));
