@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ticksFor } from "../app/Chart";
 import { mergeNodes } from "../app/nodes";
 import { type Artifact, GAP, overlaps, placeFree } from "../shared/model";
-import { CSP, sandboxDoc } from "../shared/sandbox";
+import { CSP, drawnDoc, drawsItself, sandboxDoc, stillDoc } from "../shared/sandbox";
 
 const art = (id: string, over: Partial<Artifact> = {}): Artifact => ({ id, kind: "text", title: id, parent: null, content: "a", rev: 1, n: 1, kept: 0, x: 0, y: 0, w: 300, h: 200, placedBy: "agent", createdBy: "agent", writtenBy: "agent", ...over });
 const snap = (...artifacts: Artifact[]) => ({ version: 1, artifacts, links: [], working: [], comments: [], trashed: 0 });
@@ -56,6 +56,15 @@ it("rows of comments without a doctype (WordPress export) do not freeze the canv
   const at = performance.now();
   expect(sandboxDoc(page)).toContain("wp:paragraph");
   expect(performance.now() - at).toBeLessThan(500);
+});
+
+it("a preview runs scripts only of a page that draws itself, and never without the shut network", () => {
+  expect(drawsItself("<h1>script</h1>")).toBe(false);
+  expect(drawsItself("<SCRIPT>draw()</SCRIPT>")).toBe(true);
+  expect(drawsItself("<style>@keyframes in{}</style>")).toBe(true);
+  expect(stillDoc("<p>")).toContain('<iframe sandbox="" ');
+  expect(drawnDoc("<p>")).toContain('<iframe sandbox="allow-scripts" ');
+  expect(drawnDoc("<p>")).toContain(CSP);
 });
 
 it("sandboxDoc cannot be escaped by the page and keeps the network shut", () => {

@@ -1,7 +1,7 @@
 // Content of a card by kind: on the canvas, in the full view and as a small still picture (folder, trash, card in the hand).
 import { memo, useEffect, useMemo, useRef } from "react";
 import { type Artifact, type ChartContent, HEAD_H, type MediaContent, type TableContent } from "../shared/model";
-import { sandboxDoc, stillDoc } from "../shared/sandbox";
+import { drawnDoc, drawsItself, sandboxDoc, stillDoc } from "../shared/sandbox";
 import { AudioPlayer, AudioStill } from "./Audio";
 import { Chart } from "./Chart";
 import { useLook } from "./host";
@@ -84,20 +84,21 @@ export const Body = memo(function Body({ artifact, width, height, active = false
   return <div className="p-scroll">{artifact.kind === "table" ? <Table table={json as TableContent} /> : <div className="p-text"><Markdown content={artifact.content} /></div>}</div>;
 });
 
-/** A still picture `w` x `h` px of a card: its top, scaled to the width. */
-export const Thumb = memo(function Thumb({ artifact, w, h }: { artifact: Artifact; w: number; h: number }) {
+/** A still picture `w` x `h` px of a card: its top, made smaller to the width, never larger. `drawn` = also what the scripts of a page draw. */
+export const Thumb = memo(function Thumb({ artifact, w, h, drawn = false }: { artifact: Artifact; w: number; h: number; drawn?: boolean }) {
   const { Icon } = useLook();
   const { kind } = artifact;
-  const still = useMemo(() => (kind === "page" ? stillDoc(artifact.content) : ""), [kind, artifact.content]);
+  const draws = drawn && kind === "page" && drawsItself(artifact.content);
+  const still = useMemo(() => (kind === "page" ? (draws ? drawnDoc : stillDoc)(artifact.content) : ""), [kind, draws, artifact.content]);
   if (kind === "folder") return <div className="p-thumb p-thumb-folder" style={{ width: w, height: h }}><Icon name="canvas-mode/folder" className="ds-ic" /></div>;
   if (kind === "audio") return <div className="p-thumb" data-kind={kind} style={{ width: w, height: h }} aria-hidden inert><AudioStill /></div>;
-  const scale = w / artifact.w;
-  const size = { width: artifact.w, height: Math.max(artifact.h - HEAD_H, h / scale) };
+  const scale = Math.min(1, w / artifact.w);
+  const size = { width: w / scale, height: Math.max(artifact.h - HEAD_H, h / scale) };
   return (
     <div className="p-thumb" data-kind={kind} style={{ width: w, height: h }} aria-hidden inert>
       <div style={{ ...size, transform: `scale(${scale})` }}>
         {kind === "note" ? <div className="p-thumb-note">{artifact.content}</div>
-          : kind === "page" ? <iframe className="p-frame" title={artifact.title} tabIndex={-1} sandbox="" srcDoc={still} />
+          : kind === "page" ? <iframe className="p-frame" title={artifact.title} tabIndex={-1} sandbox={draws ? "allow-scripts" : ""} srcDoc={still} />
           : kind === "video" ? <VideoStill file={(JSON.parse(artifact.content) as MediaContent).file} />
           : <Body artifact={artifact} {...size} />}
       </div>

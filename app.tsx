@@ -28,6 +28,7 @@ import {
 import { type ComponentProps, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { inRow } from "./app/chatRow";
 import { type ComposerProps, type Host, type Look, type SendRequest, ShowContext } from "./app/host";
+import { forget } from "./app/listPlace";
 import { type Contract, contract } from "./shared/contract";
 import type { Listed, Turn } from "./shared/model";
 import "./app/bb-ds.css";
@@ -92,6 +93,7 @@ function CanvasRoute({ subPath }: { subPath: string }) {
   const sdk = useSdk();
   const navigate = useBbNavigate();
   const compact = useCompact();
+  useEffect(() => forget, []);
   const settings = useSettings();
   const start = settings.isLoading && !settings.values ? null : settings.values?.start === "whole" ? "whole" : "last";
   const navigation = settings.values?.navigation === true;

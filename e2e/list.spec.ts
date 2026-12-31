@@ -146,6 +146,73 @@ test("a picture far from the view does not keep the contents, near it they load 
   expect(asked.filter((t) => t === id)).toHaveLength(2);
 });
 
+const inView = (page: Page) => page.evaluate(() => {
+  const view = document.querySelector(".p-list")?.getBoundingClientRect();
+  const seen = [...document.querySelectorAll(".p-list-pic")].filter((el) => { const r = el.getBoundingClientRect(); return view && r.bottom > view.top && r.top < view.bottom; });
+  return { tiles: seen.length, empty: seen.filter((el) => !el.querySelector(".p-thumb")).length };
+});
+
+test("fast there and back leaves no empty place in view", async ({ page }) => {
+  await open(page, Array.from({ length: 40 }, (_, i) => ({ title: `Thread ${i}`, cards: [text("Plan")] })));
+  await expect.poll(() => inView(page)).toMatchObject({ empty: 0 });
+  await page.locator(".p-list").evaluate(async (el) => {
+    const frame = () => new Promise(requestAnimationFrame);
+    for (let i = 0; i < 9; i++) {
+      el.scrollTo(0, i % 2 ? 0 : 5000);
+      await frame();
+      const end = performance.now() + 25;
+      while (performance.now() < end);
+    }
+    el.scrollTo(0, 0);
+  });
+  await page.waitForTimeout(800);
+  const now = await inView(page);
+  expect(now.tiles).toBeGreaterThan(3);
+  expect(now.empty).toBe(0);
+});
+
+test("a page that draws itself has a picture, which then stands still", async ({ page }) => {
+  const html = "<body><script>let n = 0; const go = () => { document.body.textContent = 'Drawn ' + ++n; requestAnimationFrame(go); }; requestAnimationFrame(go); setInterval(() => { document.title = String(++n); }, 5);</script>";
+  await open(page, [{ title: "Game", cards: [{ name: "Game", html, w: 600, h: 400, x: 0, y: 0 }] }]);
+  const thumb = tiles(page).first().locator(".p-thumb");
+  await expect(thumb).toHaveCSS("opacity", "1");
+  const drawn = thumb.frameLocator("iframe").frameLocator("iframe").locator("body");
+  await expect(drawn).toContainText("Drawn");
+  await page.waitForTimeout(2000);
+  const last = await drawn.textContent();
+  await page.waitForTimeout(400);
+  expect(await drawn.textContent()).toBe(last);
+});
+
+test("a canvas changed meanwhile keeps its place, a new one comes first, the user stays where he is", async ({ page }) => {
+  await open(page, [{ title: "One", cards: [text("A")] }, { title: "Two", cards: [text("B")] }]);
+  await expect(names(page)).toHaveText(["Two", "One"]);
+  const one = tiles(page).nth(1);
+  const id = (await one.getAttribute("data-thread")) ?? "";
+  const post = (path: string, threadId: string, input: object) => page.request.post(`/api/${path}`, { data: { threadId, input } });
+  await post("tool/canvas_mode_create", id, text("C", 400));
+  await post("thread", id.replace(/_0$/, "_9"), { title: "Three" });
+  await post("tool/canvas_mode_create", id.replace(/_0$/, "_9"), text("D"));
+  await one.getByRole("button").focus();
+  await page.evaluate(() => window.dispatchEvent(new Event("reread")));
+  await expect(names(page)).toHaveText(["Three", "Two", "One"]);
+  await expect(tiles(page).nth(2)).toContainText("2 cards");
+  const root = page.locator("#root");
+  const field = search(page);
+  await root.evaluate((el) => { el.style.display = "none"; });
+  await page.waitForTimeout(100);
+  await root.evaluate((el) => { el.style.display = ""; });
+  await expect(field).toBeVisible();
+  await page.waitForTimeout(100);
+  await expect(field).not.toBeFocused();
+});
+
+test("a picture that failed once loads again by itself", async ({ page }) => {
+  await page.route("**/api/rpc/cards", (route) => route.fulfill({ status: 500, body: "{}" }), { times: 1 });
+  await open(page, [{ title: "Newsletter", cards: [text("Intro")] }]);
+  await expect(tiles(page).first().locator(".p-thumb")).toHaveCount(1);
+});
+
 test("a picture that does not load leaves an empty place, the canvas opens", async ({ page }) => {
   await page.route("**/api/rpc/cards", (route) => route.fulfill({ status: 500, body: "{}" }));
   await open(page, [{ title: "Newsletter", cards: [text("Intro")] }]);

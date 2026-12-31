@@ -123,6 +123,11 @@ function List({ phone }: { phone: boolean }) {
     clientOf(address).call("list", {}).then((all) => setCanvases(all.filter((c) => c.threadId.startsWith(address))), () => setFailed(true));
   }, []);
   useEffect(read, [read]);
+  /** The event "reread" = bb reads the list again after a change. */
+  useEffect(() => {
+    window.addEventListener("reread", read);
+    return () => window.removeEventListener("reread", read);
+  }, [read]);
   if (at && phone) return <p>Chat of {at.threadId}</p>;
   if (at) return <><button type="button" style={{ position: "fixed", zIndex: 9, right: 0 }} onClick={() => setAt(undefined)}>Canvases</button><App threadId={at.threadId} cards={at.card ? [at.card] : undefined} /></>;
   return <ListPage canvases={canvases} failed={failed} retry={read} compact={phone} look={look} load={load} open={(threadId, card) => setAt({ threadId, card })} />;

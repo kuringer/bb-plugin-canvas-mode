@@ -6,6 +6,7 @@ import { PAGE_FIND } from "./pageFind";
 import { PAGE_FOCUS } from "./pageFocus";
 import { PAGE_PROBE } from "./pageProbe";
 import { PAGE_REACH } from "./pageReach";
+import { NO_BARS, PAGE_STILL } from "./pageStill";
 
 const SANDBOX = "allow-scripts";
 export const CSP = [
@@ -38,7 +39,10 @@ const DOCTYPE = /^(?:\s|<!--(?:(?!-->)[\s\S])*-->)*<!doctype[^>]*>/i;
 export const withDoctype = (page: string) => (DOCTYPE.test(page) ? page : `<!doctype html>\n${page}`);
 
 /** The same page as a still picture: no scripts at all. For small previews. */
-export const stillDoc = (page: string) => wrap(page, "");
+export const stillDoc = (page: string) => wrap(page, "", NO_BARS);
+/** A picture of a page that draws itself or moves: it runs for a moment, then stands. */
+export const drawnDoc = (page: string) => wrap(page, SANDBOX, NO_BARS + PAGE_FOCUS + PAGE_STILL);
+export const drawsItself = (page: string) => /<script\b|@keyframes/i.test(page);
 /** `full` = the page fills the full view, a window of another size than the card it was made for. */
 export const sandboxDoc = (page: string, full = false) => wrap(page, SANDBOX, PAGE_FIND + PAGE_FOCUS + (full ? PAGE_REACH : ""));
 
