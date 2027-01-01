@@ -50,6 +50,7 @@ bb plugin install git:https://github.com/kuringer/bb-plugin-canvas-mode
 | Jump in a sound | click or drag on the waveform, or focus it and use the arrow keys |
 | Comment on a sound | press `C` to pause, then click a time on the waveform or click beside it for the paused time |
 | See the canvases of all threads | **Canvases** in the sidebar, or the arrow in front of the title of a canvas |
+| Go on with the canvas of another thread | **Use the canvas of another thread…** on an empty canvas, or right-click the empty canvas. See [Share a canvas](#share-a-canvas) |
 | Find a text | `Cmd+F` (`Ctrl+F` on Windows and Linux) or the **Find** button, then write a part of it. `Up` and `Down` go through the places and the canvas moves along, `Enter` stays, `Esc` takes you back |
 | Pan | Hand (`H`): drag anywhere, even on a card. In any tool, slide two fingers, turn the wheel, or drag with the middle button or `Space` held down |
 | Pan sideways with a mouse | `Shift` + wheel |
@@ -68,6 +69,19 @@ The search reads names, texts, tables, notes, the words in pages, labels of char
 **Canvases** in the sidebar shows every thread that has a card, the last changed first. Threads in the archive stay there, with a label: a click opens the canvas and the thread stays archived. The search takes names of threads and cards, and a click on a found card opens the canvas right at it.
 
 An arrow follows its cards. When a card lies in a folder, the canvas shows a dashed arrow to the folder. An arrow between two cards of one folder is seen only in the folder. The agent sees the arrows, and can draw and remove them.
+
+## Share a canvas
+
+Work often goes on in a new thread. Two or more threads can have 1 canvas: each sees and changes the same cards, and so do their agents.
+
+- **In a new thread**, name the old one in the first message (`@` and its name, or its id). A line over the message box offers **Share its canvas**. The new thread then starts on that canvas.
+- **On an empty canvas**, a button offers the canvas of the thread the first message names, or a list of all.
+- **On a canvas with cards**, right-click the empty space. Your cards move to the other canvas, below what is there, with their arrows, folders, versions and trash. Sharing itself has no undo.
+- A script or an agent that starts a thread puts the line `@canvas:<thread id>` into its first message.
+
+**Shared with …** at the top of the canvas says who else is there. **Stop sharing here** gives this thread an empty canvas; all cards stay with the others.
+
+An archived thread keeps its canvas and you can share it. When bb deletes a thread, a shared canvas stays as long as another thread has it. Each agent hears what you did on the canvas since its own last message, not what the other agent did: it looks when it needs to. Comments stay with the thread where you wrote them. When two agents change the same card, the second one must read it again first, nothing is overwritten.
 
 ## Settings
 
