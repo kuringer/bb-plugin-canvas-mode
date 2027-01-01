@@ -24,8 +24,8 @@ export const PAGE_STILL = `<script>(()=>{
       if (a.playState !== "running") continue;
       a.pause();
       // An entrance stands just before its end, an endless one where it is. At the end the page would hear of it and go on.
-      const end = a.effect?.getComputedTiming().endTime;
-      if (end < Infinity) a.currentTime = end - 0.01;
+      const end = a.playbackRate < 0 ? 0 : a.effect?.getComputedTiming().endTime;
+      if (end < Infinity) a.currentTime = Math.abs(end - 0.01);
     }
   };
   const draw = () => {
@@ -38,7 +38,8 @@ export const PAGE_STILL = `<script>(()=>{
   window.setTimeout = later(timeout);
   window.setInterval = (run, ...more) => {
     const id = interval(typeof run !== "function" ? run : (...args) => { if (!stopped()) run(...args); }, ...more);
-    repeated.set(id, run);
+    repeated.set(id, typeof run === "function" && (() => run(...more.slice(1))));
+    if (stopped()) clear(id);
     return id;
   };
   // Both clear both kinds.
@@ -49,6 +50,6 @@ export const PAGE_STILL = `<script>(()=>{
     if (until === Infinity) return;
     const asleep = stopped();
     draw();
-    if (asleep) for (const run of repeated.values()) if (typeof run === "function") frame(() => run());
+    if (asleep) for (const run of repeated.values()) if (run) frame(run);
   });
 })();</script>`;

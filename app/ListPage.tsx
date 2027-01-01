@@ -201,6 +201,19 @@ function Cover({ canvas, width, scroller, load }: CoverProps) {
 /** A page, an image or a video shows only when it is there, not as a white or black box before. */
 const ready = (e: React.SyntheticEvent) => (e.target as Element).closest(".p-thumb")?.setAttribute("data-ready", "");
 
+/** The file of an image or a video that did not come is asked for again, the same as the cards. */
+function Picture({ card, w, h }: { card: Artifact; w: number; h: number }) {
+  const [tries, setTries] = useState(0);
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const again = () => {
+    if (tries >= RETRIES || (card.kind !== "image" && card.kind !== "video")) return;
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setTries(tries + 1), 1000 * 2 ** tries);
+  };
+  return <span style={{ display: "contents" }} onErrorCapture={again}><Thumb key={tries} artifact={card} w={w} h={h} cover /></span>;
+}
+
 /** Up to 3 cards, the first one big. A component of its own: React keeps the last state of a living one, here megabytes. */
 function Pictures({ canvas: { threadId, covers }, width, height, load }: Pick<CoverProps, "canvas" | "width" | "load"> & { height: number }) {
   const [cards, setCards] = useState<Artifact[]>();
@@ -222,5 +235,5 @@ function Pictures({ canvas: { threadId, covers }, width, height, load }: Pick<Co
   if (!cards) return null;
   const big = covers.length > 1 ? Math.round(width * 0.62) : width;
   const small = covers.length > 2 ? Math.floor((height - SEAM) / 2) : height;
-  return cards.map((card, i) => <Thumb key={`${card.id}:${card.rev}`} artifact={card} w={i ? width - big - SEAM : big} h={i ? small : height} cover />);
+  return cards.map((card, i) => <Picture key={`${card.id}:${card.rev}`} card={card} w={i ? width - big - SEAM : big} h={i ? small : height} />);
 }

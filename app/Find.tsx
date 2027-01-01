@@ -73,8 +73,8 @@ export function Find({ finder, snapshot, folder, nodes, root, dock, handsOn, goT
   }, []);
   /** The last Enter. Any later choice takes its place. */
   const wish = useRef(0);
-  /** Enter came before the cards were read. */
-  const early = useRef(false);
+  /** Keys that came before the results of the last letter: they belong to those, never to the old ones. `all` = nothing was found yet, so the first place is known only when every card is read. */
+  const pending = useRef<{ by: number; stay: boolean; all: boolean } | null>(null);
   const cards = useMemo(() => new Map(snapshot?.artifacts.map((a) => [a.id, a])), [snapshot]);
 
   /** The part of the canvas that nothing covers. */
@@ -136,7 +136,7 @@ export function Find({ finder, snapshot, folder, nodes, root, dock, handsOn, goT
   }, [flow, placeOfHit, handsOn, area, goTo]);
 
   const choose = useCallback((hit: Hit) => {
-    early.current = false;
+    pending.current = null;
     wish.current++;
     later(null);
     setNow(hit);
@@ -144,6 +144,11 @@ export function Find({ finder, snapshot, folder, nodes, root, dock, handsOn, goT
   }, [show, later]);
   const at = now ? hits.indexOf(now) : -1;
   const step = (by: 1 | -1) => {
+    if (asked !== query) {
+      pending.current ??= { by: 0, stay: false, all: false };
+      if (!pending.current.stay) pending.current.by += by;
+      return;
+    }
     const next = hits[at < 0 ? (by > 0 ? 0 : hits.length - 1) : (at + by + hits.length) % hits.length];
     if (next) choose(next);
   };
@@ -173,6 +178,8 @@ export function Find({ finder, snapshot, folder, nodes, root, dock, handsOn, goT
       }
     }
     flight.current++;
+    // An Enter still on its way to a place that is gone must not close the search.
+    wish.current++;
     setRing(null);
     const first = typed.current === null ? undefined : hits[0];
     setNow(first ?? null);
@@ -245,19 +252,27 @@ export function Find({ finder, snapshot, folder, nodes, root, dock, handsOn, goT
     finder.stay(goal.current && goal.current.until > performance.now() ? goal.current.view : undefined);
   };
   const stay = () => {
-    const known = asked === query;
-    // Faster than the list.
-    const hit = known ? now : search(docs, query, finder.from).hits[0];
-    if (hit) void stayAt(hit);
-    else if (known && hits.length) step(1);
-    else early.current = query.trim() !== "" && !(known && ready);
+    if (asked !== query) pending.current = { by: 0, all: false, ...pending.current, stay: true };
+    else if (now) void stayAt(now);
+    else if (hits.length) step(1);
+    else if (query.trim() && !ready) pending.current = { by: 0, stay: true, all: true };
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: only new results are a reason
   useEffect(() => {
-    if (!early.current || !ready || asked !== query) return;
-    early.current = false;
-    if (hits[0]) void stayAt(hits[0]);
-  }, [hits, ready, asked, query]);
+    const keys = pending.current;
+    if (!keys || asked !== query) return;
+    if (!hits.length) {
+      if (ready || !keys.stay) pending.current = null;
+      else keys.all = true;
+      return;
+    }
+    // The first place is marked in a moment.
+    if ((keys.all && !ready) || at < 0) return;
+    pending.current = null;
+    const hit = hits[(((at + keys.by) % hits.length) + hits.length) % hits.length] as Hit;
+    if (keys.stay) void stayAt(hit);
+    else choose(hit);
+  }, [hits, ready, asked, query, at]);
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.nativeEvent.isComposing) return;
     const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
@@ -303,7 +318,7 @@ export function Find({ finder, snapshot, folder, nodes, root, dock, handsOn, goT
               spellCheck={false}
               value={query}
               onChange={(e) => {
-                early.current = false;
+                pending.current = null;
                 wish.current++;
                 typed.current = e.target.value;
                 finder.query.current = e.target.value;

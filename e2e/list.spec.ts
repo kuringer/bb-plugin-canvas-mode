@@ -239,6 +239,15 @@ test("a picture that failed once loads again by itself", async ({ page }) => {
   await expect(tiles(page).first().locator(".p-thumb")).toHaveCount(1);
 });
 
+test("an image whose file failed once comes by itself", async ({ page }) => {
+  await page.route("**/api/media/**", (route) => route.abort("failed"), { times: 1 });
+  await open(page, [{ title: "Photos", cards: [{ name: "Photo", image: "/tmp/test.png", w: 400, h: 300, x: 0, y: 0 }] }]);
+  const thumb = tiles(page).first().locator(".p-thumb");
+  await expect(thumb).toHaveCSS("opacity", "0");
+  await expect(thumb).toHaveAttribute("data-ready", "");
+  await expect(thumb).toHaveCSS("opacity", "1");
+});
+
 test("a picture that does not load leaves an empty place, the canvas opens", async ({ page }) => {
   await page.route("**/api/rpc/cards", (route) => route.fulfill({ status: 500, body: "{}" }));
   await open(page, [{ title: "Newsletter", cards: [text("Intro")] }]);

@@ -317,3 +317,52 @@ for (const [was, title] of [["", "Enter at the moment the results are drawn stay
     await expect(card(page, "Kakao")).not.toBeInViewport();
   });
 }
+
+/** Presses the keys when the field already has the new words and the list still shows the old results. */
+async function pressBefore(page: Page, words: string, keys: string[]) {
+  await page.evaluate(([words, ...keys]) => {
+    const input = document.querySelector(".p-find input") as HTMLInputElement, status = document.querySelector(".p-find [role=status]") as Element;
+    new MutationObserver((_, seen) => {
+      if (input.value !== words || status.textContent) return;
+      seen.disconnect();
+      document.body.dataset.pressed = "";
+      for (const key of keys) input.dispatchEvent(new KeyboardEvent("keydown", { key, metaKey: key === "g", bubbles: true, cancelable: true }));
+    }).observe(status, { childList: true, subtree: true, characterData: true });
+  }, [words, ...keys]);
+  await field(page).fill(words);
+  await expect(page.locator("body")).toHaveAttribute("data-pressed", "");
+}
+
+test("Enter before the list follows the words goes to the new place, also in a page", async ({ page }) => {
+  await start(page, [{ ...text("Old", 0), text: "kakao" }, { name: "Target", html: "<p>smotana</p>", x: 6000, y: 0, w: 550, h: 350 }]);
+  await find(page, "kakao");
+  await waitRing(page);
+  await pressBefore(page, "smotana", ["Enter"]);
+  await expect(page.locator(".p-find")).toHaveCount(0);
+  await expect(pill(page)).toBeVisible();
+  await expect(card(page, "Target")).toBeInViewport({ ratio: 0.9 });
+});
+
+for (const [keys, place] of [[["ArrowDown"], "smotana 2"], [["ArrowUp"], "smotana 3"], [["g"], "smotana 2"], [["ArrowDown", "ArrowDown"], "smotana 3"]] as const) {
+  test(`${keys.join(" + ")} before the list follows the words moves in the new results`, async ({ page }) => {
+    await start(page, [...[1, 2].map((n) => ({ ...text(`Old ${n}`, n * 1000), text: `kakao ${n}` })), ...[1, 2, 3].map((n) => ({ ...text(`New ${n}`, 3000 + n * 1000), text: `smotana ${n}` }))]);
+    await find(page, "kakao");
+    await waitRing(page);
+    await page.evaluate(() => {
+      const list = document.querySelector("#canvas-find-list") as Element;
+      new MutationObserver(() => { if (list.querySelector("[aria-selected=true]")?.textContent?.includes("kakao 2")) document.body.dataset.stale = ""; }).observe(list, { subtree: true, childList: true, attributes: true });
+    });
+    await pressBefore(page, "smotana", [...keys]);
+    await expect(selection(page)).toContainText(place);
+    await expect(page.locator("body")).not.toHaveAttribute("data-stale");
+  });
+}
+
+test("ArrowDown and Enter before the list follows the words stay at the second place", async ({ page }) => {
+  await start(page, [{ ...text("Old", 0), text: "kakao" }, { ...text("New 1", 4000), text: "smotana 1" }, { ...text("New 2", 7000), text: "smotana 2" }]);
+  await find(page, "kakao");
+  await waitRing(page);
+  await pressBefore(page, "smotana", ["ArrowDown", "Enter"]);
+  await expect(page.locator(".p-find")).toHaveCount(0);
+  await expect(card(page, "New 2")).toBeInViewport({ ratio: 0.9 });
+});
