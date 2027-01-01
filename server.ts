@@ -113,7 +113,7 @@ export default function plugin(bb: BbPluginApi) {
     link: shown(({ threadId, links }) => store.links.put(threadId, links, "user")),
     unlink: shown(({ threadId, links }) => store.links.drop(threadId, links, "user")),
     shareable: ({ threadId }) => sharing.offers(threadId),
-    share: shown(({ threadId, withId, canvas }) => sharing.share(threadId, withId, canvas)),
+    share: shown(({ threadId, withId, ...seen }) => sharing.share(threadId, withId, seen)),
     leave: shown(({ threadId, canvas }) => store.leave(threadId, canvas)),
     trash: ({ threadId }) => store.folders.trash(threadId),
     async purge({ threadId, ids, known }) {

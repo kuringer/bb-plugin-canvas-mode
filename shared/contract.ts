@@ -84,7 +84,7 @@ export const contract = defineRpcContract({
   /** The canvases of other threads this one can join, the most likely first. */
   shareable: { input: z.object({ threadId }), output: z.array(shareable) },
   /** From now on the thread has the canvas of the thread `withId`. Its own cards go there too. */
-  share: { input: canvas.extend({ withId: threadId, canvas: z.string().optional() }), output: snapshot },
+  share: { input: canvas.extend({ withId: threadId, canvas: z.string().optional(), moves: z.boolean().optional() }), output: snapshot },
   /** The thread starts an empty canvas, the cards stay with the other threads. */
   leave: { input: canvas.extend({ canvas: z.string().optional() }), output: snapshot },
   trash: { input: z.object({ threadId }), output: z.array(trashed) },

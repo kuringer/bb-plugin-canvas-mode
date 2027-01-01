@@ -18,7 +18,7 @@ export function CanvasPage({ threadId, host, show }: { threadId: string; host: H
     const moved = (id: string) => { shown.current = id; setOwn(undefined); setCanvas(id); };
     return {
       threadId, choose: setOwn, moved, shown,
-      share: async (withId) => moved((await client.call("share", { threadId, withId, canvas: shown.current })).canvas),
+      share: async (withId, moves) => moved((await client.call("share", { threadId, withId, moves, canvas: shown.current })).canvas),
       leave: async () => moved((await client.call("leave", { threadId, canvas: shown.current })).canvas),
     };
   }, [client, threadId]);

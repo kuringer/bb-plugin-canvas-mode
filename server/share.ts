@@ -3,13 +3,14 @@ import type { BbPluginApi, MessageDispatchHookContext } from "@get-bb/plugin-sdk
 import type { Listed, Shareable } from "../shared/model";
 import { CanvasError } from "./db";
 import type { Store } from "./store";
+import type { Seen } from "./threads";
 
 type Blocks = MessageDispatchHookContext["input"]["blocks"];
 
 /** The pill in the message box and the line `@canvas:thr_…`, for an agent or a script that starts a thread. */
 export const PILL = "canvas";
 /** Alone on its line: words about it, a quote or an example in a block of code share nothing. */
-const CODE = /^[ \t]*(`{3,}|~{3,})[\s\S]*?(?:^[ \t]*\1|(?![\s\S]))/gm;
+const CODE = /^[ \t]*(`{3,}|~{3,})[\s\S]*?(?:^[ \t]*\1[`~]*[ \t]*$|(?![\s\S]))/gm;
 const LINE = new RegExp(`^@${PILL}:(thr_[a-z0-9]+)[ \\t]*$`, "m");
 const THREADS = /\bthr_[a-z0-9]+/g;
 
@@ -25,9 +26,9 @@ function asked(blocks: Blocks): string | undefined {
 }
 
 export function sharingOf(bb: BbPluginApi, store: Store, list: () => Promise<Listed[]>) {
-  function share(threadId: string, withId: string, canvas?: string) {
+  function share(threadId: string, withId: string, seen?: Seen) {
     if (!store.count(withId)) throw new CanvasError("There is nothing on that canvas.");
-    store.share(threadId, withId, canvas);
+    store.share(threadId, withId, seen);
   }
 
   bb.ui.registerMentionProvider({

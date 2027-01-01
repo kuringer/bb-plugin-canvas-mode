@@ -36,6 +36,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
   const live = (threadId: string) =>
     (db.prepare(`SELECT * FROM artifacts a WHERE thread_id = ? AND ${LIVE} ORDER BY created_at, rowid`).all(home(threadId)) as Row[]).map(toArtifact);
   const countLive = db.prepare(`SELECT count(*) AS n FROM artifacts a WHERE thread_id = ? AND kind != 'folder' AND ${LIVE}`);
+  const count = (threadId: string) => (countLive.get(home(threadId)) as { n: number }).n;
   const { row, gone, liveRow } = rowsOf(db, home);
   const surface = (threadId: string, parent: string | null) =>
     db.prepare(`SELECT id, x, y, w, h FROM artifacts a WHERE thread_id = ? AND parent IS ? AND ${LIVE}`).all(home(threadId), parent) as Footprint[];
@@ -93,7 +94,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
     if (selected.length || cards.length) setWorking(threadId, [...new Set([...selected, ...cards])]);
   };
 
-  const threads = threadsOf({ db, members, comments, versions, change, onChange });
+  const threads = threadsOf({ db, members, comments, versions, change, onChange, count });
   const session = sessionOf({ db, canvas, change });
   const links = linksOf({ db, home, together, liveRow, change });
   const forgetCard = (r: Row) => {
@@ -122,7 +123,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
   return {
     live,
     /** Cards on the canvas and in its folders; a folder is not a card. */
-    count: (threadId: string) => (countLive.get(home(threadId)) as { n: number }).n,
+    count,
     folders,
     links,
     home,

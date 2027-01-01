@@ -8,9 +8,13 @@ type Deps = {
   db: Db; members: Members; comments: Comments; versions: Versions;
   change(threadId: string, work: (version: number) => void): void;
   onChange(threadId: string): void;
+  count(threadId: string): number;
 };
 
-export function threadsOf({ db, members, comments, versions, change, onChange }: Deps) {
+/** What the page told the user: which canvas the thread has, and whether its cards go along. */
+export type Seen = { canvas?: string; moves?: boolean };
+
+export function threadsOf({ db, members, comments, versions, change, onChange, count }: Deps) {
   const forgotten = new Set<string>();
   /** The user decided about the canvas they saw. Another window may have given the thread another one since. */
   function check(threadId: string, canvas: string | undefined) {
@@ -21,15 +25,17 @@ export function threadsOf({ db, members, comments, versions, change, onChange }:
   return {
     gone: (threadId: string) => forgotten.has(threadId),
     /** From now on the thread has the canvas of `withId`. Its own cards go there too, unless others have them with it. */
-    share(threadId: string, withId: string, canvas?: string) {
+    share(threadId: string, withId: string, { canvas, moves }: Seen = {}) {
       if (members.home(threadId) === members.home(withId)) return;
       if (forgotten.has(threadId)) throw new CanvasError("The thread is deleted.");
       check(threadId, canvas);
       const left = members.others(threadId);
+      // The others may have left since the page said that the cards stay with them.
+      if (moves === false && !left.length && count(threadId)) throw new CanvasError("Your cards would move too. Close this and choose again.");
       change(withId, (v) => {
         members.join(threadId, withId, v);
-        // Comments on cards it had before can come back.
-        comments.checkLimit(threadId);
+        // Comments on cards a thread had before can come back.
+        for (const id of members.together(threadId)) comments.checkLimit(id);
       });
       for (const id of left) onChange(id);
     },
