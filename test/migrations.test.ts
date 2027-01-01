@@ -90,3 +90,23 @@ it("takes the last change of an old canvas from its cards, also from the deleted
   openStore(bb, () => {});
   expect(db.prepare("SELECT thread_id, changed_at FROM canvases ORDER BY changed_at").all()).toEqual([{ thread_id: "empty", changed_at: 0 }, { thread_id: T, changed_at: 8 }, { thread_id: "kept", changed_at: 30 }, { thread_id: "back", changed_at: 40 }]);
 });
+
+it("keeps what each agent knows of arrows and which thread made a card when canvases can be shared", () => {
+  const { bb, harness } = createFakePluginHost({ pluginId: "canvas-mode" });
+  onTestFinished(() => harness.lifecycle.dispose());
+  const db = bb.storage.database();
+  bb.storage.migrate(db, MIGRATIONS.slice(0, MIGRATIONS.findIndex((sql) => sql.startsWith("CREATE TABLE members "))));
+  db.prepare("INSERT INTO canvases (thread_id, enabled, version) VALUES (?, 1, 8)").run(T);
+  const add = db.prepare(`INSERT INTO artifacts (thread_id, id, kind, title, content, placed_by, created_by, x, y, w, h, created_at, updated_at, changes)
+    VALUES (?, ?, 'text', 'Card', 'Text', 'agent', 'agent', 0, 0, 220, 96, 1, 1, ?)`);
+  add.run(T, "a", "[5,9]");
+  add.run(T, "b", "[]");
+  db.prepare("INSERT INTO links (thread_id, from_id, to_id, label, made_by, user_seq, known) VALUES (?, 'a', 'b', 'then', 'user', 3, 'then')").run(T);
+  const store = openStore(bb, () => {});
+  expect(store.written(T).map(({ at, isNew, card }) => [card.id, at, isNew])).toEqual([["a", 1, true], ["b", 1, true], ["a", 5, false], ["a", 9, false]]);
+  expect(store.links.list(T)).toEqual([{ from: "a", to: "b", label: "then", madeBy: "user" }]);
+  // The agent knew the arrow: no news.
+  expect(store.userChanges(T).links).toEqual({ drawn: [], removed: [] });
+  store.links.put(T, [{ from: "a", to: "b", label: "after" }], "user");
+  expect(store.userChanges(T).links.drawn).toHaveLength(1);
+});

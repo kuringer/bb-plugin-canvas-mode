@@ -2,7 +2,7 @@
 import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { COMMENT_COUNT, commentSchema, draftSchema } from "./comments";
-import { KINDS, LABEL_MAX, type Listed, type News, NOTE_MAX, type Snapshot, TITLE_MAX, type Trashed, type Turn, type Version } from "./model";
+import { KINDS, LABEL_MAX, type Listed, type News, NOTE_MAX, type Shareable, type Snapshot, TITLE_MAX, type Trashed, type Turn, type Version } from "./model";
 
 const threadId = z.string().min(1).max(64);
 /** Cards in 1 call: "Select all" and "Empty trash" send everything at once. */
@@ -21,7 +21,7 @@ const receipt = z.object({ id: z.int().positive(), seq: z.int().positive() });
 const comments = z.array(z.int().positive()).max(COMMENT_COUNT);
 /** Every call that answers with the canvas. `known` = `<id>:<rev>` of the cards the page already has: their content stays home. */
 const canvas = z.object({ threadId, known: z.array(z.string().max(32)).optional() });
-const snapshot = z.object({ same: z.array(z.string()).optional(), comments: z.array(commentSchema).max(COMMENT_COUNT * 2), version: z.number(), artifacts: z.array(artifact), links: z.array(z.object({ from: z.string(), to: z.string(), label: z.string(), madeBy: actor })), working: z.array(z.string()), trashed: z.number() }) satisfies z.ZodType<Snapshot>;
+const snapshot = z.object({ same: z.array(z.string()).optional(), canvas: z.string(), others: z.array(z.string()).optional(), comments: z.array(commentSchema).max(COMMENT_COUNT * 2), version: z.number(), artifacts: z.array(artifact), links: z.array(z.object({ from: z.string(), to: z.string(), label: z.string(), madeBy: actor })), working: z.array(z.string()), trashed: z.number() }) satisfies z.ZodType<Snapshot>;
 const version = z.object({ version: z.number() });
 const at = z.number().finite();
 const cardId = z.string().min(1).max(12);
@@ -31,9 +31,11 @@ const trashed = z.object({ artifact, count: z.number(), from: z.string().nullabl
 
 const turn = z.object({ after: z.number(), until: z.number().nullable(), cards: z.array(z.object({ id: z.string(), rev: z.number(), title: z.string(), isNew: z.boolean() })) }) satisfies z.ZodType<Turn>;
 const listed = z.object({
-  threadId: z.string(), /** null = bb has no such thread. */ title: z.string().nullable(), archived: z.boolean(), at,
+  also: z.array(z.string()).optional(), threadId: z.string(), /** null = bb has no such thread. */ title: z.string().nullable(), archived: z.boolean(), at,
   cards: z.array(z.object({ id: z.string(), name: z.string() })), covers: z.array(z.object({ id: z.string(), rev: z.number() })),
 }) satisfies z.ZodType<Listed>;
+
+const shareable = z.object({ threadId: z.string(), title: z.string(), archived: z.boolean(), cards: z.number(), mentioned: z.boolean() }) satisfies z.ZodType<Shareable>;
 
 /** The page with all canvases reads them again. */
 export const LIST_TAG = "list";
@@ -79,6 +81,12 @@ export const contract = defineRpcContract({
   /** Draws an arrow or changes the words on it. */
   link: { input: canvas.extend({ links: z.array(z.object({ from: cardId, to: cardId, label: z.string().max(LABEL_MAX) })).max(MANY) }), output: snapshot },
   unlink: { input: canvas.extend({ links: z.array(z.object({ from: cardId, to: cardId })).max(MANY) }), output: snapshot },
+  /** The canvases of other threads this one can join, the most likely first. */
+  shareable: { input: z.object({ threadId }), output: z.array(shareable) },
+  /** From now on the thread has the canvas of the thread `withId`. Its own cards go there too. */
+  share: { input: canvas.extend({ withId: threadId }), output: snapshot },
+  /** The thread starts an empty canvas, the cards stay with the other threads. */
+  leave: { input: canvas, output: snapshot },
   trash: { input: z.object({ threadId }), output: z.array(trashed) },
   /** Deletes for good everything the user saw in the trash. `ids` back = with the cards of the folders. */
   purge: { input: canvas.extend({ ids }), output: z.object({ ids, snapshot }) },

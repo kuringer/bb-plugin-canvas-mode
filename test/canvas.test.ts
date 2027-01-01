@@ -261,7 +261,7 @@ it("a deleted thread leaves nothing behind", async () => {
   await h.tool("canvas_mode_create", { name: "O", image: "/tmp/a.png" });
   const { file } = JSON.parse((await h.only()).content) as { file: string };
   await h.harness.behavior.emitThreadEvent("thread.deleted", { thread: makeThreadResponse({ id: T }) });
-  expect(await h.canvas()).toEqual({ version: 0, trashed: 0, artifacts: [], links: [], working: [], comments: [] });
+  expect(await h.canvas()).toEqual({ canvas: T, version: 0, trashed: 0, artifacts: [], links: [], working: [], comments: [] });
   expect((await h.harness.behavior.fetchHttp("GET", `/media?f=${file}`)).status).toBe(404);
 });
 

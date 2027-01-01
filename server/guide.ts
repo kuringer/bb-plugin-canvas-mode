@@ -1,5 +1,6 @@
 // What the agent of a thread knows about its canvas: every thread gets the few tools that make cards, a thread with a canvas gets all.
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { PILL } from "./share";
 import type { Store } from "./store";
 
 const TOOLS = ["canvas_mode_read", "canvas_mode_create", "canvas_mode_update", "canvas_mode_move", "canvas_mode_link", "canvas_mode_reply", "canvas_mode_delete"];
@@ -29,10 +30,12 @@ const INSTRUCTIONS = [
   "- Do not repeat an artifact's content in the chat. Reply and write artifacts in the user's language. The canvas_mode_* tools never change project files.",
 ].join("\n");
 
+const SHARED = `This canvas is shared: other threads put cards on it too, and their cards and changes are on it. When the work builds on what is there, look first with canvas_mode_read. Change a card of another thread only when the task is about it. A line @${PILL}:<thread> in the first message means the user continues on the canvas of that thread.`;
+
 export function guideAgents(bb: BbPluginApi, store: Store) {
   bb.agents.configure((ctx) => {
     if (ctx.origin.pluginId === SIDE_CHAT) return { tools: [], skills: [] };
     if (!store.enabled(ctx.thread.id)) return { tools: CHAT_TOOLS, skills: [], instructions: CHAT_INSTRUCTIONS };
-    return { tools: TOOLS, skills: [], instructions: INSTRUCTIONS };
+    return { tools: TOOLS, skills: [], instructions: store.others(ctx.thread.id).length ? `${INSTRUCTIONS}\n- ${SHARED}` : INSTRUCTIONS };
   });
 }

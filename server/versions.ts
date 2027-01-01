@@ -1,13 +1,15 @@
 // Only contents off the canvas live here. Every write runs in the transaction of the card.
 import { isFile } from "../shared/files";
-import type { Actor, Artifact, Kind, MediaContent, Version } from "../shared/model";
-import { CanvasError, type Db, type Row, titleOf, toArtifact } from "./db";
+import type { Artifact, Kind, MediaContent, Version } from "../shared/model";
+import { CanvasError, type Db, LIVE, type Row, titleOf, toArtifact } from "./db";
 
+/** Who writes the content: the agent of a thread, null = the user. */
+export type Writer = string | null;
 export type File = Pick<Artifact, "kind" | "content">;
 const KEEP: Partial<Record<Kind, number>> = { video: 3, audio: 10, image: 20 };
 const missing = (id: string, n: number) => new CanvasError(`Artifact ${id} has no saved version ${n}.`);
 
-export function versionsOf(db: Db, contentChanged: (id: string, agent: boolean, previousFile?: string) => void) {
+export function versionsOf(db: Db, home: (threadId: string) => string, contentChanged: (id: string, by: Writer, previousFile?: string) => void) {
   const last = db.prepare("SELECT max(n) AS n FROM versions WHERE artifact_id = ?");
   const highest = (id: string) => (last.get(id) as { n: number | null }).n ?? 0;
   const keep = (r: Row, previousFile?: string) => {
@@ -27,11 +29,11 @@ export function versionsOf(db: Db, contentChanged: (id: string, agent: boolean, 
     return isFile(r.kind) ? [{ kind: r.kind, content: dropped.content }] : [];
   }
   const setTitle = (id: string, title: string) => db.prepare("UPDATE artifacts SET title = ?, rev = rev + 1 WHERE id = ?").run(titleOf(title), id);
-  function setContent(r: Row, title: string, content: string, by: Actor, previousFile?: string, back?: Pick<Version, "at" | "by">) {
+  function setContent(r: Row, title: string, content: string, by: Writer, previousFile?: string, back?: Pick<Version, "at" | "by">) {
     db.prepare("UPDATE artifacts SET title = ?, content = ?, body_rev = rev + 1, rev = rev + 1, updated_at = ?, back_by = ? WHERE id = ?")
       .run(titleOf(title), content, back?.at ?? Date.now(), back?.by ?? null, r.id);
-    contentChanged(r.id, by === "agent", previousFile);
-    if (by === "agent") db.prepare("UPDATE artifacts SET agent_rev = coalesce(agent_rev, rev), changes = json_insert(changes, '$[#]', ?) WHERE id = ?").run(Date.now(), r.id);
+    contentChanged(r.id, by, previousFile);
+    if (by !== null) db.prepare("UPDATE artifacts SET agent_rev = coalesce(agent_rev, rev), changes = json_insert(changes, '$[#]', json_array(?, ?)) WHERE id = ?").run(Date.now(), by, r.id);
   }
   function setWords(id: string, text: string | null, mixed: boolean, seq: number) {
     db.prepare("UPDATE artifacts SET user_seq = ?, user_text = ?, user_mixed = ?, user_cleared = ? WHERE id = ?")
@@ -41,6 +43,15 @@ export function versionsOf(db: Db, contentChanged: (id: string, agent: boolean, 
   const kept = ({ id }: Artifact | Row) => db.prepare("SELECT n, written_by AS 'by', at FROM versions WHERE artifact_id = ? ORDER BY n").all(id) as Version[];
 
   return {
+    /** Every time the agent of this thread made or changed a card that is still there, oldest first. */
+    written(threadId: string) {
+      const rows = db.prepare(`SELECT id, rev, title, created_by, made_in, created_at, changes FROM artifacts a WHERE thread_id = ? AND (created_by = 'agent' OR changes <> '[]') AND ${LIVE} ORDER BY rowid`)
+        .all(home(threadId)) as (Pick<Row, "id" | "rev" | "title" | "created_by" | "changes" | "made_in"> & { created_at: number })[];
+      return rows.flatMap(({ id, rev, title, created_by, made_in, created_at, changes }) => {
+        const later = (JSON.parse(changes) as [at: number, thread: string][]).filter(([, by]) => by === threadId).map(([at]) => ({ at, isNew: false, card: { id, rev, title } }));
+        return created_by === "agent" && made_in === threadId ? [{ at: created_at, isNew: true, card: { id, rev, title } }, ...later] : later;
+      }).sort((a, b) => a.at - b.at);
+    },
     setTitle,
     kept,
     list(r: Row): Version[] {
@@ -53,7 +64,7 @@ export function versionsOf(db: Db, contentChanged: (id: string, agent: boolean, 
       if (!saved) throw missing(id, n);
       return saved.content;
     },
-    update(r: Row, { title = r.title, content }: { title?: string; content?: string }, previousFile?: string): File[] {
+    update(r: Row, by: string, { title = r.title, content }: { title?: string; content?: string }, previousFile?: string): File[] {
       if (content === undefined || content === r.content) {
         setTitle(r.id, title);
         return [];
@@ -66,22 +77,22 @@ export function versionsOf(db: Db, contentChanged: (id: string, agent: boolean, 
         }
       }
       const dropped = next(r, previousFile);
-      setContent(r, title, content, "agent", previousFile);
+      setContent(r, title, content, by, previousFile);
       return dropped;
     },
     saveNote(r: Row, text: string, mixed: boolean, seq: number) {
       if (r.back_by !== null || r.user_text !== r.content) next(r);
-      setContent(r, r.title, text, "user");
+      setContent(r, r.title, text, null);
       setWords(r.id, text, mixed, seq);
     },
-    swap(r: Row, n: number, by: Actor, seq: number, previousFile?: string, title = r.title) {
+    swap(r: Row, n: number, by: Writer, seq: number, previousFile?: string, title = r.title) {
       const saved = db.prepare("DELETE FROM versions WHERE artifact_id = ? AND n = ? RETURNING written_by AS 'by', at, content")
         .get(r.id, n) as (Pick<Version, "at" | "by"> & { content: string }) | undefined;
       if (!saved) throw missing(r.id, n);
       keep(r, previousFile);
       db.prepare("UPDATE artifacts SET n = ? WHERE id = ?").run(n, r.id);
       setContent(r, title, saved.content, by, previousFile, saved);
-      if (by === "user") setWords(r.id, saved.by === "agent" || isFile(r.kind) ? null : saved.content, saved.by === "both", seq);
+      if (by === null) setWords(r.id, saved.by === "agent" || isFile(r.kind) ? null : saved.content, saved.by === "both", seq);
     },
     forgetCard({ id, kind, content }: Pick<Row, "id" | "kind" | "content">): File[] {
       const files: File[] = [];
@@ -94,3 +105,4 @@ export function versionsOf(db: Db, contentChanged: (id: string, agent: boolean, 
     },
   };
 }
+export type Versions = ReturnType<typeof versionsOf>;

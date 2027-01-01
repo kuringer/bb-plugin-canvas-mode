@@ -6,6 +6,10 @@ import type { File } from "./versions";
 
 type Deps = {
   db: Db;
+  /** The id of the canvas of a thread. */
+  home(threadId: string): string;
+  /** All threads on the canvas of this one. */
+  together(threadId: string): string[];
   row(threadId: string, id: string): Row;
   liveRow(threadId: string, id: string): Row;
   /** Refuses anything that is not a folder on the canvas. */
@@ -18,7 +22,7 @@ type Deps = {
   forgetCard(r: Row): File[];
 };
 
-export function foldersOf({ db, row, liveRow, folder, surface, insert, setTitle, change, forgetCard }: Deps) {
+export function foldersOf({ db, home, together, row, liveRow, folder, surface, insert, setTitle, change, forgetCard }: Deps) {
   /**
    * Without `at`: on the canvas the place the card had there, when it is still free, otherwise the first free one.
    * Only cards back at their own homes may overlap as before, never a fallback or an enlarged footprint.
@@ -51,19 +55,27 @@ export function foldersOf({ db, row, liveRow, folder, surface, insert, setTitle,
       (SELECT count(*) FROM artifacts c WHERE c.parent = a.id AND c.deleted_at IS NULL) AS children
       FROM artifacts a LEFT JOIN artifacts f ON f.id = a.parent AND f.thread_id = a.thread_id AND f.deleted_at IS NULL
       WHERE a.thread_id = ? AND a.deleted_at IS NOT NULL ORDER BY a.deleted_at DESC, a.rowid DESC`)
-      .all(threadId) as (Row & { folder_title: string | null; children: number })[];
+      .all(home(threadId)) as (Row & { folder_title: string | null; children: number })[];
     return gone.filter((r) => r.kind !== "folder" || r.children > 0)
       .map((r) => ({ artifact: toArtifact(r), count: r.children, from: r.folder_title }));
   }
 
+  /** Up to this version every agent on the canvas knows what the user did. */
+  const toldAll = (threadId: string) => {
+    const threads = together(threadId);
+    return (db.prepare(`SELECT min(sent_version) AS v FROM canvases WHERE thread_id IN (${threads.map(() => "?")})`).get(...threads) as { v: number }).v;
+  };
+
   return {
     put, trash,
+    /** An agent got a message: deletions all agents know of are not needed any more. */
+    told: (threadId: string) => void db.prepare("DELETE FROM pending_deletions WHERE thread_id = ? AND user_seq <= ?").run(home(threadId), toldAll(threadId)),
     deleted: (threadId: string, sent: number) => db.prepare(`
       SELECT id, title, kind, rev, user_seq FROM artifacts WHERE thread_id = ? AND user_seq > ? AND deleted_by = 'user'
-      UNION ALL SELECT id, title, kind, rev, user_seq FROM pending_deletions WHERE thread_id = ? ORDER BY user_seq`)
-      .all(threadId, sent, threadId) as CardName[],
+      UNION ALL SELECT id, title, kind, rev, user_seq FROM pending_deletions WHERE thread_id = ? AND user_seq > ? ORDER BY user_seq`)
+      .all(home(threadId), sent, home(threadId), sent) as CardName[],
     trashed: (threadId: string) => (db.prepare(`SELECT count(*) AS n FROM artifacts a WHERE thread_id = ? AND deleted_at IS NOT NULL
-      AND (kind != 'folder' OR EXISTS (SELECT 1 FROM artifacts c WHERE c.parent = a.id AND c.deleted_at IS NULL))`).get(threadId) as { n: number }).n,
+      AND (kind != 'folder' OR EXISTS (SELECT 1 FROM artifacts c WHERE c.parent = a.id AND c.deleted_at IS NULL))`).get(home(threadId)) as { n: number }).n,
     /** The new folder takes the place of the cards, or the closest free one. */
     group: (threadId: string, ids: readonly string[], by: Actor, at?: { x: number; y: number }): string =>
       change(threadId, () => {
@@ -104,11 +116,11 @@ export function foldersOf({ db, row, liveRow, folder, surface, insert, setTitle,
         }
         // A message already in flight can acknowledge the deletion by its original sequence.
         const remember = db.prepare(`INSERT INTO pending_deletions (thread_id, id, title, kind, rev, user_seq)
-          SELECT thread_id, id, title, kind, rev, user_seq FROM artifacts JOIN canvases USING (thread_id)
-          WHERE id = ? AND deleted_by = 'user' AND user_seq > sent_version`);
+          SELECT thread_id, id, title, kind, rev, user_seq FROM artifacts WHERE id = ? AND deleted_by = 'user' AND user_seq > ?`);
+        const told = toldAll(threadId);
         const files: File[] = [];
         for (const [id, r] of out) {
-          remember.run(id);
+          remember.run(id, told);
           files.push(...forgetCard(r));
           db.prepare("DELETE FROM artifacts WHERE id = ?").run(id);
         }

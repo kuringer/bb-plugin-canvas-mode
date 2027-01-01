@@ -1,4 +1,6 @@
 // The whole server.ts on bb's fake plugin host.
+
+import type { MessageDispatchHookContext } from "@get-bb/plugin-sdk";
 import { createFakePluginHost, makeMessageDispatchHookContext, makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import plugin from "../server";
 import type { Artifact, Snapshot } from "../shared/model";
@@ -56,8 +58,8 @@ export async function canvasHost(opts: { status?: "idle" | "active"; files?: Rec
     return a;
   };
   /** bb asks before every message it hands to the agent. */
-  const dispatch = async (attempt: "start-turn" | "join-turn" = "start-turn", threadId = T) =>
-    current.inspection.registrations.hooks["message.dispatch"]?.(makeMessageDispatchHookContext({ thread: { id: threadId }, attempt }));
+  const dispatch = async (attempt: "start-turn" | "join-turn" = "start-turn", threadId = T, first?: MessageDispatchHookContext["input"]["blocks"][number]) =>
+    current.inspection.registrations.hooks["message.dispatch"]?.(makeMessageDispatchHookContext({ thread: { id: threadId, status: first ? "pending" : "idle" }, attempt, ...(first && { input: { blocks: [first], text: "" } }) }));
   /** The plugin again over the same data, as after `bb plugin reload`. */
   const reload = async () => {
     current = (await current.lifecycle.reload(plugin)).harness;

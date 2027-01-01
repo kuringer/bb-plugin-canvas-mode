@@ -5,6 +5,10 @@ import { CanvasError, type Db, LIVE, type Row } from "./db";
 
 type Deps = {
   db: Db;
+  /** The id of the canvas of a thread. */
+  home(threadId: string): string;
+  /** All threads on the canvas of this one. */
+  together(threadId: string): string[];
   liveRow(threadId: string, id: string): Row;
   change<T>(threadId: string, work: (version: number) => T): T;
 };
@@ -17,12 +21,17 @@ type Offer = [version: number, label: string | null];
 /** An undo goes back 100 steps. */
 const WORDS = 100;
 
-export function linksOf({ db, liveRow, change }: Deps) {
+export function linksOf({ db, home, together, liveRow, change }: Deps) {
   const alive = (end: string) => `EXISTS (SELECT 1 FROM artifacts a WHERE a.id = l.${end} AND ${LIVE})`;
   const both = `l.thread_id = ? AND ${alive("from_id")} AND ${alive("to_id")}`;
-  const select = `SELECT from_id AS "from", to_id AS "to", label, made_by AS madeBy FROM links l WHERE ${both}`;
-  const list = (threadId: string) => db.prepare(`${select} AND l.gone = 0 ORDER BY l.rowid`).all(threadId) as Link[];
-  const row = (threadId: string, { from, to }: Ends) => db.prepare("SELECT * FROM links WHERE thread_id = ? AND from_id = ? AND to_id = ?").get(threadId, from, to) as LinkRow | undefined;
+  const select = `SELECT l.from_id AS "from", l.to_id AS "to", label, made_by AS madeBy FROM links l LEFT JOIN link_known k ON k.thread_id = ? AND k.from_id = l.from_id AND k.to_id = l.to_id WHERE ${both}`;
+  const list = (threadId: string) => db.prepare(`${select} AND l.gone = 0 ORDER BY l.rowid`).all(threadId, home(threadId)) as Link[];
+  const row = (threadId: string, { from, to }: Ends) => db.prepare(`SELECT l.*, k.known, coalesce(k.offered, '[]') AS offered FROM links l LEFT JOIN link_known k ON k.thread_id = ? AND k.from_id = l.from_id AND k.to_id = l.to_id
+    WHERE l.thread_id = ? AND l.from_id = ? AND l.to_id = ?`).get(threadId, home(threadId), from, to) as LinkRow | undefined;
+  const keep = db.prepare("INSERT INTO link_known (thread_id, from_id, to_id, known, offered) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET known = excluded.known, offered = excluded.offered");
+  const knows = (threadId: string, { from, to }: Ends, known: string | null, offered: Offer[] = []) => keep.run(threadId, from, to, known, JSON.stringify(offered));
+  /** What an agent does with an arrow is no news for the other agents: a message tells them only what the user did. */
+  const allKnow = (threadId: string, ends: Ends, known: string | null) => { for (const id of together(threadId)) knows(id, ends, known); };
 
   function put(threadId: string, version: number, { from, to, label: words }: Ends & { label: string }, by: Actor) {
     if (from === to) throw new CanvasError("An arrow needs 2 different cards.");
@@ -36,13 +45,15 @@ export function linksOf({ db, liveRow, change }: Deps) {
     const same = was?.label === label && !(by === "agent" && was.gone);
     const author = same ? was.made_by : mine.includes(label) ? "agent" : by;
     if (by === "agent" && author === "agent" && !mine.includes(label)) mine.push(label);
-    db.prepare(`INSERT INTO links (thread_id, from_id, to_id, label, made_by, user_seq, known, agent_words) VALUES (@threadId, @from, @to, @label, @author, @seq, @known, @mine)
-      ON CONFLICT (from_id, to_id) DO UPDATE SET label = @label, made_by = @author, gone = 0, user_seq = max(user_seq, @seq), known = @known, agent_words = @mine${by === "agent" ? ", offered = '[]'" : ""}`)
-      .run({ threadId, from, to, label, author, seq: by === "user" ? version : 0, known: by === "agent" ? label : was?.known ?? null, mine: JSON.stringify(mine.slice(-WORDS)) });
+    db.prepare(`INSERT INTO links (thread_id, from_id, to_id, label, made_by, user_seq, agent_words) VALUES (@threadId, @from, @to, @label, @author, @seq, @mine)
+      ON CONFLICT (from_id, to_id) DO UPDATE SET label = @label, made_by = @author, gone = 0, user_seq = max(user_seq, @seq), agent_words = @mine`)
+      .run({ threadId: home(threadId), from, to, label, author, seq: by === "user" ? version : 0, mine: JSON.stringify(mine.slice(-WORDS)) });
+    if (by === "agent") allKnow(threadId, { from, to }, label);
   }
   function drop(threadId: string, version: number, { from, to }: Ends, by: Actor) {
-    db.prepare(`UPDATE links SET gone = 1, ${by === "agent" ? "known = NULL, offered = '[]'" : "user_seq = @version"} WHERE thread_id = @threadId AND from_id = @from AND to_id = @to AND gone = 0`)
-      .run({ threadId, from, to, ...(by === "user" && { version }) });
+    const { changes } = db.prepare("UPDATE links SET gone = 1, user_seq = coalesce(?, user_seq) WHERE thread_id = ? AND from_id = ? AND to_id = ? AND gone = 0")
+      .run(by === "user" ? version : null, home(threadId), from, to);
+    if (changes && by === "agent") allKnow(threadId, { from, to }, null);
   }
 
   return {
@@ -55,7 +66,7 @@ export function linksOf({ db, liveRow, change }: Deps) {
         // For the whole list first: a second item for the same arrow must not draw it.
         const refused = new Set(items.filter((i) => { const was = row(threadId, i); return !i.remove && !!was?.gone && was.known !== null; }));
         // Told once, by the answer to this call: when the user then asks for the arrow, the agent can draw it.
-        for (const { from, to } of refused) db.prepare("UPDATE links SET known = NULL, offered = '[]' WHERE thread_id = ? AND from_id = ? AND to_id = ?").run(threadId, from, to);
+        for (const i of refused) knows(threadId, i, null);
         return items.filter((i) => {
           if (refused.has(i)) return true;
           const now = list(threadId).find((l) => l.from === i.from && l.to === i.to);
@@ -70,30 +81,32 @@ export function linksOf({ db, liveRow, change }: Deps) {
         });
       }),
     byUser(threadId: string): UserLinks {
-      const changed = (what: string) => db.prepare(`${select} AND ${what} ORDER BY l.user_seq, l.rowid`).all(threadId) as Link[];
-      return { drawn: changed("l.gone = 0 AND l.known IS NOT l.label"), removed: changed("l.gone = 1 AND l.known IS NOT NULL") };
+      const changed = (what: string) => db.prepare(`${select} AND ${what} ORDER BY l.user_seq, l.rowid`).all(threadId, home(threadId)) as Link[];
+      return { drawn: changed("l.gone = 0 AND k.known IS NOT l.label"), removed: changed("l.gone = 1 AND k.known IS NOT NULL") };
     },
     /** The agent has read these: it is not told of them again, and it is told when the user removes them. */
-    seen: (links: readonly Link[]) => db.transaction(() => {
-      for (const { from, to, label } of links) db.prepare("UPDATE links SET known = ?, offered = '[]' WHERE from_id = ? AND to_id = ?").run(label, from, to);
+    seen: (threadId: string, links: readonly Link[]) => db.transaction(() => {
+      for (const l of links) knows(threadId, l, l.label);
     })(),
     /** A message composed at `version` says this. Kept until it reaches the agent: meanwhile the arrows, and which of them are seen, can change. */
     offer: (threadId: string, version: number, { drawn, removed }: UserLinks) => db.transaction(() => {
       for (const l of [...drawn, ...removed.map((r) => ({ ...r, label: null }))]) {
-        const offers = (JSON.parse(row(threadId, l)?.offered ?? "[]") as Offer[]).filter(([v]) => v !== version);
-        db.prepare("UPDATE links SET offered = ? WHERE thread_id = ? AND from_id = ? AND to_id = ?").run(JSON.stringify([...offers, [version, l.label]]), threadId, l.from, l.to);
+        const was = row(threadId, l);
+        const offers = (JSON.parse(was?.offered ?? "[]") as Offer[]).filter(([v]) => v !== version);
+        knows(threadId, l, was?.known ?? null, [...offers, [version, l.label]]);
       }
     })(),
     /** The agent got the message composed at `version`. What it has changed itself since then stays as it knows it. */
     told(threadId: string, version: number) {
-      const rows = db.prepare("SELECT from_id, to_id, known, offered FROM links WHERE thread_id = ? AND offered <> '[]'").all(threadId) as (Pick<LinkRow, "known" | "offered"> & { from_id: string; to_id: string })[];
+      const rows = db.prepare("SELECT from_id, to_id, known, offered FROM link_known WHERE thread_id = ? AND offered <> '[]'").all(threadId) as (Pick<LinkRow, "known" | "offered"> & { from_id: string; to_id: string })[];
       for (const r of rows) {
         const offers = JSON.parse(r.offered) as Offer[];
         const mine = offers.find(([v]) => v === version);
-        db.prepare("UPDATE links SET known = ?, offered = ? WHERE from_id = ? AND to_id = ?")
-          .run(mine ? mine[1] : r.known, JSON.stringify(offers.filter(([v]) => v > version)), r.from_id, r.to_id);
+        knows(threadId, { from: r.from_id, to: r.to_id }, mine ? mine[1] : r.known, offers.filter(([v]) => v > version));
       }
     },
-    forgetCard: (id: string) => void db.prepare("DELETE FROM links WHERE from_id = ? OR to_id = ?").run(id, id),
+    forgetCard(id: string) {
+      for (const table of ["links", "link_known"]) db.prepare(`DELETE FROM ${table} WHERE from_id = ? OR to_id = ?`).run(id, id);
+    },
   };
 }

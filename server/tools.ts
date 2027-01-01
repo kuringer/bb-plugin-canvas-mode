@@ -111,7 +111,7 @@ export function registerTools(bb: BbPluginApi, store: Store, media: MediaFiles) 
         if (version !== undefined && ids?.length !== 1) throw new CanvasError("version works with 1 id.");
         const heading = (a: Artifact) => line(a, a.kept ? store.kept(a) : [], version);
         // Not all of them have to fit in.
-        const seen = (text: string) => { store.links.seen(arrows.filter((l) => text.includes(arrow(l)))); return text; };
+        const seen = (text: string) => { store.links.seen(threadId, arrows.filter((l) => text.includes(arrow(l)))); return text; };
         const arrows = store.links.list(threadId).filter((l) => !ids?.length || ids.includes(l.from) || ids.includes(l.to));
         const related = (max = arrows.length) => arrows.length
           ? `\n\nArrows (from -> to | the words on it):\n${arrows.slice(0, max).map(arrow).join("\n")}${arrows.length > max ? `\nand ${arrows.length - max} more, all are in the list without ids.` : ""}` : "";

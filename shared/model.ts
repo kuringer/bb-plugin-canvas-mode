@@ -66,6 +66,10 @@ export type Snapshot = {
   /** How many things the trash offers to put back. */
   trashed: number;
   comments: Annotation[];
+  /** Another one = the thread joined another canvas or left it. */
+  canvas: string;
+  /** The other threads on this canvas. */
+  others?: string[];
   /** Cards sent with an empty content, because the page said it has this revision (`app/leanClient.ts` puts it back). */
   same?: string[];
 };
@@ -79,8 +83,11 @@ export type Trashed = { artifact: Artifact; /** Cards inside a folder. */ count:
 /** How to call a card in a list: a note has no title of its own, its first words are the name. */
 export const nameOf = (a: Pick<Artifact, "kind" | "title" | "content">) => (a.kind === "note" ? a.content.trimStart().split("\n", 1)[0]?.slice(0, 40) || "Note" : a.title);
 
-/** The canvas of 1 thread on the page with all of them. `covers` = the cards to show as its picture. */
-export type Listed = { threadId: string; /** null = bb has no such thread. */ title: string | null; archived: boolean; at: number; cards: { id: string; name: string }[]; covers: { id: string; rev: number }[] };
+/** 1 canvas on the page with all of them. `covers` = the cards to show as its picture, `also` = the titles of the other threads that share it. */
+export type Listed = { also?: string[]; threadId: string; /** null = bb has no such thread. */ title: string | null; archived: boolean; at: number; cards: { id: string; name: string }[]; covers: { id: string; rev: number }[] };
+
+/** A canvas a thread can join. `mentioned` = its first message names that thread: most likely it goes on with that work. */
+export type Shareable = { threadId: string; title: string; archived: boolean; cards: number; mentioned: boolean };
 
 /** Title bar of a card; the content gets the rest of the height. */
 export const HEAD_H = 36;

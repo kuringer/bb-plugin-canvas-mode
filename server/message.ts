@@ -15,12 +15,14 @@ export const commentLine = (c: Pick<Annotation, "n" | "text">) => `Comment ${c.n
 type Context = {
   selected: readonly Artifact[]; /** The folder the user looks into. */ open: Artifact | undefined;
   looking?: { card: Artifact; n: number };
+  /** Other threads use the canvas too. */ shared: boolean;
   changes: UserChanges; all: readonly Artifact[]; drafts: readonly Annotation[];
 };
-export function canvasContext({ selected, open, looking, changes, all, drafts }: Context): string {
+export function canvasContext({ selected, open, looking, changes, all, drafts, shared }: Context): string {
   const out = ["[Canvas Mode] The user writes from this thread's canvas. Put the result on the canvas with the canvas_mode_* tools; 1 sentence in the chat is enough."];
   const section = (title: string, lines: string[]) => lines.length > 0 && out.push("", title, ...lines);
 
+  if (shared) out.push("", "Agents of other threads work on this canvas too. Read a card again before you change it.");
   if (open) out.push("", `The user is inside the folder ${name(open)}. Put new artifacts there (in: "${open.id}") unless they ask otherwise.`);
   if (looking) out.push("", `The user is looking at version ${looking.n} of ${name(looking.card)}. That version is NOT on the canvas. Read it with canvas_mode_read, ids ["${looking.card.id}"], version ${looking.n}.`);
   const within = (a: Artifact) => all.filter((c) => c.parent === a.id);

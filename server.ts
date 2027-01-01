@@ -6,6 +6,7 @@ import { listOf } from "./server/list";
 import { registerMedia } from "./server/media";
 import { canvasContext, commentLine } from "./server/message";
 import { newsOf } from "./server/news";
+import { sharingOf } from "./server/share";
 import { openStore } from "./server/store";
 import { registerTools } from "./server/tools";
 import { turnsOf } from "./server/turns";
@@ -42,8 +43,9 @@ export default function plugin(bb: BbPluginApi) {
     refreshList();
   });
   const turns = turnsOf(bb, store);
-  const news = newsOf(bb.storage.database());
-  const list = listOf(bb);
+  const news = newsOf(bb.storage.database(), store.home);
+  const list = listOf(bb, store);
+  const sharing = sharingOf(bb, store, list);
   const media = registerMedia(bb);
   store.clearAllWorking();
   const messages = delivery(bb, store);
@@ -109,6 +111,9 @@ export default function plugin(bb: BbPluginApi) {
     rename: shown(({ threadId, id, title }) => store.folders.rename(threadId, id, title)),
     link: shown(({ threadId, links }) => store.links.put(threadId, links, "user")),
     unlink: shown(({ threadId, links }) => store.links.drop(threadId, links, "user")),
+    shareable: ({ threadId }) => sharing.offers(threadId),
+    share: shown(({ threadId, withId }) => sharing.share(threadId, withId)),
+    leave: shown(({ threadId }) => store.leave(threadId)),
     trash: ({ threadId }) => store.folders.trash(threadId),
     async purge({ threadId, ids, known }) {
       const gone = store.folders.purge(threadId, ids);
@@ -134,7 +139,7 @@ export default function plugin(bb: BbPluginApi) {
           ? { ...c, anchor: at } : c;
       });
       const visible = drafts.map(commentLine).join("\n");
-      return { visible, text: canvasContext({ looking, selected: all.filter((a) => selected.includes(a.id)), open: all.find((a) => a.id === folder), changes, all, drafts }), version: changes.version, comments: drafts.map((c) => c.id) };
+      return { visible, text: canvasContext({ looking, selected: all.filter((a) => selected.includes(a.id)), open: all.find((a) => a.id === folder), changes, all, drafts, shared: store.others(threadId).length > 0 }), version: changes.version, comments: drafts.map((c) => c.id) };
     },
     async sent({ known, ...receipt }) {
       await messages.receipt(receipt);
@@ -149,7 +154,8 @@ export default function plugin(bb: BbPluginApi) {
    * stop at any other time could interrupt one.
    */
   const releases = new Map<string, { late: boolean; stopping: boolean; done: Promise<void> }>();
-  bb.experimental_hooks.on("message.dispatch", async ({ thread, attempt }) => {
+  bb.experimental_hooks.on("message.dispatch", async ({ thread, attempt, input }) => {
+    if (attempt === "start-turn" && thread.status === "pending") sharing.first(thread.id, input.blocks);
     if (attempt !== "start-turn" || thread.originPluginId === SIDE_CHAT || !store.needsReload(thread.id)) return { action: "proceed" };
     // A message sent again during a slow stop waits for that stop, it does not send another one.
     const release = releases.get(thread.id) ?? { late: false, stopping: false, done: Promise.resolve() };
@@ -197,7 +203,6 @@ export default function plugin(bb: BbPluginApi) {
   bb.events.on("thread.unarchived", refreshList);
   bb.events.on("thread.deleted", async ({ thread }) => {
     turns.forget(thread.id);
-    news.forget(thread.id);
     const files = store.forget(thread.id);
     refreshChat(thread.id);
     refreshList();

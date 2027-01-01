@@ -8,11 +8,13 @@ import { type CommentEdit, commentsOf } from "./comments";
 import { CanvasError, type CardName, type Db, type Footprint, LIVE, type NewArtifact, newId, type Row, rowsOf, titleOf, toArtifact } from "./db";
 import { foldersOf } from "./folders";
 import { linksOf, type UserLinks } from "./links";
+import { membersOf } from "./members";
 import { MIGRATIONS } from "./migrations";
 import { sessionOf } from "./session";
-import { type File, versionsOf } from "./versions";
+import { threadsOf } from "./threads";
+import { versionsOf } from "./versions";
 
-export type CanvasRow = { thread_id: string; enabled: number; version: number; sent_version: number; working: string; ended_version: number; reload: number; changed_at: number };
+export type CanvasRow = { enabled: number; version: number; sent_version: number; working: string; ended_version: number; reload: number };
 
 const sizeOf = (b: { w: number; h: number }) => ({ w: Math.max(MIN_W, Math.round(b.w)), h: Math.max(MIN_H, Math.round(b.h)) });
 
@@ -23,34 +25,37 @@ export type UserChanges = { version: number; notes: UserNote[]; deleted: CardNam
 export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (threadId: string) => void) {
   const db: Db = bb.storage.database();
   bb.storage.migrate(db, MIGRATIONS);
-  const comments = commentsOf(db, change);
-  const versions = versionsOf(db, comments.contentChanged);
+  const members = membersOf(db);
+  const { home, together } = members;
+  const comments = commentsOf(db, change, home);
+  const versions = versionsOf(db, home, comments.contentChanged);
 
-  const canvas = (threadId: string) => db.prepare("SELECT * FROM canvases WHERE thread_id = ?").get(threadId) as CanvasRow | undefined;
+  /** What the agent of the thread got and does, with the version of the canvas it has. */
+  const canvas = (threadId: string) => db.prepare(`SELECT t.enabled, t.reload, t.sent_version, t.working, t.ended_version, c.version
+    FROM canvases t JOIN canvases c ON c.thread_id = ? WHERE t.thread_id = ?`).get(home(threadId), threadId) as CanvasRow | undefined;
   const live = (threadId: string) =>
-    (db.prepare(`SELECT * FROM artifacts a WHERE thread_id = ? AND ${LIVE} ORDER BY created_at, rowid`).all(threadId) as Row[]).map(toArtifact);
+    (db.prepare(`SELECT * FROM artifacts a WHERE thread_id = ? AND ${LIVE} ORDER BY created_at, rowid`).all(home(threadId)) as Row[]).map(toArtifact);
   const countLive = db.prepare(`SELECT count(*) AS n FROM artifacts a WHERE thread_id = ? AND kind != 'folder' AND ${LIVE}`);
-  const { row, gone, liveRow } = rowsOf(db);
+  const { row, gone, liveRow } = rowsOf(db, home);
   const surface = (threadId: string, parent: string | null) =>
-    db.prepare(`SELECT id, x, y, w, h FROM artifacts a WHERE thread_id = ? AND parent IS ? AND ${LIVE}`).all(threadId, parent) as Footprint[];
-  const isLive = db.prepare(`SELECT 1 FROM artifacts a WHERE thread_id = ? AND id = ? AND ${LIVE}`);
+    db.prepare(`SELECT id, x, y, w, h FROM artifacts a WHERE thread_id = ? AND parent IS ? AND ${LIVE}`).all(home(threadId), parent) as Footprint[];
+  const isLive = (threadId: string, id: string) => !!db.prepare(`SELECT 1 FROM artifacts a WHERE thread_id = ? AND id = ? AND ${LIVE}`).get(home(threadId), id);
   const folder = (threadId: string, id: string) => {
     if (liveRow(threadId, id).kind !== "folder") throw new CanvasError(`${id} is not a folder.`);
     return id;
   };
 
-  const forgotten = new Set<string>();
   /** Runs `work` in a transaction under the next canvas version, then tells the clients. */
   function change<T>(threadId: string, work: (version: number) => T): T {
     // A file may arrive after its thread is gone: nobody would ever clear it.
-    if (forgotten.has(threadId)) throw new CanvasError("The thread is deleted.");
+    if (threads.gone(threadId)) throw new CanvasError("The thread is deleted.");
     const out = db.transaction(() => {
       db.prepare("INSERT INTO canvases (thread_id) VALUES (?) ON CONFLICT DO NOTHING").run(threadId);
-      db.prepare("UPDATE canvases SET version = version + 1 WHERE thread_id = ?").run(threadId);
+      db.prepare("UPDATE canvases SET version = version + 1 WHERE thread_id = ?").run(home(threadId));
       return work(canvas(threadId)?.version ?? 0);
     })();
     // A failed notification after commit must not make the caller discard a file the card now owns.
-    try { onChange(threadId); } catch (e) { bb.log.warn(`canvas-mode: could not announce a change: ${e}`); }
+    try { for (const id of together(threadId)) onChange(id); } catch (e) { bb.log.warn(`canvas-mode: could not announce a change: ${e}`); }
     return out;
   }
 
@@ -61,10 +66,10 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
     const at = a.x === undefined || a.y === undefined ? placeFree(surface(threadId, parent), size) : { x: Math.round(a.x), y: Math.round(a.y) };
     const id = newId(db);
     db.prepare(
-      `INSERT INTO artifacts (id, thread_id, parent, kind, title, content, x, y, w, h, placed_by, created_by, user_seq, user_text, agent_rev, user_mixed, back_by, created_at, updated_at)
-       VALUES (@id, @threadId, @parent, @kind, @title, @content, @x, @y, @w, @h, @by, @by, @userSeq, @userText, @agentRev, @mixed, @author, @at, @at)`,
+      `INSERT INTO artifacts (id, thread_id, parent, kind, title, content, x, y, w, h, placed_by, created_by, user_seq, user_text, agent_rev, user_mixed, back_by, made_in, created_at, updated_at)
+       VALUES (@id, @threadId, @parent, @kind, @title, @content, @x, @y, @w, @h, @by, @by, @userSeq, @userText, @agentRev, @mixed, @author, @madeIn, @at, @at)`,
     ).run({
-      id, threadId, parent, kind: a.kind, title: titleOf(a.title), content: a.content,
+      id, threadId: home(threadId), madeIn: threadId, parent, kind: a.kind, title: titleOf(a.title), content: a.content,
       x: at.x, y: at.y, w: size.w, h: size.h, by, userSeq,
       userText: by === "user" && a.kind === "note" ? a.content : null,
       // A file has no words, its author stands apart.
@@ -81,21 +86,22 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
     // A provider retry carries the original request, not notes written during the failed turn.
     if (!retryOf) {
       db.prepare("UPDATE canvases SET sent_version = max(sent_version, ?) WHERE thread_id = ?").run(version, threadId);
-      db.prepare("DELETE FROM pending_deletions WHERE thread_id = ? AND user_seq <= ?").run(threadId, version);
+      folders.told(threadId);
       links.told(threadId, version);
     }
     const cards = comments.sent(threadId, version, ids, retryOf, at);
     if (selected.length || cards.length) setWorking(threadId, [...new Set([...selected, ...cards])]);
   };
 
+  const threads = threadsOf({ db, members, comments, versions, change, onChange });
   const session = sessionOf({ db, canvas, change });
-  const links = linksOf({ db, liveRow, change });
+  const links = linksOf({ db, home, together, liveRow, change });
   const forgetCard = (r: Row) => {
     comments.forgetCard(r.id);
     links.forgetCard(r.id);
     return versions.forgetCard(r);
   };
-  const folders = foldersOf({ db, row, liveRow, folder, surface, insert, setTitle: versions.setTitle, change, forgetCard });
+  const folders = foldersOf({ db, home, together, row, liveRow, folder, surface, insert, setTitle: versions.setTitle, change, forgetCard });
 
   function restore(threadId: string, ids: readonly string[], v: number) {
     // A folder first, so a card finds the one it was in.
@@ -108,7 +114,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
       // Notes and files of the user that went with the folder may have missed a message meanwhile.
       if (r.kind === "folder") db.prepare("UPDATE artifacts SET user_seq = ? WHERE parent = ? AND deleted_at IS NULL AND (user_text IS NOT NULL OR back_by = 'user')").run(v, id);
       // Its folder is still in the trash or gone for good: the card comes back on the canvas.
-      if (r.parent !== null && !isLive.get(threadId, r.parent)) folders.put(threadId, { ...r, deleted_at: null }, null);
+      if (r.parent !== null && !isLive(threadId, r.parent)) folders.put(threadId, { ...r, deleted_at: null }, null);
     }
     comments.checkLimit(threadId);
   }
@@ -116,9 +122,11 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
   return {
     live,
     /** Cards on the canvas and in its folders; a folder is not a card. */
-    count: (threadId: string) => (countLive.get(threadId) as { n: number }).n,
+    count: (threadId: string) => (countLive.get(home(threadId)) as { n: number }).n,
     folders,
     links,
+    home,
+    threadsOn: members.threadsOn,
     snapshot(threadId: string, known: readonly string[] = []): Snapshot {
       const has = new Set(known);
       const same: string[] = [];
@@ -128,9 +136,10 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
         return { ...a, content: "" };
       });
       const pins = comments.list(threadId);
-      const working = new Set(workingOf(threadId));
+      const others = members.others(threadId);
+      const working = new Set(together(threadId).flatMap(workingOf));
       for (const c of pins) if (c.state === "working") working.add(c.artifactId);
-      return { version: canvas(threadId)?.version ?? 0, artifacts, links: links.list(threadId), comments: pins, trashed: folders.trashed(threadId), working: [...working].filter((id) => artifacts.some((a) => a.id === id)), ...(same.length && { same }) };
+      return { version: canvas(threadId)?.version ?? 0, artifacts, links: links.list(threadId), comments: pins, trashed: folders.trashed(threadId), working: [...working].filter((id) => artifacts.some((a) => a.id === id)), ...(same.length && { same }), canvas: home(threadId), ...(others.length && { others }) };
     },
     drafts: (threadId: string) => comments.list(threadId).filter((c) => c.state === "draft"),
     putComment(threadId: string, draft: Draft, edit?: CommentEdit) {
@@ -142,22 +151,14 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
     seenComment: comments.seen,
     dropComment: comments.drop,
     reply: comments.reply,
-    /** Every time the agent made or changed a card that is still there, oldest first. */
-    written(threadId: string) {
-      const rows = db.prepare(`SELECT id, rev, title, created_by, created_at, changes FROM artifacts a WHERE thread_id = ? AND (created_by = 'agent' OR changes <> '[]') AND ${LIVE} ORDER BY rowid`)
-        .all(threadId) as (Pick<Row, "id" | "rev" | "title" | "created_by" | "changes"> & { created_at: number })[];
-      return rows.flatMap(({ id, rev, title, created_by, created_at, changes }) => {
-        const later = (JSON.parse(changes) as number[]).map((at) => ({ at, isNew: false, card: { id, rev, title } }));
-        return created_by === "agent" ? [{ at: created_at, isNew: true, card: { id, rev, title } }, ...later] : later;
-      }).sort((a, b) => a.at - b.at);
-    },
+    written: versions.written,
     get: (threadId: string, id: string, rev?: number) => toArtifact(liveRow(threadId, id, rev)),
     kept: versions.kept,
     versions: (threadId: string, id: string) => versions.list(liveRow(threadId, id)),
     version: (threadId: string, id: string, n: number) => versions.content(liveRow(threadId, id).id, n),
     /** Also those in the trash. */
     cards: (threadId: string, ids: readonly string[]) => ids.flatMap((id) => {
-      const r = db.prepare("SELECT * FROM artifacts WHERE thread_id = ? AND id = ?").get(threadId, id) as Row | undefined;
+      const r = db.prepare("SELECT * FROM artifacts WHERE thread_id = ? AND id = ?").get(home(threadId), id) as Row | undefined;
       return r ? [toArtifact(r)] : [];
     }),
 
@@ -178,7 +179,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
     update: (threadId: string, id: string, rev: number, patch: { title?: string; content?: string }, previousFile?: string) =>
       change(threadId, () => {
         const r = liveRow(threadId, id, rev);
-        const dropped = versions.update(r, patch, previousFile);
+        const dropped = versions.update(r, threadId, patch, previousFile);
         setWorking(threadId, [id]);
         return { artifact: toArtifact(row(threadId, id)), dropped };
       }),
@@ -186,7 +187,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
     revert: (threadId: string, id: string, n: number, by: Actor, rev?: number, previousFile?: string, title?: string) =>
       change(threadId, (v) => {
         const r = liveRow(threadId, id, rev);
-        if (n !== r.n) versions.swap(r, n, by, v, previousFile, title);
+        if (n !== r.n) versions.swap(r, n, by === "agent" ? threadId : null, v, previousFile, title);
         else if (title !== undefined && title !== r.title) versions.setTitle(id, title);
         else return toArtifact(r);
         if (by === "agent") setWorking(threadId, [id]);
@@ -236,7 +237,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
     /** The card that owns this file, in the trash or in an older version too. */
     withFile(threadId: string, { kind, content }: Pick<Artifact, "kind" | "content">) {
       const { file } = JSON.parse(content) as MediaContent;
-      const found = db.prepare("SELECT id FROM artifacts a WHERE thread_id = ? AND kind = ? AND (instr(content, ?) > 0 OR EXISTS (SELECT 1 FROM versions WHERE artifact_id = a.id AND instr(content, ?) > 0))").get(threadId, kind, file, file);
+      const found = db.prepare("SELECT id FROM artifacts a WHERE thread_id = ? AND kind = ? AND (instr(content, ?) > 0 OR EXISTS (SELECT 1 FROM versions WHERE artifact_id = a.id AND instr(content, ?) > 0))").get(home(threadId), kind, file, file);
       return (found as { id: string } | undefined)?.id;
     },
     restore: (threadId: string, ids: readonly string[]) => change(threadId, (v) => restore(threadId, ids, v)),
@@ -245,7 +246,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
         restore(threadId, [id], v);
         folder(threadId, id);
         for (const { id: child, x, y } of items) {
-          if (isLive.get(threadId, child)) folders.put(threadId, row(threadId, child), id, { x, y, by: "user" });
+          if (isLive(threadId, child)) folders.put(threadId, row(threadId, child), id, { x, y, by: "user" });
         }
       }),
 
@@ -253,7 +254,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
     userChanges(threadId: string): UserChanges {
       const c = canvas(threadId);
       const sent = c?.sent_version ?? 0;
-      const rows = db.prepare("SELECT * FROM artifacts WHERE thread_id = ? AND user_seq > ? AND deleted_by IS NOT 'user' ORDER BY user_seq").all(threadId, sent) as Row[];
+      const rows = db.prepare("SELECT * FROM artifacts WHERE thread_id = ? AND user_seq > ? AND deleted_by IS NOT 'user' ORDER BY user_seq").all(home(threadId), sent) as Row[];
       const folderDeletedByUser = (r: Row) => r.parent !== null && row(threadId, r.parent).deleted_by === "user";
       const back = rows.filter((r) => r.user_text === null && !gone(threadId, r));
       const own = (r: Row) => r.created_by === "user" && isFile(r.kind);
@@ -316,19 +317,11 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
     },
     /** The plugin starts: the next tool call of a running turn marks its artifact again. `delivery` decides about sent comments. */
     clearAllWorking: () => void db.prepare("UPDATE canvases SET working = '[]'").run(),
-    /** The thread is gone: return all its files, including the trash and saved versions. */
-    forget(threadId: string): File[] {
-      forgotten.add(threadId);
-      return db.transaction(() => {
-        const cards = db.prepare("SELECT id, kind, content FROM artifacts WHERE thread_id = ?").all(threadId) as Pick<Row, "id" | "kind" | "content">[];
-        comments.forget(threadId);
-        db.prepare("DELETE FROM links WHERE thread_id = ?").run(threadId);
-        db.prepare("DELETE FROM pending_deletions WHERE thread_id = ?").run(threadId);
-        db.prepare("DELETE FROM artifacts WHERE thread_id = ?").run(threadId);
-        db.prepare("DELETE FROM canvases WHERE thread_id = ?").run(threadId);
-        return cards.flatMap(versions.forgetCard);
-      })();
-    },
+    /** The other threads on the canvas of this one. */
+    others: members.others,
+    share: threads.share,
+    leave: threads.leave,
+    forget: threads.forget,
   };
 }
 export type Store = ReturnType<typeof openStore>;

@@ -27,23 +27,23 @@ const fingerprint = (a: Pick<Artifact, "content" | "kind">) =>
   a.kind === "image" || a.kind === "video" || a.kind === "audio" ? (JSON.parse(a.content) as MediaContent).digest ?? null : createHash("sha256").update(a.content).digest("hex");
 
 /** All writes run inside the store's versioned transaction. seq protects a later edit from a late delivery receipt. */
-export function commentsOf(db: Db, change: <T>(threadId: string, work: (version: number) => T) => T) {
+export function commentsOf(db: Db, change: <T>(threadId: string, work: (version: number) => T) => T, home: (threadId: string) => string) {
   const list = (threadId: string): Annotation[] => {
     // Keep room for every open pin. Older answers beyond the snapshot window stay in storage.
     const rows = db.prepare(`WITH visible AS (
-      SELECT c.* FROM comments c JOIN artifacts a ON c.artifact_id = a.id WHERE c.thread_id = ? AND ${LIVE}
+      SELECT c.* FROM comments c JOIN artifacts a ON c.artifact_id = a.id WHERE c.thread_id = ? AND a.thread_id = ? AND ${LIVE}
     ) SELECT id, seq, n, text, artifact_id, anchor, changed, seen,
       CASE WHEN state IN ('working', 'checking') THEN NULL ELSE reply END AS reply,
       CASE WHEN state = 'checking' THEN 'working' ELSE state END AS state FROM visible
       WHERE state != 'done' OR id IN (SELECT id FROM visible WHERE state = 'done'
-        ORDER BY (seen = 0 AND reply IS NOT NULL) DESC, seq DESC, n DESC LIMIT ?) ORDER BY n`).all(threadId, COMMENT_COUNT) as Row[];
+        ORDER BY (seen = 0 AND reply IS NOT NULL) DESC, seq DESC, n DESC LIMIT ?) ORDER BY n`).all(threadId, home(threadId), COMMENT_COUNT) as Row[];
     return rows.map(({ id, seq, n, state, text, artifact_id, anchor, reply, changed, seen }) => ({
       id, seq, n, state, reply, changed: state === "done" && !!changed, seen: !!seen, ...draftSchema.parse({ artifactId: artifact_id, text, anchor: JSON.parse(anchor) }),
     }));
   };
   const checkLimit = (threadId: string) => {
     const { count } = db.prepare(`SELECT count(*) AS count FROM comments c JOIN artifacts a ON a.id = c.artifact_id
-      WHERE c.thread_id = ? AND c.state != 'done' AND ${LIVE}`).get(threadId) as { count: number };
+      WHERE c.thread_id = ? AND a.thread_id = ? AND c.state != 'done' AND ${LIVE}`).get(threadId, home(threadId)) as { count: number };
     if (count > COMMENT_COUNT) throw new CanvasError(`A canvas can hold at most ${COMMENT_COUNT} open comments.`);
   };
   /** `until` = only what was sent before then. */
@@ -149,9 +149,10 @@ export function commentsOf(db: Db, change: <T>(threadId: string, work: (version:
       }
       return [...cards];
     },
-    contentChanged(id: string, agent: boolean, previousFile?: string) {
-      db.prepare("UPDATE comments SET changed = ?, baseline = coalesce(baseline, ?) WHERE artifact_id = ? AND state = 'working'")
-        .run(agent ? 1 : 0, previousFile ?? null, id);
+    /** A change by the agent of another thread proves nothing about the comments this one works on. */
+    contentChanged(id: string, by: string | null, previousFile?: string) {
+      db.prepare(`UPDATE comments SET changed = CASE WHEN @by IS NULL THEN 0 WHEN thread_id = @by THEN 1 ELSE changed END,
+        baseline = coalesce(baseline, @file) WHERE artifact_id = @id AND state = 'working'`).run({ by, file: previousFile ?? null, id });
     },
     finish, confirm, settle,
     hasOpen: (threadId: string) => !!db.prepare("SELECT 1 FROM comments WHERE thread_id = ? AND state != 'done'").get(threadId),
@@ -162,3 +163,4 @@ export function commentsOf(db: Db, change: <T>(threadId: string, work: (version:
     },
   };
 }
+export type Comments = ReturnType<typeof commentsOf>;

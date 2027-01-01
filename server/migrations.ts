@@ -88,4 +88,19 @@ export const MIGRATIONS = [
   WHEN (old.title, old.content, old.x, old.y, old.w, old.h, old.parent, old.deleted_at) IS NOT (new.title, new.content, new.x, new.y, new.w, new.h, new.parent, new.deleted_at) BEGIN
     UPDATE canvases SET changed_at = ${NOW} WHERE thread_id = new.thread_id;
   END`,
+  // Threads that share a canvas (server/members.ts). A thread without a row has its own.
+  "CREATE TABLE members (thread_id TEXT PRIMARY KEY, canvas_id TEXT NOT NULL)",
+  "CREATE INDEX members_canvas ON members (canvas_id)",
+  // What each agent knows of an arrow: the columns `known` and `offered` of `links`, now for every thread on the canvas.
+  `CREATE TABLE link_known (
+    thread_id TEXT NOT NULL, from_id TEXT NOT NULL, to_id TEXT NOT NULL, known TEXT, offered TEXT NOT NULL DEFAULT '[]',
+    PRIMARY KEY (from_id, to_id, thread_id)
+  )`,
+  "INSERT INTO link_known SELECT thread_id, from_id, to_id, known, offered FROM links",
+  "ALTER TABLE links DROP COLUMN known",
+  "ALTER TABLE links DROP COLUMN offered",
+  // The chat shows a card only in the thread whose agent wrote it: `changes` = [when, thread][].
+  "ALTER TABLE artifacts ADD COLUMN made_in TEXT",
+  "UPDATE artifacts SET made_in = thread_id",
+  "UPDATE artifacts SET changes = (SELECT json_group_array(json_array(c.value, thread_id)) FROM json_each(changes) c) WHERE changes <> '[]'",
 ];

@@ -17,8 +17,10 @@ export type Row = {
   back_by: Artifact["writtenBy"] | null;
   /** Where the card lay on the canvas before it went into a folder. */
   home_x: number | null; home_y: number | null;
-  /** JSON: when the agent changed the content after it made the card. */
+  /** JSON [when, thread][]: when an agent changed the content after the card was made. */
   changes: string;
+  /** The thread the card was made in. */
+  made_in: string;
 };
 export type CardName = Pick<Artifact, "id" | "title" | "kind" | "rev">;
 export type Footprint = Box & { id: string };
@@ -45,9 +47,9 @@ export const LIVE = "a.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM artifact
 export class CanvasError extends Error {}
 export class MissingArtifact extends CanvasError {}
 
-export function rowsOf(db: Db) {
+export function rowsOf(db: Db, home: (threadId: string) => string) {
   const row = (threadId: string, id: string) => {
-    const r = db.prepare("SELECT * FROM artifacts WHERE id = ? AND thread_id = ?").get(id, threadId) as Row | undefined;
+    const r = db.prepare("SELECT * FROM artifacts WHERE id = ? AND thread_id = ?").get(id, home(threadId)) as Row | undefined;
     if (!r) throw new MissingArtifact(`Artifact ${id} is not on this thread's canvas.`);
     return r;
   };
