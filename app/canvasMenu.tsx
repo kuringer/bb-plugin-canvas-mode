@@ -1,11 +1,12 @@
 // What the user can do with cards: the right click on a card, a marked group and the empty canvas, and the bar at the top.
 import { useReactFlow } from "@xyflow/react";
 import { type MouseEvent, useState } from "react";
-import { type Artifact, defaultSize } from "../shared/model";
+import { type Artifact, defaultSize, type Snapshot } from "../shared/model";
 import { type Hit, type Location, pick } from "./anchors";
 import type { useAnnotations } from "./Comments";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
 import type { ArtifactNode } from "./nodes";
+import { useSharing } from "./sharing";
 import { copyLabel, endingOf } from "./take";
 import type { useFiles } from "./useFiles";
 import type { useOrganize } from "./useOrganize";
@@ -15,6 +16,7 @@ import type { useTake } from "./useTake";
 export const NOTE = defaultSize("note", "");
 
 type Options = {
+  snapshot: Snapshot | null;
   nodes: ArtifactNode[]; mark(is: (n: ArtifactNode) => boolean): void;
   /** The open folder and all folders of the canvas. */
   folder: string | null; folders: readonly Artifact[];
@@ -32,9 +34,10 @@ type Options = {
 /** `ids` empty = the empty canvas. `part` = what lies under the pointer of 1 card, for a comment. `move` = the choice of a folder. */
 type Menu = { x: number; y: number; ids: string[]; move?: boolean; part?: { at: Location; hit: Promise<Hit | null> } };
 
-export function useCanvasMenu({ nodes, mark, folder, folders, editing, setEditing, setFull, go, comments, addNote, frame, files, organize, take }: Options) {
+export function useCanvasMenu({ snapshot, nodes, mark, folder, folders, editing, setEditing, setFull, go, comments, addNote, frame, files, organize, take }: Options) {
   const flow = useReactFlow<ArtifactNode>();
   const [menu, setMenu] = useState<Menu | null>(null);
+  const { choose } = useSharing();
 
   const show = (e: MouseEvent | globalThis.MouseEvent, on: readonly ArtifactNode[]) => {
     // The system menu has copy and paste for the text the user writes.
@@ -73,6 +76,7 @@ export function useCanvasMenu({ nodes, mark, folder, folders, editing, setEditin
       { label: "Paste", keys: mac ? "⌘V" : "Ctrl+V", run: () => void files.paste(flow.screenToFlowPosition({ x, y })) },
       ...(folder === null ? [{ label: "New folder here", run: () => void organize.group([], flow.screenToFlowPosition({ x, y })) }] : [{ label: "Back to the canvas", keys: "esc", run: () => go(null) }]),
       ...(all.length > 1 ? [{ label: "Select all", keys: mac ? "⌘A" : "Ctrl+A", run: () => mark(() => true) }, { label: "Tidy up", run: () => organize.tidyUp(all) }] : []),
+      ...(folder === null && snapshot ? [{ label: "Use the canvas of another thread…", run: () => choose({ cards: snapshot.artifacts.filter((a) => a.kind !== "folder").length, shared: !!snapshot.others }) }] : []),
       { label: "Show whole canvas", run: () => frame() },
     ];
     // The agent may have deleted some of them since.

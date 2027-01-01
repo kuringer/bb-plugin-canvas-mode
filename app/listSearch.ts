@@ -1,4 +1,4 @@
-// The search on the page with all canvases: every word is somewhere in the name of the thread or of a card.
+// The search on the page with all canvases: every word is somewhere in the name of a thread that has the canvas or of a card.
 import type { Listed } from "../shared/model";
 import { fold, wordTests } from "./findText";
 
@@ -8,7 +8,7 @@ export function findCanvases(canvases: readonly Listed[], query: string): Match[
   const words = wordTests(query);
   if (!words.length) return canvases.map((canvas) => ({ canvas, cards: [] }));
   return canvases.flatMap((canvas) => {
-    const title = fold(canvas.title ?? "");
+    const title = fold([canvas.title ?? "", ...(canvas.also ?? [])].join("\n"));
     const rest = words.filter((w) => !w.test(title));
     if (!rest.length) return [{ canvas, cards: [] }];
     const names = canvas.cards.map((c) => fold(c.name));

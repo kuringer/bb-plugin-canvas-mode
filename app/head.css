@@ -12,3 +12,6 @@
 .canvas-mode-n { padding: 0 6px; border-radius: 9px; background: var(--ds-violet-bg); color: var(--ds-violet); font-size: var(--ds-fs-kbd); line-height: 17px; font-variant-numeric: tabular-nums; }
 .canvas-mode-count { display: inline-flex; flex: none; align-items: center; gap: 4px; }
 .canvas-mode-count > .canvas-mode-ic { width: 12px; height: 12px; }
+.canvas-mode-offer { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; color: var(--ds-mfg); font-size: var(--ds-fs-meta); }
+.canvas-mode-offer > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.canvas-mode-offer b { color: var(--ds-fg); font-weight: 500; }

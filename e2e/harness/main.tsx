@@ -48,6 +48,7 @@ function Composer({ destination, onSubmit }: ComposerProps) {
   );
 }
 
+const Title: Host["Title"] = ({ threadId }) => <>{`Thread ${threadId.split("_").at(-1)}`}</>;
 const Timeline: Host["Timeline"] = () => <p>Messages</p>;
 const Markdown: Host["Markdown"] = ({ content }) => <>{content.split("\n\n").map((line, i) => {
   const Tag = line.startsWith("# ") ? "h2" : line.startsWith("- ") ? "li" : "p";
@@ -79,6 +80,8 @@ function App({ threadId, cards }: { threadId: string; cards?: string[] }) {
       send: (id, request) => post("send", { threadId: id, request }),
       uploadUrl: (id, at) => `/api/upload?id=${id}&at=${at}`,
       toChat: () => {},
+      toThread: () => {},
+      Title,
       mediaUrl: (file) => `/api/media/${file}`,
       Composer,
       Timeline,

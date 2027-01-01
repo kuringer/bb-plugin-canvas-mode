@@ -1,0 +1,31 @@
+/* A canvas more threads have: the pill at the top, the choice of a canvas and the offer on an empty one. */
+.p-offer { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; margin-top: 18px; pointer-events: auto; }
+.p-empty .p-offer p { flex: 1 0 100%; margin: 0 0 4px; }
+.p-offer b { color: var(--ds-fg); font-weight: 600; }
+
+.p-shared { position: relative; min-width: 0; pointer-events: auto; }
+.p-shared > .p-pill { max-width: 300px; }
+.p-shared > .p-pill > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p-shared-panel { position: absolute; left: 0; top: 42px; width: 320px; max-height: 60vh; overflow: auto; border-radius: 12px; background: var(--ds-raised); box-shadow: 0 0 0 1px var(--p-line), 0 18px 44px -18px rgb(0 0 0 / 35%); font-size: var(--ds-fs-head); }
+.p-shared-panel > p { margin: 0; padding: 12px 14px 4px; color: var(--ds-mfg); }
+.p-shared-panel ul { margin: 0; padding: 4px 6px; list-style: none; }
+.p-shared-panel li button { width: 100%; padding: 7px 8px; overflow: hidden; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; font-weight: 500; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.p-shared-panel li button:hover { background: var(--ds-sec); }
+.p-shared-panel footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 9px 12px; border-top: 1px solid var(--p-line); }
+.p-shared-panel footer span { flex: 1 0 100%; color: var(--ds-mfg); line-height: 1.4; }
+
+.p-picker { width: min(460px, calc(100vw - 32px)); max-height: min(560px, 80vh); padding: 0; border: 0; border-radius: 14px; background: var(--ds-raised); color: var(--ds-fg); box-shadow: 0 0 0 1px var(--p-line), 0 24px 64px -20px rgb(0 0 0 / 45%); font-size: var(--ds-fs-head); }
+.p-picker::backdrop { background: rgb(0 0 0 / 28%); }
+.p-picker-box { display: flex; flex-direction: column; max-height: inherit; padding: 16px; box-sizing: border-box; }
+.p-picker header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.p-picker h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.p-picker p { margin: 6px 0 10px; color: var(--ds-mfg); line-height: 1.45; }
+.p-picker b { color: var(--ds-fg); font-weight: 600; }
+.p-picker-find { height: 34px; margin-bottom: 8px; padding: 0 10px; border: 1px solid var(--p-line); border-radius: 8px; background: none; color: inherit; font: inherit; }
+.p-picker ul { flex: 1; min-height: 0; margin: 0 -8px; padding: 0; overflow: auto; list-style: none; }
+.p-picker li button { display: block; width: 100%; padding: 8px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.p-picker li button:is(:hover, :focus-visible) { background: var(--ds-sec); }
+.p-picker li span { display: block; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.p-picker small { color: var(--ds-mfg); font-size: var(--ds-fs-meta); }
+.p-picker footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.p-picker .p-picker-error { margin-bottom: 0; color: var(--ds-danger); }

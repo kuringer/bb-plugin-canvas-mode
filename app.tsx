@@ -18,6 +18,7 @@ import {
   ThreadChat,
   ThreadTitle,
   useBbNavigate,
+  useComposer,
   useComposers,
   useRealtime,
   useRealtimeConnectionState,
@@ -124,6 +125,8 @@ function CanvasRoute({ subPath }: { subPath: string }) {
       send: (id, request) => sdk.threads.send({ threadId: id, ...(request as SendRequest & FollowUp) }),
       uploadUrl: (id, at) => `/api/v1/plugins/canvas-mode/http/upload?id=${id}&at=${at}`,
       toChat: () => navigate.toThread(threadId),
+      toThread: navigate.toThread,
+      Title,
       ...look,
       Composer: HostComposer,
       Timeline: HostTimeline,
@@ -228,7 +231,32 @@ function MessageCards({ message }: ExperimentalMessageMetadataProps) {
   return turn ? <TurnCards message={message} turn={turn} /> : null;
 }
 
+const THREAD = /\bthr_[a-z0-9]+/g;
+/** Over the message box of a new thread: with the pill in the message it starts on the canvas of the thread it goes on from. */
+function ShareOffer() {
+  const composer = useComposer();
+  const { text, draft } = composer;
+  const named = [...draft.mentions.flatMap((m) => (m.kind === "thread" ? [m.threadId] : [])), ...(text.match(THREAD) ?? [])];
+  const has = draft.mentions.some((m) => m.kind === "plugin" && m.pluginId === "canvas-mode");
+  const counts = useCounts([...new Set(named)], !has);
+  const from = has ? undefined : named.find((id) => counts[id]);
+  return from ? <ShareFrom threadId={from} count={counts[from] ?? 0} add={(label) => composer.insert({ provider: "canvas", id: from, label }, { at: "end" })} /> : null;
+}
+function ShareFrom({ threadId, count, add }: { threadId: string; count: number; add(label: string): void }) {
+  const { thread } = experimental_useThread(threadId);
+  if (!thread) return null;
+  const title = experimental_threadDisplayTitle(thread);
+  return (
+    <div className="ds canvas-mode-offer">
+      <Icon name="canvas-mode/canvas" className="canvas-mode-ic" />
+      <span><b>{title}</b> has {cardsText(count)} on its canvas.</span>
+      <button type="button" className="ds-btn" onClick={() => add(`Canvas: ${title}`)}>Share its canvas</button>
+    </div>
+  );
+}
+
 export default definePluginApp((app) => {
+  app.composer.customize({ id: "share", scopes: ["new-thread"], banners: [{ id: "share", chrome: "bare", component: ShareOffer }] });
   app.slots.experimental_messageMetadata({ id: "cards", component: MessageCards });
   app.slots.navPanel({
     id: "canvases",

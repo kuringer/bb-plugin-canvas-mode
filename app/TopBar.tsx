@@ -5,10 +5,13 @@ import { CommentMode, useComments } from "./Comments";
 import type { MenuItem } from "./ContextMenu";
 import { useHost } from "./host";
 import { motion } from "./motion";
+import { SharedWith } from "./SharedWith";
 import type { Tool } from "./useCanvasKeys";
 
-export function TopBar({ folder, full, working, over, actions, marked, onClear, onGo }: {
+export function TopBar({ folder, others, full, working, over, actions, marked, onClear, onGo }: {
   folder: Artifact | undefined;
+  /** The other threads on this canvas. */
+  others: readonly string[] | undefined;
   full: Artifact | undefined;
   /** The agent works on the card in the full view. */
   working: boolean;
@@ -32,6 +35,7 @@ export function TopBar({ folder, full, working, over, actions, marked, onClear, 
           {full ? <><i>/</i><strong>{full.title}</strong>{working ? <span className="p-crumb-work">agent is working</span> : null}</> : null}
         </nav>
       ) : null}
+      {others && !full && !marked ? <SharedWith others={others} /> : null}
       {marked > 0 ? (
         <div className="p-bar" role="toolbar" aria-label="Selection">
           <span className="p-marked">

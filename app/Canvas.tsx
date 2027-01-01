@@ -18,6 +18,7 @@ import { leanClient } from "./leanClient";
 import { afterPaint, motion } from "./motion";
 import { MarkContext } from "./NewDot";
 import { type ArtifactNode, keepSame, NONE } from "./nodes";
+import { useSharing } from "./sharing";
 import { TopBar, ViewControls } from "./TopBar";
 import { TrashPanel } from "./TrashPanel";
 import { readingOrder } from "./tidy";
@@ -52,6 +53,7 @@ import "./organize.css";
 export function Canvas({ threadId, show }: { threadId: string; show?: readonly string[] }) {
   const { client: rpc, changed, thread, start, navigation } = useHost();
   const flow = useReactFlow<ArtifactNode>();
+  const { moved } = useSharing();
   const [nodes, setNodes, onNodesChange] = useNodesState<ArtifactNode>([]);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [editing, setEditingId] = useState<string | null>(null);
@@ -165,6 +167,7 @@ export function Canvas({ threadId, show }: { threadId: string; show?: readonly s
   const arrived = useArrivals({ folder: folderRef, view, handsOn, show: showRef, goRef, showCards, frame, visible, say });
   const apply = useCallback((got: Snapshot) => {
     const before = snapshotRef.current;
+    if (before && got.canvas !== before.canvas) return moved(got.canvas);
     if (before && got.version < before.version) return;
     const next = before ? keepSame(before, got) : got;
     const surface = folderRef.current;
@@ -180,7 +183,7 @@ export function Canvas({ threadId, show }: { threadId: string; show?: readonly s
     if (surface !== null && gone(surface)) goRef.current(null);
     else settle();
     arrived(before, next, surface, known);
-  }, [settle, goBack, clearRead, arrived]);
+  }, [settle, goBack, clearRead, arrived, moved]);
   applyRef.current = apply;
 
   // The first load also compares the queue with bb, so it repeats until it succeeds; every later signal only reads.
@@ -235,7 +238,7 @@ export function Canvas({ threadId, show }: { threadId: string; show?: readonly s
   const cards = useCards({ client, threadId, offerSave, working, editing, setEditing, full: full?.id ?? null, setFull, enter: go, rename, gesture, save });
 
   const take = useTake({ client, threadId, root, snapshot: snapshotRef, saveNotes, say, fail });
-  const menu = useCanvasMenu({ nodes, mark, folder, folders: all.filter((a) => a.kind === "folder"), editing, setEditing, setFull, go, comments, addNote, frame, files, organize, take });
+  const menu = useCanvasMenu({ snapshot, nodes, mark, folder, folders: all.filter((a) => a.kind === "folder"), editing, setEditing, setFull, go, comments, addNote, frame, files, organize, take });
   const viewing = versions.old && { id: versions.old.id, n: versions.old.n };
   const submit = useSubmit({ client, threadId, folder, ids: fullCard ? [fullCard.id] : selected.map((n) => n.id), viewing, comments, saveNotes, links: links.flush, setNodes, apply, fail });
 
@@ -329,6 +332,7 @@ export function Canvas({ threadId, show }: { threadId: string; show?: readonly s
       {snapshot && nodes.length === 0 && !drop.drag && !files.coming.length ? <EmptySurface folder={folder !== null} /> : null}
       <TopBar
         folder={all.find((a) => a.id === folder)}
+        others={snapshot?.others}
         full={fullCard}
         working={!!fullCard && working.has(fullCard.id)}
         over={drop.target?.kind === "canvas"}

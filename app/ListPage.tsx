@@ -145,6 +145,7 @@ function Tile({ match: { canvas, cards }, query, width, scroller, load, open }: 
         <span>{count} {count === 1 ? "card" : "cards"}</span>
         <time dateTime={new Date(at).toISOString()} title={`Last change: ${new Date(at).toLocaleString()}`}>{day(at)}</time>
         {archived ? <span>Archived</span> : null}
+        {canvas.also ? <span title={canvas.also.join("\n")}>Shared with {canvas.also.length > 1 ? `${canvas.also.length} threads` : <Found text={canvas.also[0] ?? ""} query={query} />}</span> : null}
       </small>
     </>
   );

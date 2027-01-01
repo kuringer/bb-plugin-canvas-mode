@@ -30,6 +30,10 @@ export type Host = Look & {
   uploadUrl(id: string, at: number): string;
   send(threadId: string, request: SendRequest): Promise<{ delivery: "sent"; messageSequence: number | null } | { delivery: "queued"; queuedMessage: { id: string } }>;
   toChat(): void;
+  /** The chat of any thread. */
+  toThread(threadId: string): void;
+  /** The name of a thread. */
+  Title: ComponentType<{ threadId: string }>;
   Composer: ComponentType<ComposerProps>;
   Timeline: ComponentType<{ threadId: string }>;
 };
