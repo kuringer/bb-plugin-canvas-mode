@@ -164,14 +164,16 @@ it("goes only to the canvas the user saw in the list", async () => {
 it("words typed in a note are saved where the note is, also after another window left the canvas", async () => {
   const h = await host();
   const id = await make(h, T, "Note", { note: "Old words" });
-  const secret = await make(h, THIRD, "Foreign", { note: "Foreign" });
+  await make(h, THIRD, "Third");
   await share(h);
   await leave(h, NEW);
   await h.rpc("saveNote", { threadId: NEW, id, baseRev: 1, text: "Still in the editor" });
   expect((await see(h, T)).artifacts).toMatchObject([{ id, content: "Still in the editor" }]);
   expect((await see(h, NEW)).artifacts).toHaveLength(0);
-  // Only a canvas it was on.
-  await expect(h.rpc("saveNote", { threadId: NEW, id: secret, baseRev: 1, text: "Mine" })).rejects.toThrow("not on this thread's canvas");
+  // The others took it further meanwhile.
+  await share(h, T, THIRD);
+  await h.rpc("saveNote", { threadId: NEW, id, baseRev: 2, text: "And later" });
+  expect((await see(h, THIRD)).artifacts.find((a) => a.id === id)?.content).toBe("And later");
 });
 
 it("an agent that comes back hears what the user did there since its last message, and nothing else", async () => {
@@ -232,4 +234,51 @@ it("the change of another agent does not finish a comment whose agent took its o
   await write(T, 3, "By the other agent");
   await h.idle(NEW);
   expect((await see(h, NEW)).comments).toMatchObject([{ state: "draft", changed: false }]);
+});
+
+it("who comes back gets no words of an agent as the user's, and the arrows a third thread brought", async () => {
+  const h = await host();
+  const [a, b] = [await make(h, T, "A"), await make(h, T, "B")];
+  await share(h);
+  await told(h, NEW);
+  await leave(h, NEW);
+  await h.rpc("link", { threadId: T, links: [{ from: a, to: b, label: "User words" }] });
+  await h.tool("canvas_mode_link", { items: [{ from: a, to: b, label: "Agent words" }] }, T);
+  const [c, d] = [await make(h, THIRD, "C"), await make(h, THIRD, "D")];
+  await h.rpc("link", { threadId: THIRD, links: [{ from: c, to: d, label: "Brought along" }] });
+  await share(h, THIRD, T);
+  await share(h);
+  const text = await told(h, NEW);
+  expect(text).toContain("Brought along");
+  expect(text).not.toContain("Agent words");
+});
+
+it("a message about the canvas before, delivered late, does not hide news of this one", async () => {
+  const h = await host();
+  await make(h, T, "Keep");
+  await share(h);
+  await told(h, NEW);
+  await leave(h, NEW);
+  await h.rpc("addNote", { threadId: T, x: 0, y: 0, text: "Unread note" });
+  await make(h, NEW, "Alone");
+  const old = await compose(h, NEW);
+  await share(h);
+  await h.rpc("sent", { threadId: NEW, selected: [], version: old.version, comments: old.comments });
+  expect(await told(h, NEW)).toContain("Unread note");
+  expect(await told(h, NEW)).not.toContain("Unread note");
+});
+
+it("a new canvas never has the id of one that is gone", async () => {
+  const h = await host();
+  h.threads.set(T, { title: "Meant" });
+  await make(h, "thr_source", "Own work");
+  await make(h, T, "Meant");
+  await make(h, THIRD, "Other");
+  await share(h);
+  const to = (await h.rpc<Shareable[]>("shareable", { threadId: "thr_source" })).find((o) => o.threadId === T)?.canvas;
+  await share(h, T, THIRD);
+  await share(h, NEW, THIRD);
+  await leave(h, T);
+  await make(h, T, "Different");
+  await expect(h.rpc("share", { threadId: "thr_source", withId: T, to, canvas: "thr_source", moves: true })).rejects.toThrow("another canvas");
 });

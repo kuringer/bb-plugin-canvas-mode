@@ -52,8 +52,8 @@ export function sharingOf(bb: BbPluginApi, store: Store, list: () => Promise<Lis
       const [canvases, named] = await Promise.all([list(), mentioned(threadId)]);
       const own = store.home(threadId);
       return canvases
-        .filter((c) => c.title !== null && store.home(c.threadId) !== own)
-        .map((c) => ({ threadId: c.threadId, title: c.title ?? "", archived: c.archived, canvas: store.home(c.threadId), cards: c.cards.length, mentioned: store.threadsOn(store.home(c.threadId)).some((id) => named.has(id)) }))
+        .filter((c) => c.title !== null && c.canvas !== own)
+        .map((c) => ({ threadId: c.threadId, title: c.title ?? "", archived: c.archived, canvas: c.canvas, cards: c.cards.length, mentioned: store.threadsOn(c.canvas).some((id) => named.has(id)) }))
         .sort((a, b) => Number(b.mentioned) - Number(a.mentioned));
     },
     /** Before the first turn starts, so its session has the tools and the cards at once. bb may run the hook again for the same message: the second time nothing changes. */

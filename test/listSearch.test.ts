@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { cutAt, findCanvases, fromFound } from "../app/listSearch";
 import type { Listed } from "../shared/model";
 
-const canvas = (title: string | null, ...names: string[]): Listed => ({ threadId: `thr_${title}`, title, archived: false, at: 0, cards: names.map((name, i) => ({ id: `c${i}`, name })), covers: [] });
+const canvas = (title: string | null, ...names: string[]): Listed => ({ canvas: "c", threadId: `thr_${title}`, title, archived: false, at: 0, cards: names.map((name, i) => ({ id: `c${i}`, name })), covers: [] });
 const all = [canvas("Žilina: plán výletu", "Mapa", "Rozpočet na víkend"), canvas("Newsletter", "Úvodná strana", "Mapa odkazov"), canvas(null, "Stratená karta")];
 const found = (query: string) => findCanvases(all, query).map((m) => [m.canvas.title, ...m.cards.map((c) => c.name)]);
 

@@ -86,7 +86,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
   const delivered = (threadId: string, version: number, selected: string[], ids: number[], retryOf?: string, at?: number) => {
     // A provider retry carries the original request, not notes written during the failed turn.
     if (!retryOf) {
-      db.prepare("UPDATE canvases SET sent_version = max(sent_version, ?) WHERE thread_id = ?").run(version, threadId);
+      db.prepare("UPDATE canvases SET sent_version = max(sent_version, @version) WHERE thread_id = @threadId AND @version >= joined").run({ version, threadId });
       folders.told(threadId);
       links.told(threadId, version);
     }
@@ -203,7 +203,7 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
     saveNote(from: string, id: string, baseRev: number, text: string): Artifact {
       // An editor open while another window gave the thread another canvas: the words belong to the note.
       const on = db.prepare("SELECT thread_id FROM artifacts WHERE id = ?").pluck().get(id) as string | undefined;
-      const threadId = on === undefined || on === home(from) ? from : members.stillOn(from, on);
+      const threadId = (on !== undefined && on !== home(from) && members.threadsOn(on)[0]) || from;
       return change(threadId, (v) => {
         const r = row(threadId, id);
         if (r.kind !== "note") throw new CanvasError(`${id} is not a note.`);

@@ -46,6 +46,7 @@ export function listOf(bb: BbPluginApi, { threadsOn }: Pick<Store, "threadsOn">)
       const threadId = newest.find((t) => known.get(t)?.archived === false) ?? newest.find((t) => known.has(t)) ?? id;
       const also = newest.flatMap((t) => (t === threadId ? [] : (known.get(t)?.title ?? [])));
       return {
+      canvas: id,
       threadId,
       ...(also.length && { also }),
       title: known.get(threadId)?.title ?? null,

@@ -28,7 +28,7 @@ export function membersOf(db: Db) {
   const dropCanvas = (id: string) => db.prepare("DELETE FROM canvases WHERE thread_id = @id AND NOT EXISTS (SELECT 1 FROM members WHERE thread_id = @id)").run({ id });
 
   /** The cards of canvas `from` go under those of `to`, with their trash, arrows and history. */
-  function move(from: string, to: string, sent: number, v: number) {
+  function move(threadId: string, from: string, to: string, sent: number, v: number) {
     const edges = (id: string) => db.prepare("SELECT min(x) AS x, min(y) AS y, max(y + h) AS bottom FROM artifacts WHERE thread_id = ? AND parent IS NULL AND deleted_at IS NULL").get(id) as Pick<Row, "x" | "y"> & { bottom: number | null };
     const was = edges(to), come = edges(from);
     const by = was.bottom === null || come.bottom === null ? { x: 0, y: 0 } : { x: was.x - come.x, y: Math.round(was.bottom + APART - come.y) };
@@ -38,7 +38,8 @@ export function membersOf(db: Db) {
     db.prepare("DELETE FROM seen WHERE thread_id = ?").run(from);
     db.prepare(`UPDATE artifacts SET thread_id = @to, user_seq = iif(user_seq > @sent, @v, 0),
       x = x + iif(parent IS NULL, @x, 0), y = y + iif(parent IS NULL, @y, 0), home_x = home_x + @x, home_y = home_y + @y WHERE thread_id = @from`).run({ ...by, from, to, sent, v });
-    db.prepare("UPDATE links SET thread_id = ? WHERE thread_id = ?").run(to, from);
+    db.prepare(`UPDATE links SET thread_id = @to, user_seq = iif(EXISTS (SELECT 1 FROM link_known k WHERE k.thread_id = @threadId AND k.from_id = links.from_id AND k.to_id = links.to_id AND k.known IS links.label), 0, @v)
+      WHERE thread_id = @from`).run({ threadId, from, to, v });
     db.prepare("UPDATE pending_deletions SET thread_id = ?, user_seq = ? WHERE thread_id = ?").run(to, v, from);
   }
 
@@ -54,8 +55,6 @@ export function membersOf(db: Db) {
 
   return {
     home, threadsOn, together, others, dropCanvas,
-    /** The thread for a write to a canvas this one may have just left: a thread that is still there. */
-    stillOn: (threadId: string, canvasId: string) => (canvasId in away(threadId) ? threadsOn(canvasId)[0] : undefined) ?? threadId,
     /** Inside a change of `withId` at version `v`. A thread that shares already leaves its canvas to the others. */
     join(threadId: string, withId: string, v: number) {
       ensure(threadId);
@@ -72,21 +71,21 @@ export function membersOf(db: Db) {
           SELECT ?, from_id, to_id, k.known FROM link_known k JOIN links l USING (from_id, to_id) WHERE k.thread_id = ? AND l.thread_id = ? AND l.gone = 0
           ON CONFLICT DO UPDATE SET known = excluded.known`).run(id, threadId, from);
       } else quit(threadId, from);
-      db.prepare(`INSERT INTO link_known (thread_id, from_id, to_id, known) SELECT ?, from_id, to_id, iif(gone, NULL, label) FROM links WHERE thread_id = ? AND user_seq <= ?
+      db.prepare(`INSERT INTO link_known (thread_id, from_id, to_id, known) SELECT ?, from_id, to_id, iif(gone, NULL, label) FROM links WHERE thread_id = ? AND (user_seq <= ? OR (gone = 0 AND made_by = 'agent'))
         ON CONFLICT DO UPDATE SET known = excluded.known`).run(threadId, to, heard ?? next);
-      if (alone) move(from, to, sent, next);
+      if (alone) move(threadId, from, to, sent, next);
       for (const id of together(withId)) set(id, to);
       set(threadId, to);
       if (alone) dropCanvas(from);
       // Its agent learns of the shared canvas with its next turn. What was there is no change for it.
-      db.prepare("UPDATE canvases SET enabled = 1, reload = 1, sent_version = ? WHERE thread_id = ?").run(heard ?? next - 1, threadId);
+      db.prepare("UPDATE canvases SET enabled = 1, reload = 1, sent_version = ?, joined = ? WHERE thread_id = ?").run(heard ?? next - 1, next, threadId);
       setAway(threadId, alone ? left : { ...left, [from]: sent });
     },
     /** Inside a change at version `v`: the thread gets an empty canvas, the cards stay with the others. */
     leave(threadId: string, v: number) {
       const from = home(threadId);
-      const taken = db.prepare("SELECT 1 FROM members WHERE canvas_id = ?").get(threadId);
-      const to = taken ? `canvas_${newId(db)}` : threadId;
+      // Never an id that was there before: a page or `away` may still mean the old canvas by it.
+      const to = `canvas_${newId(db)}`;
       ensure(to);
       db.prepare("UPDATE canvases SET version = ? WHERE thread_id = ?").run(v + 1, to);
       set(threadId, to);

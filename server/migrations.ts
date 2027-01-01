@@ -105,4 +105,6 @@ export const MIGRATIONS = [
   "UPDATE artifacts SET changes = (SELECT json_group_array(json_array(c.value, thread_id)) FROM json_each(changes) c) WHERE changes <> '[]'",
   // The canvases a thread has left, with the version its agent had of each: { canvas: sent_version }.
   "ALTER TABLE canvases ADD COLUMN away TEXT NOT NULL DEFAULT '{}'",
+  // The version at which the thread came to its canvas: a message composed before was about another one.
+  "ALTER TABLE canvases ADD COLUMN joined INTEGER NOT NULL DEFAULT 0",
 ];

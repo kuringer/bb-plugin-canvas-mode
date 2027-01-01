@@ -31,7 +31,7 @@ const trashed = z.object({ artifact, count: z.number(), from: z.string().nullabl
 
 const turn = z.object({ after: z.number(), until: z.number().nullable(), cards: z.array(z.object({ id: z.string(), rev: z.number(), title: z.string(), isNew: z.boolean() })) }) satisfies z.ZodType<Turn>;
 const listed = z.object({
-  also: z.array(z.string()).optional(), threadId: z.string(), /** null = bb has no such thread. */ title: z.string().nullable(), archived: z.boolean(), at,
+  canvas: z.string(), also: z.array(z.string()).optional(), threadId: z.string(), /** null = bb has no such thread. */ title: z.string().nullable(), archived: z.boolean(), at,
   cards: z.array(z.object({ id: z.string(), name: z.string() })), covers: z.array(z.object({ id: z.string(), rev: z.number() })),
 }) satisfies z.ZodType<Listed>;
 

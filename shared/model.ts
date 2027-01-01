@@ -84,7 +84,7 @@ export type Trashed = { artifact: Artifact; /** Cards inside a folder. */ count:
 export const nameOf = (a: Pick<Artifact, "kind" | "title" | "content">) => (a.kind === "note" ? a.content.trimStart().split("\n", 1)[0]?.slice(0, 40) || "Note" : a.title);
 
 /** 1 canvas on the page with all of them. `covers` = the cards to show as its picture, `also` = the titles of the other threads that share it. */
-export type Listed = { also?: string[]; threadId: string; /** null = bb has no such thread. */ title: string | null; archived: boolean; at: number; cards: { id: string; name: string }[]; covers: { id: string; rev: number }[] };
+export type Listed = { /** Its id. */ canvas: string; also?: string[]; threadId: string; /** null = bb has no such thread. */ title: string | null; archived: boolean; at: number; cards: { id: string; name: string }[]; covers: { id: string; rev: number }[] };
 
 /** A canvas a thread can join. `mentioned` = its first message names that thread: most likely it goes on with that work. */
 export type Shareable = { threadId: string; canvas: string; title: string; archived: boolean; cards: number; mentioned: boolean };
