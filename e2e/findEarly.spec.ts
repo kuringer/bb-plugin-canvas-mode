@@ -7,28 +7,29 @@ const selection = (page: Page) => page.locator(".p-find [aria-selected=true]");
 const status = (page: Page) => page.locator(".p-find [role=status]");
 const PAGE = { name: "Page", html: "<p>smotana 1</p><p>smotana 2</p><p>smotana 3</p>", x: 4000, y: 0, w: 500, h: 400 };
 
-/** The answer of the page waits until `release`. */
+/** The answers of the pages wait until `release`, of all or of those with the words. */
 async function hold(page: Page) {
   await page.evaluate(() => {
     const held: MessageEvent[] = [];
-    const keep = (e: MessageEvent) => {
-      if (typeof e.data !== "string" || !e.data.startsWith("canvas-mode:find:") || !/"n":/.test(e.data)) return;
+    let open: string | null = null;
+    addEventListener("message", (e) => {
+      if (!e.isTrusted || typeof e.data !== "string" || !e.data.startsWith("canvas-mode:find:") || !/"n":/.test(e.data) || (open !== null && e.data.includes(open))) return;
       e.stopImmediatePropagation();
       held.push(e);
-      document.body.dataset.held = "";
-    };
-    addEventListener("message", keep, true);
-    addEventListener("release", () => {
-      removeEventListener("message", keep, true);
-      for (const { data, source, origin } of held) dispatchEvent(new MessageEvent("message", { data, source, origin }));
-    }, { once: true });
+      document.body.dataset.held = String(held.length);
+    }, true);
+    addEventListener("release", (e) => {
+      const words = (e as CustomEvent<string>).detail;
+      open = words;
+      for (const { data, source, origin } of held) if (data.includes(words)) dispatchEvent(new MessageEvent("message", { data, source, origin }));
+    });
   });
 }
-const release = (page: Page) => page.evaluate(() => dispatchEvent(new Event("release")));
-async function opened(page: Page) {
+const release = (page: Page, words = "") => page.evaluate((detail) => dispatchEvent(new CustomEvent("release", { detail })), words);
+async function opened(page: Page, pages = 1) {
   await hold(page);
   await page.keyboard.press("ControlOrMeta+f");
-  await expect(page.locator("body")).toHaveAttribute("data-held", "");
+  await expect(page.locator("body")).toHaveAttribute("data-held", String(pages));
 }
 /** The search is opened again with the words of the last one, which the page has only now. */
 async function openedAgain(page: Page) {
@@ -54,10 +55,10 @@ test("Enter in a search opened again goes to the first place once the page is re
   await arrived(page);
 });
 
-for (const [key, place] of [["ArrowDown", "smotana 1"], ["ArrowUp", "smotana 3"]] as const) {
-  test(`${key} in a search opened again waits for the page`, async ({ page }) => {
+for (const [keys, place] of [[["ArrowDown"], "smotana 1"], [["ArrowUp"], "smotana 3"], [["ArrowDown", "ArrowUp"], "smotana 3"], [["ArrowUp", "ArrowDown"], "smotana 1"]] as const) {
+  test(`${keys.join(" + ")} in a search opened again waits for the page`, async ({ page }) => {
     await openedAgain(page);
-    await page.keyboard.press(key);
+    for (const key of keys) await page.keyboard.press(key);
     await release(page);
     await expect(selection(page)).toContainText(place);
   });
@@ -98,3 +99,33 @@ test("keys that wait are forgotten with other words and when nothing is found", 
   await page.waitForTimeout(600);
   await expect(field(page)).toBeVisible();
 });
+
+for (const first of ["one", "two"]) {
+  const start2 = async (page: Page) => {
+    await start(page, [text("Home", 0), ...["one", "two", "three"].map((n, i) => ({ ...PAGE, name: n, html: `<p>smotana ${n}</p>`, x: 4000 * (i + 1) }))]);
+    await opened(page, 3);
+    await field(page).fill("smotana");
+    await expect(status(page)).toHaveText("");
+    await page.waitForTimeout(150);
+  };
+  test(`ArrowDown and Enter wait for every page, page ${first} comes first`, async ({ page }) => {
+    await start2(page);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await release(page, `smotana ${first}`);
+    await expect(selection(page)).toContainText(`smotana ${first}`);
+    await expect(field(page)).toBeVisible();
+    await release(page);
+    await expect(page.locator(".p-find")).toHaveCount(0);
+    await expect(card(page, "two")).toBeInViewport({ ratio: 0.9 });
+  });
+  test(`an arrow between the pages adds to the one that waits, page ${first} comes first`, async ({ page }) => {
+    await start2(page);
+    await page.keyboard.press("ArrowDown");
+    await release(page, `smotana ${first}`);
+    await expect(selection(page)).toContainText(`smotana ${first}`);
+    await page.keyboard.press("ArrowDown");
+    await release(page);
+    await expect(selection(page)).toContainText("smotana three");
+  });
+}

@@ -73,8 +73,8 @@ export function Find({ finder, snapshot, folder, nodes, root, dock, handsOn, goT
   }, []);
   /** The last Enter. Any later choice takes its place. */
   const wish = useRef(0);
-  /** Keys that came before the results of the last letter: they belong to those, never to the old ones. `all` = nothing was found yet, so Enter knows the first place only when every card is read. */
-  const pending = useRef<{ by: number; stay: boolean; all: boolean } | null>(null);
+  /** Keys that came before the results they belong to, in their order. `all` = nothing was found yet, so the first place is known only when every card is read. */
+  const pending = useRef<{ steps: number[]; stay: boolean; all: boolean } | null>(null);
   const cards = useMemo(() => new Map(snapshot?.artifacts.map((a) => [a.id, a])), [snapshot]);
 
   /** The part of the canvas that nothing covers. */
@@ -144,13 +144,17 @@ export function Find({ finder, snapshot, folder, nodes, root, dock, handsOn, goT
     void show(hit);
   }, [show, later]);
   const at = now ? hits.indexOf(now) : -1;
-  /** From the place the user is at. Without one the first step down goes to the first place, the first step up to the last. */
-  const hitAt = (by: number) => hits[((((at < 0 && by > 0 ? -1 : Math.max(at, 0)) + by) % hits.length) + hits.length) % hits.length];
-  /** The results do not belong to the words yet, or there are none so far. */
-  const early = () => asked !== query || (!hits.length && !ready && query.trim() !== "");
+  /** Without a place the first step down goes to the first one, the first step up to the last. */
+  const after = (from: number, by: number) => from < 0 ? (by > 0 ? 0 : hits.length - 1) : (from + by + hits.length) % hits.length;
+  /** The results do not belong to the words yet, there are none so far, or the steps before this key still wait. */
+  const early = () => asked !== query || (!hits.length && !ready && query.trim() !== "") || pending.current?.stay === false;
+  const wait = (steps: number[], stay: boolean) => {
+    const before = pending.current;
+    if (!before?.stay) pending.current = { steps: [...(before?.steps ?? []), ...steps], stay, all: before?.all || asked === query };
+  };
   const step = (by: 1 | -1) => {
-    if (!early()) choose(hitAt(by));
-    else if (!pending.current?.stay) pending.current = { stay: false, all: false, by: (pending.current?.by ?? 0) + by };
+    if (early()) wait([by], false);
+    else choose(hits[after(at, by)]);
   };
 
   // After a change of the words the first place, once the user stops typing. After a change of the cards the same place.
@@ -253,7 +257,7 @@ export function Find({ finder, snapshot, folder, nodes, root, dock, handsOn, goT
     finder.stay(goal.current && goal.current.until > performance.now() ? goal.current.view : undefined);
   };
   const stay = () => {
-    if (early()) pending.current = { by: 0, all: asked === query, ...pending.current, stay: true };
+    if (early()) wait([], true);
     else if (now) void stayAt(now);
     else step(1);
   };
@@ -266,10 +270,11 @@ export function Find({ finder, snapshot, folder, nodes, root, dock, handsOn, goT
       else keys.all = true;
       return;
     }
-    if (keys.stay && keys.all && !ready) return;
+    if (keys.all && !ready) return;
     // The first place is marked in a moment. A search opened again marks none until the user types.
     if (at < 0 && typed.current !== null) return;
-    const hit = hitAt(keys.by);
+    const end = keys.steps.reduce(after, typed.current === null ? -1 : 0);
+    const hit = hits[Math.max(end, 0)];
     if (keys.stay && hit) void stayAt(hit);
     else choose(hit);
   }, [hits, ready, asked, query, at]);
