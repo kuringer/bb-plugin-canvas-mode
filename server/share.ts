@@ -8,25 +8,26 @@ type Blocks = MessageDispatchHookContext["input"]["blocks"];
 
 /** The pill in the message box and the line `@canvas:thr_…`, for an agent or a script that starts a thread. */
 export const PILL = "canvas";
-/** Alone on its line: words about it, or a text someone pasted into a sentence, share nothing. */
-const LINE = new RegExp(`^[ \\t]*@${PILL}:(thr_[a-z0-9]+)[ \\t]*$`, "m");
+/** Alone on its line: words about it, a quote or an example in a block of code share nothing. */
+const CODE = /^[ \t]*(`{3,}|~{3,})[\s\S]*?(?:^[ \t]*\1|(?![\s\S]))/gm;
+const LINE = new RegExp(`^@${PILL}:(thr_[a-z0-9]+)[ \\t]*$`, "m");
 const THREADS = /\bthr_[a-z0-9]+/g;
 
 /** The thread whose canvas the message asks for. */
 function asked(blocks: Blocks): string | undefined {
   for (const block of blocks) {
-    if (block.type !== "text") continue;
+    if (block.type !== "text" || block.visibility === "agent-only") continue;
     for (const { resource: r } of block.mentions) if (r.kind === "plugin" && r.pluginId === "canvas-mode" && r.itemId.startsWith(`${PILL}:`)) return r.itemId.slice(PILL.length + 1);
-    const line = block.visibility === "agent-only" ? null : LINE.exec(block.text);
+    const line = LINE.exec(block.text.replace(CODE, ""));
     if (line) return line[1];
   }
   return undefined;
 }
 
 export function sharingOf(bb: BbPluginApi, store: Store, list: () => Promise<Listed[]>) {
-  function share(threadId: string, withId: string) {
+  function share(threadId: string, withId: string, canvas?: string) {
     if (!store.count(withId)) throw new CanvasError("There is nothing on that canvas.");
-    store.share(threadId, withId);
+    store.share(threadId, withId, canvas);
   }
 
   bb.ui.registerMentionProvider({

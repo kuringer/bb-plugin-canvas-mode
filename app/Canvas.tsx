@@ -53,7 +53,7 @@ import "./organize.css";
 export function Canvas({ threadId, show }: { threadId: string; show?: readonly string[] }) {
   const { client: rpc, changed, thread, start, navigation } = useHost();
   const flow = useReactFlow<ArtifactNode>();
-  const { moved } = useSharing();
+  const { moved, shown } = useSharing();
   const [nodes, setNodes, onNodesChange] = useNodesState<ArtifactNode>([]);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [editing, setEditingId] = useState<string | null>(null);
@@ -167,6 +167,7 @@ export function Canvas({ threadId, show }: { threadId: string; show?: readonly s
   const arrived = useArrivals({ folder: folderRef, view, handsOn, show: showRef, goRef, showCards, frame, visible, say });
   const apply = useCallback((got: Snapshot) => {
     const before = snapshotRef.current;
+    shown.current = got.canvas;
     if (before && got.canvas !== before.canvas) return moved(got.canvas);
     if (before && got.version < before.version) return;
     const next = before ? keepSame(before, got) : got;
@@ -183,7 +184,7 @@ export function Canvas({ threadId, show }: { threadId: string; show?: readonly s
     if (surface !== null && gone(surface)) goRef.current(null);
     else settle();
     arrived(before, next, surface, known);
-  }, [settle, goBack, clearRead, arrived, moved]);
+  }, [settle, goBack, clearRead, arrived, moved, shown]);
   applyRef.current = apply;
 
   // The first load also compares the queue with bb, so it repeats until it succeeds; every later signal only reads.

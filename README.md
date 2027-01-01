@@ -77,9 +77,9 @@ Work often goes on in a new thread. Two or more threads can have 1 canvas: each 
 - **In a new thread**, name the old one in the first message (`@` and its name, or its id). A line over the message box offers **Share its canvas**. The new thread then starts on that canvas.
 - **On an empty canvas**, a button offers the canvas of the thread the first message names, or a list of all.
 - **On a canvas with cards**, right-click the empty space. Your cards move to the other canvas, below what is there, with their arrows, folders, versions and trash. Sharing itself has no undo.
-- A script or an agent that starts a thread puts the line `@canvas:<thread id>` into its first message.
+- A script or an agent that starts a thread puts the line `@canvas:<thread id>` into its first message. In a quote or a block of code it does nothing.
 
-**Shared with …** at the top of the canvas says who else is there. **Stop sharing here** gives this thread an empty canvas; all cards stay with the others.
+**Shared with …** at the top of the canvas says who else is there. **Stop sharing here** gives this thread an empty canvas; all cards stay with the others. Send or remove your comments first.
 
 An archived thread keeps its canvas and you can share it. When bb deletes a thread, a shared canvas stays as long as another thread has it. Each agent hears what you did on the canvas since its own last message, not what the other agent did: it looks when it needs to. Comments stay with the thread where you wrote them. When two agents change the same card, the second one must read it again first, nothing is overwritten.
 

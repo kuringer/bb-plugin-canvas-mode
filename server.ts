@@ -82,8 +82,9 @@ export default function plugin(bb: BbPluginApi) {
       // The page tries again when the answer got lost: the card is here, or in the trash meanwhile.
       const was = store.withFile(threadId, stored);
       if (was) {
-        store.restore(threadId, [was]);
-        return { id: was, snapshot: store.snapshot(threadId, known) };
+        // On another canvas when the thread left it meanwhile. A file has 1 card, so it stays there.
+        if (was.here) store.restore(threadId, [was.id]);
+        return { id: was.id, snapshot: store.snapshot(threadId, known) };
       }
       let id: string;
       try {
@@ -112,8 +113,8 @@ export default function plugin(bb: BbPluginApi) {
     link: shown(({ threadId, links }) => store.links.put(threadId, links, "user")),
     unlink: shown(({ threadId, links }) => store.links.drop(threadId, links, "user")),
     shareable: ({ threadId }) => sharing.offers(threadId),
-    share: shown(({ threadId, withId }) => sharing.share(threadId, withId)),
-    leave: shown(({ threadId }) => store.leave(threadId)),
+    share: shown(({ threadId, withId, canvas }) => sharing.share(threadId, withId, canvas)),
+    leave: shown(({ threadId, canvas }) => store.leave(threadId, canvas)),
     trash: ({ threadId }) => store.folders.trash(threadId),
     async purge({ threadId, ids, known }) {
       const gone = store.folders.purge(threadId, ids);
@@ -155,8 +156,9 @@ export default function plugin(bb: BbPluginApi) {
    */
   const releases = new Map<string, { late: boolean; stopping: boolean; done: Promise<void> }>();
   bb.experimental_hooks.on("message.dispatch", async ({ thread, attempt, input }) => {
-    if (attempt === "start-turn" && thread.status === "pending") sharing.first(thread.id, input.blocks);
-    if (attempt !== "start-turn" || thread.originPluginId === SIDE_CHAT || !store.needsReload(thread.id)) return { action: "proceed" };
+    if (attempt !== "start-turn" || thread.originPluginId === SIDE_CHAT) return { action: "proceed" };
+    if (thread.status === "pending") sharing.first(thread.id, input.blocks);
+    if (!store.needsReload(thread.id)) return { action: "proceed" };
     // A message sent again during a slow stop waits for that stop, it does not send another one.
     const release = releases.get(thread.id) ?? { late: false, stopping: false, done: Promise.resolve() };
     if (!releases.has(thread.id)) {

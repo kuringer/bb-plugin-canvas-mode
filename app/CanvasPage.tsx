@@ -1,6 +1,6 @@
 // The canvas page: what bb gives it, around the canvas itself.
 import { ReactFlowProvider } from "@xyflow/react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Canvas } from "./Canvas";
 import { CanvasPicker } from "./CanvasPicker";
 import { type Host, HostContext, LookContext } from "./host";
@@ -12,13 +12,14 @@ export function CanvasPage({ threadId, host, show }: { threadId: string; host: H
   /** The id of the other canvas the thread got since the page opened: the undo steps, the open folder and the marked cards belong to the one before. */
   const [canvas, setCanvas] = useState<string>();
   const [own, setOwn] = useState<Own>();
+  const shown = useRef<string>(undefined);
   const { client } = host;
   const sharing = useMemo<Sharing>(() => {
-    const moved = (id: string) => { setOwn(undefined); setCanvas(id); };
+    const moved = (id: string) => { shown.current = id; setOwn(undefined); setCanvas(id); };
     return {
-      threadId, choose: setOwn, moved,
-      share: async (withId) => moved((await client.call("share", { threadId, withId })).canvas),
-      leave: async () => moved((await client.call("leave", { threadId })).canvas),
+      threadId, choose: setOwn, moved, shown,
+      share: async (withId) => moved((await client.call("share", { threadId, withId, canvas: shown.current })).canvas),
+      leave: async () => moved((await client.call("leave", { threadId, canvas: shown.current })).canvas),
     };
   }, [client, threadId]);
   // The place the user left and the cards they came for were on the canvas before.

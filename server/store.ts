@@ -234,11 +234,11 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
           if (r.deleted_at === null) db.prepare("UPDATE artifacts SET deleted_at = ?, deleted_by = ?, user_seq = ? WHERE id = ?").run(Date.now(), by, by === "user" ? v : r.user_seq, id);
         }
       }),
-    /** The card that owns this file, in the trash or in an older version too. */
+    /** The card that owns this file, in the trash or in an older version too. `here` = on the canvas of this thread. */
     withFile(threadId: string, { kind, content }: Pick<Artifact, "kind" | "content">) {
       const { file } = JSON.parse(content) as MediaContent;
-      const found = db.prepare("SELECT id FROM artifacts a WHERE thread_id = ? AND kind = ? AND (instr(content, ?) > 0 OR EXISTS (SELECT 1 FROM versions WHERE artifact_id = a.id AND instr(content, ?) > 0))").get(home(threadId), kind, file, file);
-      return (found as { id: string } | undefined)?.id;
+      const found = db.prepare("SELECT id, thread_id = ? AS here FROM artifacts a WHERE kind = ? AND (instr(content, ?) > 0 OR EXISTS (SELECT 1 FROM versions WHERE artifact_id = a.id AND instr(content, ?) > 0))").get(home(threadId), kind, file, file);
+      return found as { id: string; here: number } | undefined;
     },
     restore: (threadId: string, ids: readonly string[]) => change(threadId, (v) => restore(threadId, ids, v)),
     regroup: (threadId: string, id: string, items: readonly { id: string; x: number; y: number }[]) =>

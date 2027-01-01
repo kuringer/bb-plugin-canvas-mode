@@ -8,6 +8,7 @@ export function SharedWith({ others }: { others: readonly string[] }) {
   const { leave } = useSharing();
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<"asks" | "leaves" | "failed">();
+  const [why, setWhy] = useState("");
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -20,7 +21,10 @@ export function SharedWith({ others }: { others: readonly string[] }) {
   if (!first) return null;
   const go = () => {
     setState("leaves");
-    leave().catch(() => setState("failed"));
+    leave().catch((e) => {
+      setState("failed");
+      setWhy(e instanceof Error ? e.message : String(e));
+    });
   };
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: Escape closes the panel from any button in it
@@ -38,7 +42,7 @@ export function SharedWith({ others }: { others: readonly string[] }) {
           <p>These threads see and change the same cards:</p>
           <ul>{others.map((id) => <li key={id}><button type="button" title="Open the chat" onClick={() => toThread(id)}><Title threadId={id} /></button></li>)}</ul>
           <footer>
-            {state === "failed" ? <span role="alert">It did not work. Try again.</span> : null}
+            {state === "failed" ? <span role="alert">{why}</span> : null}
             {state === undefined ? <button type="button" className="ds-btn" onClick={() => setState("asks")}>Stop sharing here</button> : <>
               {state === "failed" ? null : <span>This thread starts with an empty canvas. All cards stay with the others.</span>}
               <button type="button" className="ds-btn" disabled={state === "leaves"} onClick={() => setState(undefined)}>Cancel</button>

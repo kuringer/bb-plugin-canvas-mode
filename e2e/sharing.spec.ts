@@ -1,5 +1,6 @@
 // 1 canvas for more threads: the offer, the picker, what both pages show, and the way out.
 import { expect, type Page, test } from "@playwright/test";
+import type { Snapshot } from "../shared/model";
 import { nodes, settled, shot, start, text, undo } from "./actions";
 
 /** Another thread with cards. Its title is unique: the tests share 1 server. */
@@ -88,6 +89,20 @@ test("who stops sharing has an empty canvas, and an undo from before does nothin
   const left = await old.post("rpc/canvas");
   expect(left.artifacts).toHaveLength(1);
   expect(left.others).toBeUndefined();
+});
+
+test("unsent comments keep the thread on the canvas, and the panel says why", async ({ page }) => {
+  const old = await other(page, "Duna", [text("Map", 0)]);
+  const a = await start(page);
+  const { artifacts } = await a.post<Snapshot>("rpc/share", { withId: old.threadId });
+  await expect(nodes(page)).toHaveCount(1);
+  await a.post("rpc/putComment", { draft: { artifactId: artifacts[0]?.id, text: "Bigger", anchor: { kind: "words", label: "Map", key: "p", quote: "Map", x: 50, y: 50, rev: 1 } } });
+  await shared(page).click();
+  await page.getByRole("button", { name: "Stop sharing here" }).click();
+  await page.getByRole("button", { name: "Stop sharing", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveText("Send or remove your comments first.");
+  await shot(page, "share-comments");
+  await expect(nodes(page)).toHaveCount(1);
 });
 
 test("another window of the thread goes to the shared canvas by itself", async ({ page }) => {

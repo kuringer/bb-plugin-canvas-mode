@@ -24,23 +24,33 @@ export function membersOf(db: Db) {
   const ensure = (id: string) => db.prepare("INSERT INTO canvases (thread_id) VALUES (?) ON CONFLICT DO NOTHING").run(id);
   const set = (threadId: string, canvasId: string) => db.prepare("INSERT INTO members (thread_id, canvas_id) VALUES (?, ?) ON CONFLICT DO UPDATE SET canvas_id = excluded.canvas_id").run(threadId, canvasId);
 
+  /** Nobody has the canvas any more. The row with its id may also hold the state of a thread that left it: then it stays. */
+  const dropCanvas = (id: string) => db.prepare("DELETE FROM canvases WHERE thread_id = @id AND NOT EXISTS (SELECT 1 FROM members WHERE thread_id = @id)").run({ id });
+
   /** The cards of canvas `from` go under those of `to`, with their trash, arrows and history. */
   function move(from: string, to: string, sent: number, v: number) {
     const edges = (id: string) => db.prepare("SELECT min(x) AS x, min(y) AS y, max(y + h) AS bottom FROM artifacts WHERE thread_id = ? AND parent IS NULL AND deleted_at IS NULL").get(id) as Pick<Row, "x" | "y"> & { bottom: number | null };
     const was = edges(to), come = edges(from);
     const by = was.bottom === null || come.bottom === null ? { x: 0, y: 0 } : { x: was.x - come.x, y: Math.round(was.bottom + APART - come.y) };
     // What the user changed and the agent of the coming thread was not told yet stays news, for the agents that were there too.
+    // The user has just brought them, they are no news. What the agents there made stays as the user has seen it.
+    db.prepare("INSERT OR REPLACE INTO seen (thread_id, id, at) SELECT ?, id, ? FROM artifacts WHERE thread_id = ?").run(to, Date.now(), from);
+    db.prepare("DELETE FROM seen WHERE thread_id = ?").run(from);
     db.prepare(`UPDATE artifacts SET thread_id = @to, user_seq = iif(user_seq > @sent, @v, 0),
       x = x + iif(parent IS NULL, @x, 0), y = y + iif(parent IS NULL, @y, 0), home_x = home_x + @x, home_y = home_y + @y WHERE thread_id = @from`).run({ ...by, from, to, sent, v });
     db.prepare("UPDATE links SET thread_id = ? WHERE thread_id = ?").run(to, from);
     db.prepare("UPDATE pending_deletions SET thread_id = ?, user_seq = ? WHERE thread_id = ?").run(to, v, from);
-    // The user has just brought them, they are no news.
-    db.prepare("INSERT OR REPLACE INTO seen (thread_id, id, at) SELECT thread_id, id, ? FROM artifacts WHERE thread_id = ?").run(Date.now(), to);
-    db.prepare("DELETE FROM seen WHERE thread_id = ?").run(from);
+  }
+
+  /** The thread goes, the others keep the canvas. They see who is there, so for them it is a new version. */
+  function quit(threadId: string, canvasId: string) {
+    db.prepare("DELETE FROM link_known WHERE thread_id = ?").run(threadId);
+    db.prepare("UPDATE canvases SET working = '[]' WHERE thread_id = ?").run(threadId);
+    db.prepare("UPDATE canvases SET version = version + 1 WHERE thread_id = ?").run(canvasId);
   }
 
   return {
-    home, threadsOn, together, others,
+    home, threadsOn, together, others, dropCanvas,
     /** Inside a change of `withId` at version `v`. A thread that shares already leaves its canvas to the others. */
     join(threadId: string, withId: string, v: number) {
       ensure(threadId);
@@ -49,32 +59,34 @@ export function membersOf(db: Db) {
       // The pages and messages of both threads compare versions: for neither may it go back.
       const next = Math.max(v, row(from).version + 1);
       db.prepare("UPDATE canvases SET version = ? WHERE thread_id = ?").run(next, to);
-      const know = db.prepare(`INSERT OR IGNORE INTO link_known (thread_id, from_id, to_id, known)
-        SELECT ?, from_id, to_id, label FROM links WHERE thread_id = ? AND gone = 0`);
-      know.run(threadId, to);
       if (alone) {
-        for (const id of together(withId)) know.run(id, from);
-        move(from, to, sent, next);
-      }
+        // The agents there learn what the agent of this thread knows. An arrow the user drew and it was not told of is news for all.
+        for (const id of together(withId)) db.prepare(`INSERT OR IGNORE INTO link_known (thread_id, from_id, to_id, known)
+          SELECT ?, from_id, to_id, k.known FROM link_known k JOIN links l USING (from_id, to_id) WHERE k.thread_id = ? AND l.thread_id = ? AND l.gone = 0`).run(id, threadId, from);
+      } else quit(threadId, from);
+      db.prepare("INSERT OR IGNORE INTO link_known (thread_id, from_id, to_id, known) SELECT ?, from_id, to_id, label FROM links WHERE thread_id = ? AND gone = 0").run(threadId, to);
+      if (alone) move(from, to, sent, next);
       for (const id of together(withId)) set(id, to);
       set(threadId, to);
-      if (alone && from !== threadId) db.prepare("DELETE FROM canvases WHERE thread_id = ?").run(from);
+      if (alone) dropCanvas(from);
       // Its agent learns of the shared canvas with its next turn. What was there is no change for it.
       db.prepare("UPDATE canvases SET enabled = 1, reload = 1, sent_version = ? WHERE thread_id = ?").run(next - 1, threadId);
     },
     /** Inside a change at version `v`: the thread gets an empty canvas, the cards stay with the others. */
     leave(threadId: string, v: number) {
+      const from = home(threadId);
       const taken = db.prepare("SELECT 1 FROM members WHERE canvas_id = ?").get(threadId);
       const to = taken ? `canvas_${newId(db)}` : threadId;
       ensure(to);
       db.prepare("UPDATE canvases SET version = ? WHERE thread_id = ?").run(v + 1, to);
       set(threadId, to);
-      db.prepare("DELETE FROM link_known WHERE thread_id = ?").run(threadId);
-      db.prepare("UPDATE canvases SET reload = enabled, sent_version = ?, working = '[]' WHERE thread_id = ?").run(v + 1, threadId);
+      quit(threadId, from);
+      db.prepare("UPDATE canvases SET reload = enabled, sent_version = ? WHERE thread_id = ?").run(v + 1, threadId);
     },
     /** The thread is gone. Returns the id of its canvas when nobody else has it. */
     forget(threadId: string): string | null {
       const canvasId = home(threadId), last = !others(threadId).length;
+      if (!last) quit(threadId, canvasId);
       db.prepare("DELETE FROM members WHERE thread_id = ?").run(threadId);
       db.prepare("DELETE FROM link_known WHERE thread_id = ?").run(threadId);
       // The canvas the others have may carry its name.

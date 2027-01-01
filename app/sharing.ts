@@ -12,6 +12,8 @@ export type Sharing = {
   leave(): Promise<void>;
   /** The snapshot is of another canvas: nothing of this page is true any more. */
   moved(canvas: string): void;
+  /** The id of the canvas the page shows: the server refuses to share or leave another one. */
+  shown: { current: string | undefined };
 };
 export const SharingContext = createContext<Sharing | null>(null);
 export const useSharing = () => useNeeded(SharingContext, "SharingContext is missing");
