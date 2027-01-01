@@ -103,4 +103,6 @@ export const MIGRATIONS = [
   "ALTER TABLE artifacts ADD COLUMN made_in TEXT",
   "UPDATE artifacts SET made_in = thread_id",
   "UPDATE artifacts SET changes = (SELECT json_group_array(json_array(c.value, thread_id)) FROM json_each(changes) c) WHERE changes <> '[]'",
+  // The canvases a thread has left, with the version its agent had of each: { canvas: sent_version }.
+  "ALTER TABLE canvases ADD COLUMN away TEXT NOT NULL DEFAULT '{}'",
 ];

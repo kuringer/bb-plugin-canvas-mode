@@ -32,7 +32,7 @@ function Offer() {
   if (!first.mentioned) return <div className="p-offer">{other}</div>;
   const go = () => {
     setState("busy");
-    share(first.threadId, false).catch(() => setState("failed"));
+    share(first, false).catch(() => setState("failed"));
   };
   return (
     <div className="p-offer">

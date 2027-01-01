@@ -10,7 +10,7 @@ type Blocks = MessageDispatchHookContext["input"]["blocks"];
 /** The pill in the message box and the line `@canvas:thr_…`, for an agent or a script that starts a thread. */
 export const PILL = "canvas";
 /** Alone on its line: words about it, a quote or an example in a block of code share nothing. */
-const CODE = /^[ \t]*(`{3,}|~{3,})[\s\S]*?(?:^[ \t]*\1[`~]*[ \t]*$|(?![\s\S]))/gm;
+const CODE = /^[ \t]*((`|~)\2{2,})[\s\S]*?(?:^[ \t]*\1\2*[ \t]*$|(?![\s\S]))/gm;
 const LINE = new RegExp(`^@${PILL}:(thr_[a-z0-9]+)[ \\t]*$`, "m");
 const THREADS = /\bthr_[a-z0-9]+/g;
 
@@ -53,7 +53,7 @@ export function sharingOf(bb: BbPluginApi, store: Store, list: () => Promise<Lis
       const own = store.home(threadId);
       return canvases
         .filter((c) => c.title !== null && store.home(c.threadId) !== own)
-        .map((c) => ({ threadId: c.threadId, title: c.title ?? "", archived: c.archived, cards: c.cards.length, mentioned: store.threadsOn(store.home(c.threadId)).some((id) => named.has(id)) }))
+        .map((c) => ({ threadId: c.threadId, title: c.title ?? "", archived: c.archived, canvas: store.home(c.threadId), cards: c.cards.length, mentioned: store.threadsOn(store.home(c.threadId)).some((id) => named.has(id)) }))
         .sort((a, b) => Number(b.mentioned) - Number(a.mentioned));
     },
     /** Before the first turn starts, so its session has the tools and the cards at once. bb may run the hook again for the same message: the second time nothing changes. */

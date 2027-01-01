@@ -35,7 +35,7 @@ const listed = z.object({
   cards: z.array(z.object({ id: z.string(), name: z.string() })), covers: z.array(z.object({ id: z.string(), rev: z.number() })),
 }) satisfies z.ZodType<Listed>;
 
-const shareable = z.object({ threadId: z.string(), title: z.string(), archived: z.boolean(), cards: z.number(), mentioned: z.boolean() }) satisfies z.ZodType<Shareable>;
+const shareable = z.object({ threadId: z.string(), canvas: z.string(), title: z.string(), archived: z.boolean(), cards: z.number(), mentioned: z.boolean() }) satisfies z.ZodType<Shareable>;
 
 /** The page with all canvases reads them again. */
 export const LIST_TAG = "list";
@@ -84,7 +84,7 @@ export const contract = defineRpcContract({
   /** The canvases of other threads this one can join, the most likely first. */
   shareable: { input: z.object({ threadId }), output: z.array(shareable) },
   /** From now on the thread has the canvas of the thread `withId`. Its own cards go there too. */
-  share: { input: canvas.extend({ withId: threadId, canvas: z.string().optional(), moves: z.boolean().optional() }), output: snapshot },
+  share: { input: canvas.extend({ withId: threadId, canvas: z.string().optional(), to: z.string().optional(), moves: z.boolean().optional() }), output: snapshot },
   /** The thread starts an empty canvas, the cards stay with the other threads. */
   leave: { input: canvas.extend({ canvas: z.string().optional() }), output: snapshot },
   trash: { input: z.object({ threadId }), output: z.array(trashed) },

@@ -41,8 +41,8 @@ it("lists a shared canvas once, by the thread the work goes on in, and offers th
   const offers = () => h.rpc<Shareable[]>("shareable", { threadId: NEW });
   h.turns.log.push({ type: "client/turn/requested", createdAt: 1, data: { input: [{ type: "text", text: `go on from @thread:${T}` }] } } as never);
   expect(await offers()).toEqual([
-    { threadId: T, title: "Duna", archived: true, cards: 1, mentioned: true },
-    { threadId: THIRD, title: "Shop", archived: false, cards: 1, mentioned: false },
+    { threadId: T, canvas: T, title: "Duna", archived: true, cards: 1, mentioned: true },
+    { threadId: THIRD, canvas: THIRD, title: "Shop", archived: false, cards: 1, mentioned: false },
   ]);
   await share(h);
   expect((await h.rpc<Listed[]>("list")).map(({ threadId, title, also, archived }) => ({ threadId, title, also, archived }))).toEqual([
@@ -73,6 +73,7 @@ it("an example in a block of code, a quote, a text for the agent only and a side
   await start("thr_code", [say(`Look:\n\n\`\`\`text\n@canvas:${T}\n\`\`\`\nThanks`)]);
   await start("thr_open", [say(`Look:\n~~~\n@canvas:${T}`)]);
   await start("thr_marks", [say(`\`\`\`\n\`\`\` not the end\n@canvas:${T}\n\`\`\``)]);
+  await start("thr_mixed", [say(`\`\`\`\n\`\`\`~\n@canvas:${T}\n\`\`\``)]);
   await start("thr_quote", [say(`> @canvas:${T}`)]);
   await start("thr_hidden", [say("Hello"), { ...say("Canvas", "agent-only"), mentions: [pill] }, say(`@canvas:${T}`, "agent-only")]);
   await start("thr_side", [say(`@canvas:${T}`)], { originPluginId: "side-chat" });

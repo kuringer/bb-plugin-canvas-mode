@@ -42,35 +42,45 @@ export function membersOf(db: Db) {
     db.prepare("UPDATE pending_deletions SET thread_id = ?, user_seq = ? WHERE thread_id = ?").run(to, v, from);
   }
 
-  /** The thread goes, the others keep the canvas. They see who is there, so for them it is a new version. */
+  const away = (threadId: string) => JSON.parse((db.prepare("SELECT away FROM canvases WHERE thread_id = ?").get(threadId) as { away: string } | undefined)?.away ?? "{}") as Record<string, number>;
+  const setAway = (threadId: string, to: Record<string, number>) => db.prepare("UPDATE canvases SET away = ? WHERE thread_id = ?").run(JSON.stringify(to), threadId);
+
+  /** The thread goes, the others keep the canvas. They see who is there, so for them it is a new version. What its agent knows of it stays, for when it comes back. */
   function quit(threadId: string, canvasId: string) {
-    db.prepare("DELETE FROM link_known WHERE thread_id = ?").run(threadId);
+    setAway(threadId, { ...away(threadId), [canvasId]: row(threadId).sent_version });
     db.prepare("UPDATE canvases SET working = '[]' WHERE thread_id = ?").run(threadId);
     db.prepare("UPDATE canvases SET version = version + 1 WHERE thread_id = ?").run(canvasId);
   }
 
   return {
     home, threadsOn, together, others, dropCanvas,
+    /** The thread for a write to a canvas this one may have just left: a thread that is still there. */
+    stillOn: (threadId: string, canvasId: string) => (canvasId in away(threadId) ? threadsOn(canvasId)[0] : undefined) ?? threadId,
     /** Inside a change of `withId` at version `v`. A thread that shares already leaves its canvas to the others. */
     join(threadId: string, withId: string, v: number) {
       ensure(threadId);
       const from = home(threadId), to = home(withId), alone = !others(threadId).length;
       const { sent_version: sent } = row(threadId);
+      // Back on a canvas it has left: what the user did there since its last message is news. For a new one nothing is, its agent looks.
+      const { [to]: heard, ...left } = away(threadId);
       // The pages and messages of both threads compare versions: for neither may it go back.
       const next = Math.max(v, row(from).version + 1);
       db.prepare("UPDATE canvases SET version = ? WHERE thread_id = ?").run(next, to);
       if (alone) {
         // The agents there learn what the agent of this thread knows. An arrow the user drew and it was not told of is news for all.
-        for (const id of together(withId)) db.prepare(`INSERT OR IGNORE INTO link_known (thread_id, from_id, to_id, known)
-          SELECT ?, from_id, to_id, k.known FROM link_known k JOIN links l USING (from_id, to_id) WHERE k.thread_id = ? AND l.thread_id = ? AND l.gone = 0`).run(id, threadId, from);
+        for (const id of together(withId)) db.prepare(`INSERT INTO link_known (thread_id, from_id, to_id, known)
+          SELECT ?, from_id, to_id, k.known FROM link_known k JOIN links l USING (from_id, to_id) WHERE k.thread_id = ? AND l.thread_id = ? AND l.gone = 0
+          ON CONFLICT DO UPDATE SET known = excluded.known`).run(id, threadId, from);
       } else quit(threadId, from);
-      db.prepare("INSERT OR IGNORE INTO link_known (thread_id, from_id, to_id, known) SELECT ?, from_id, to_id, label FROM links WHERE thread_id = ? AND gone = 0").run(threadId, to);
+      db.prepare(`INSERT INTO link_known (thread_id, from_id, to_id, known) SELECT ?, from_id, to_id, iif(gone, NULL, label) FROM links WHERE thread_id = ? AND user_seq <= ?
+        ON CONFLICT DO UPDATE SET known = excluded.known`).run(threadId, to, heard ?? next);
       if (alone) move(from, to, sent, next);
       for (const id of together(withId)) set(id, to);
       set(threadId, to);
       if (alone) dropCanvas(from);
       // Its agent learns of the shared canvas with its next turn. What was there is no change for it.
-      db.prepare("UPDATE canvases SET enabled = 1, reload = 1, sent_version = ? WHERE thread_id = ?").run(next - 1, threadId);
+      db.prepare("UPDATE canvases SET enabled = 1, reload = 1, sent_version = ? WHERE thread_id = ?").run(heard ?? next - 1, threadId);
+      setAway(threadId, alone ? left : { ...left, [from]: sent });
     },
     /** Inside a change at version `v`: the thread gets an empty canvas, the cards stay with the others. */
     leave(threadId: string, v: number) {

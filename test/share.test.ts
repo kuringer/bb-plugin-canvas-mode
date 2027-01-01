@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
-import type { Turn } from "../shared/model";
+import { COMMENT_COUNT } from "../shared/comments";
+import type { Shareable, Turn } from "../shared/model";
 import { card, draft, host, T } from "./fixture";
-import { compose, make, NEW, names, see, share, told } from "./sharing";
+import { compose, gone, leave, line, make, NEW, names, see, share, THIRD, told } from "./sharing";
 
 it("both threads have the same cards, and a change in one is there in the other", async () => {
   const h = await host();
@@ -140,4 +141,95 @@ it("joining marks only the cards that came as seen", async () => {
   await share(h);
   const now = await news();
   expect([now[there]?.state, now[came]?.state]).toEqual(["new", "seen"]);
+});
+
+it("goes only to the canvas the user saw in the list", async () => {
+  const h = await host();
+  for (const id of [T, THIRD, "thr_other"]) h.threads.set(id, { title: id });
+  await make(h, NEW, "Own work");
+  await make(h, T, "Meant");
+  await make(h, THIRD, "Unrelated");
+  await share(h, "thr_other", T);
+  const offers = await h.rpc<Shareable[]>("shareable", { threadId: NEW });
+  const picked = offers.find((o) => o.canvas === T)?.threadId ?? "";
+  const go = { threadId: NEW, withId: picked, canvas: NEW, to: T, moves: true };
+  await share(h, picked, THIRD);
+  await expect(h.rpc("share", go)).rejects.toThrow("another canvas");
+  expect(await names(h, NEW)).toEqual(["Own work"]);
+  expect(await names(h, THIRD)).toEqual(["Unrelated"]);
+  await h.rpc("share", { ...go, to: THIRD });
+  expect(await names(h, NEW)).toHaveLength(2);
+});
+
+it("words typed in a note are saved where the note is, also after another window left the canvas", async () => {
+  const h = await host();
+  const id = await make(h, T, "Note", { note: "Old words" });
+  const secret = await make(h, THIRD, "Foreign", { note: "Foreign" });
+  await share(h);
+  await leave(h, NEW);
+  await h.rpc("saveNote", { threadId: NEW, id, baseRev: 1, text: "Still in the editor" });
+  expect((await see(h, T)).artifacts).toMatchObject([{ id, content: "Still in the editor" }]);
+  expect((await see(h, NEW)).artifacts).toHaveLength(0);
+  // Only a canvas it was on.
+  await expect(h.rpc("saveNote", { threadId: NEW, id: secret, baseRev: 1, text: "Mine" })).rejects.toThrow("not on this thread's canvas");
+});
+
+it("an agent that comes back hears what the user did there since its last message, and nothing else", async () => {
+  const h = await host();
+  const [a, b, c] = [await make(h, T, "A"), await make(h, T, "B"), await make(h, T, "C")];
+  await share(h);
+  await h.rpc("addNote", { threadId: T, text: "Known note", x: 0, y: 0 });
+  await h.rpc("link", { threadId: T, links: [{ from: a, to: b, label: "Known arrow" }] });
+  expect(await told(h, NEW)).toContain("Known note");
+  await h.rpc("addNote", { threadId: T, text: "Unread note", x: 0, y: 0 });
+  await leave(h, NEW);
+  await make(h, NEW, "Made while away");
+  await h.rpc("link", { threadId: T, links: [{ from: b, to: c, label: "Unread arrow" }] });
+  await h.tool("canvas_mode_link", { items: [{ from: a, to: c, label: "Arrow of the other agent" }] }, T);
+  await told(h, T);
+  await share(h);
+  const text = await told(h, NEW);
+  expect(text).toContain("Unread note");
+  expect(text).toContain("Unread arrow");
+  expect(text).not.toMatch(/Known note|Known arrow|Arrow of the other agent/);
+  const next = await told(h, NEW);
+  expect(next).not.toMatch(/Unread/);
+  expect(await told(h, T)).not.toMatch(/Unread|Known/);
+});
+
+it("a card that comes back does not put another thread over the limit of comments", async () => {
+  const h = await host();
+  const [hidden, live] = [await make(h, T, "Hidden"), await make(h, T, "Live")];
+  await share(h);
+  await h.rpc("putComment", { threadId: NEW, draft: draft(hidden) });
+  await h.rpc("remove", { threadId: T, ids: [hidden] });
+  for (let i = 0; i < COMMENT_COUNT; i++) await h.rpc("putComment", { threadId: NEW, draft: draft(live, `Comment ${i}`) });
+  await expect(h.rpc("restore", { threadId: T, ids: [hidden] })).rejects.toThrow("at most");
+  expect(await names(h, T)).toEqual(["Live"]);
+});
+
+it("a deleted thread stays deleted after a reload, its canvas belongs to the others", async () => {
+  const h = await host();
+  await make(h, T, "Work");
+  await share(h);
+  await gone(h, T);
+  await h.reload();
+  await h.dispatch("start-turn", THIRD, line(`@canvas:${T}`));
+  expect((await see(h, THIRD)).artifacts).toHaveLength(0);
+  expect((await see(h, NEW)).others).toBeUndefined();
+  expect(await names(h, NEW)).toEqual(["Work"]);
+});
+
+it("the change of another agent does not finish a comment whose agent took its own change back", async () => {
+  const h = await host({ status: "active" });
+  const id = await make(h, T, "Card", { text: "Original" });
+  await share(h);
+  await h.rpc("putComment", { threadId: NEW, draft: draft(id) });
+  await told(h, NEW);
+  const write = (thread: string, rev: number, text: string) => h.tool("canvas_mode_update", { id, rev, text }, thread);
+  await write(NEW, 1, "Temporary");
+  await write(NEW, 2, "Original");
+  await write(T, 3, "By the other agent");
+  await h.idle(NEW);
+  expect((await see(h, NEW)).comments).toMatchObject([{ state: "draft", changed: false }]);
 });

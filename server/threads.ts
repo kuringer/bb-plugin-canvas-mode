@@ -11,8 +11,8 @@ type Deps = {
   count(threadId: string): number;
 };
 
-/** What the page told the user: which canvas the thread has, and whether its cards go along. */
-export type Seen = { canvas?: string; moves?: boolean };
+/** What the page told the user: which canvas the thread has, which one it gets, and whether its cards go along. */
+export type Seen = { canvas?: string; to?: string; moves?: boolean };
 
 export function threadsOf({ db, members, comments, versions, change, onChange, count }: Deps) {
   const forgotten = new Set<string>();
@@ -22,13 +22,16 @@ export function threadsOf({ db, members, comments, versions, change, onChange, c
     // The cards stay behind, and the comments on them would be lost without a word.
     if (members.others(threadId).length && comments.list(threadId).some((c) => c.state === "draft")) throw new CanvasError("Send or remove your comments first.");
   }
+  /** Everyone on a shared canvas has a row in `members`: a canvas with the name of a thread without one has outlived it. */
+  const gone = (threadId: string) => forgotten.has(threadId) || !members.together(threadId).includes(threadId);
   return {
-    gone: (threadId: string) => forgotten.has(threadId),
+    gone,
     /** From now on the thread has the canvas of `withId`. Its own cards go there too, unless others have them with it. */
-    share(threadId: string, withId: string, { canvas, moves }: Seen = {}) {
+    share(threadId: string, withId: string, { canvas, to, moves }: Seen = {}) {
       if (members.home(threadId) === members.home(withId)) return;
-      if (forgotten.has(threadId)) throw new CanvasError("The thread is deleted.");
+      if (gone(threadId)) throw new CanvasError("The thread is deleted.");
       check(threadId, canvas);
+      if (to !== undefined && to !== members.home(withId)) throw new CanvasError("That thread has another canvas now. Close this and choose again.");
       const left = members.others(threadId);
       // The others may have left since the page said that the cards stay with them.
       if (moves === false && !left.length && count(threadId)) throw new CanvasError("Your cards would move too. Close this and choose again.");

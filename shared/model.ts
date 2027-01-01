@@ -87,7 +87,7 @@ export const nameOf = (a: Pick<Artifact, "kind" | "title" | "content">) => (a.ki
 export type Listed = { also?: string[]; threadId: string; /** null = bb has no such thread. */ title: string | null; archived: boolean; at: number; cards: { id: string; name: string }[]; covers: { id: string; rev: number }[] };
 
 /** A canvas a thread can join. `mentioned` = its first message names that thread: most likely it goes on with that work. */
-export type Shareable = { threadId: string; title: string; archived: boolean; cards: number; mentioned: boolean };
+export type Shareable = { threadId: string; canvas: string; title: string; archived: boolean; cards: number; mentioned: boolean };
 
 /** Title bar of a card; the content gets the rest of the height. */
 export const HEAD_H = 36;

@@ -34,7 +34,7 @@ export function CanvasPicker({ own, onClose }: { own: Own; onClose(): void }) {
   const join = (to: Shareable) => {
     setBusy(true);
     setError("");
-    share(to.threadId, own.cards > 0 && !own.shared).catch((e) => {
+    share(to, own.cards > 0 && !own.shared).catch((e) => {
       setBusy(false);
       setError(`The canvas is not shared: ${e instanceof Error ? e.message : String(e)}`);
     });

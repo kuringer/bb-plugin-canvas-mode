@@ -151,8 +151,10 @@ export function commentsOf(db: Db, change: <T>(threadId: string, work: (version:
     },
     /** A change by the agent of another thread proves nothing about the comments this one works on. */
     contentChanged(id: string, by: string | null, previousFile?: string) {
-      db.prepare(`UPDATE comments SET changed = CASE WHEN @by IS NULL THEN 0 WHEN thread_id = @by THEN 1 ELSE changed END,
-        baseline = coalesce(baseline, @file) WHERE artifact_id = @id AND state = 'working'`).run({ by, file: previousFile ?? null, id });
+      const now = fingerprint(db.prepare("SELECT kind, content FROM artifacts WHERE id = ?").get(id) as Artifact);
+      // An agent that took its own change back has changed nothing, whatever another one does later.
+      db.prepare(`UPDATE comments SET changed = CASE WHEN @by IS NULL THEN 0 WHEN thread_id = @by THEN coalesce(baseline, @file) IS NOT @now ELSE changed END,
+        baseline = coalesce(baseline, @file) WHERE artifact_id = @id AND state = 'working'`).run({ by, file: previousFile ?? null, id, now });
     },
     finish, confirm, settle,
     hasOpen: (threadId: string) => !!db.prepare("SELECT 1 FROM comments WHERE thread_id = ? AND state != 'done'").get(threadId),

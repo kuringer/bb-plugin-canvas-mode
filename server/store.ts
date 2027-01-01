@@ -117,7 +117,8 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
       // Its folder is still in the trash or gone for good: the card comes back on the canvas.
       if (r.parent !== null && !isLive(threadId, r.parent)) folders.put(threadId, { ...r, deleted_at: null }, null);
     }
-    comments.checkLimit(threadId);
+    // A card brings back the comments of every thread.
+    for (const id of together(threadId)) comments.checkLimit(id);
   }
 
   return {
@@ -199,8 +200,11 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
      * The user saves a note they edited from `baseRev`. When the agent rewrote it meanwhile, both texts stay:
      * the user's text becomes a new note next to it.
      */
-    saveNote: (threadId: string, id: string, baseRev: number, text: string): Artifact =>
-      change(threadId, (v) => {
+    saveNote(from: string, id: string, baseRev: number, text: string): Artifact {
+      // An editor open while another window gave the thread another canvas: the words belong to the note.
+      const on = db.prepare("SELECT thread_id FROM artifacts WHERE id = ?").pluck().get(id) as string | undefined;
+      const threadId = on === undefined || on === home(from) ? from : members.stillOn(from, on);
+      return change(threadId, (v) => {
         const r = row(threadId, id);
         if (r.kind !== "note") throw new CanvasError(`${id} is not a note.`);
         const current = r.body_rev <= baseRev && baseRev <= r.rev;
@@ -211,7 +215,8 @@ export function openStore(bb: Pick<BbPluginApi, "storage" | "log">, onChange: (t
         }
         if (r.content !== text) versions.saveNote(r, text, mixed, v);
         return toArtifact(row(threadId, id));
-      }),
+      });
+    },
 
     layout(threadId: string, items: readonly ({ id: string; parent?: string | null } & Partial<Box>)[], by: Actor): number {
       return change(threadId, (v) => {

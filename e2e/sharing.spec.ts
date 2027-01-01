@@ -112,3 +112,17 @@ test("another window of the thread goes to the shared canvas by itself", async (
   await expect(nodes(page)).toHaveCount(2);
   await expect(shared(page)).toBeVisible();
 });
+
+test("words still in the editor stay in the note when another window leaves the canvas", async ({ page }) => {
+  const old = await other(page, "Duna", [{ name: "Note", note: "Old words" }]);
+  const a = await start(page);
+  await a.post("rpc/share", { withId: old.threadId });
+  await expect(nodes(page)).toHaveCount(1);
+  await settled(page);
+  await nodes(page).locator(".p-note-text").dblclick();
+  const field = nodes(page).locator("textarea");
+  await field.fill("Typed a moment ago");
+  await a.post("rpc/leave");
+  await expect(page.getByText("The canvas is empty")).toBeVisible();
+  await expect.poll(async () => (await old.post("rpc/canvas")).artifacts[0].content).toBe("Typed a moment ago");
+});
