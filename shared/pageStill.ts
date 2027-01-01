@@ -24,8 +24,8 @@ export const PAGE_STILL = `<script>(()=>{
       if (a.playState !== "running") continue;
       a.pause();
       // An entrance stands just before its end, an endless one where it is. At the end the page would hear of it and go on.
-      const end = a.playbackRate < 0 ? 0 : a.effect?.getComputedTiming().endTime;
-      if (end < Infinity) a.currentTime = Math.abs(end - 0.01);
+      const end = a.effect?.getComputedTiming().endTime;
+      if (end < Infinity) a.currentTime = a.playbackRate < 0 ? 0.01 : end - 0.01;
     }
   };
   const draw = () => {

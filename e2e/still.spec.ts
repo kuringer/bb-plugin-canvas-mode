@@ -30,6 +30,13 @@ test("an animation that runs backward stands at its own end", async ({ page }) =
   expect(Number(await p.evaluate((el) => getComputedStyle(el).opacity))).toBeLessThan(0.01);
 });
 
+test("an endless animation that runs backward stands where it is", async ({ page }) => {
+  const p = await cover(page, "<p>Turning</p><script>const a = document.querySelector('p').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 10000, iterations: Infinity }); a.currentTime = 5000; a.playbackRate = -1;</script>");
+  await expect(p).toHaveText("Turning");
+  await page.waitForTimeout(STOPPED_MS);
+  expect(await p.evaluate((el) => Number(el.getAnimations()[0]?.currentTime))).toBeGreaterThan(3000);
+});
+
 test("an interval that starts after the stop does not wake the browser", async ({ page, context }) => {
   const p = await cover(page, "<p>Waiting</p><script>const p = document.querySelector('p'); new ResizeObserver(() => { if (p.style.width) { p.textContent = 'Late'; setInterval(() => {}, 16); } }).observe(p)</script>");
   await expect(p).toHaveText("Waiting");

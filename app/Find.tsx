@@ -73,7 +73,7 @@ export function Find({ finder, snapshot, folder, nodes, root, dock, handsOn, goT
   }, []);
   /** The last Enter. Any later choice takes its place. */
   const wish = useRef(0);
-  /** Keys that came before the results of the last letter: they belong to those, never to the old ones. `all` = nothing was found yet, so the first place is known only when every card is read. */
+  /** Keys that came before the results of the last letter: they belong to those, never to the old ones. `all` = nothing was found yet, so Enter knows the first place only when every card is read. */
   const pending = useRef<{ by: number; stay: boolean; all: boolean } | null>(null);
   const cards = useMemo(() => new Map(snapshot?.artifacts.map((a) => [a.id, a])), [snapshot]);
 
@@ -135,7 +135,8 @@ export function Find({ finder, snapshot, folder, nodes, root, dock, handsOn, goT
     void flow.setViewport(to, ms ? { duration: ms, ease: glide } : undefined).then(() => { if (goal.current === mission) goal.current = null; });
   }, [flow, placeOfHit, handsOn, area, goTo]);
 
-  const choose = useCallback((hit: Hit) => {
+  const choose = useCallback((hit: Hit | undefined) => {
+    if (!hit) return;
     pending.current = null;
     wish.current++;
     later(null);
@@ -143,14 +144,13 @@ export function Find({ finder, snapshot, folder, nodes, root, dock, handsOn, goT
     void show(hit);
   }, [show, later]);
   const at = now ? hits.indexOf(now) : -1;
+  /** From the place the user is at. Without one the first step down goes to the first place, the first step up to the last. */
+  const hitAt = (by: number) => hits[((((at < 0 && by > 0 ? -1 : Math.max(at, 0)) + by) % hits.length) + hits.length) % hits.length];
+  /** The results do not belong to the words yet, or there are none so far. */
+  const early = () => asked !== query || (!hits.length && !ready && query.trim() !== "");
   const step = (by: 1 | -1) => {
-    if (asked !== query) {
-      pending.current ??= { by: 0, stay: false, all: false };
-      if (!pending.current.stay) pending.current.by += by;
-      return;
-    }
-    const next = hits[at < 0 ? (by > 0 ? 0 : hits.length - 1) : (at + by + hits.length) % hits.length];
-    if (next) choose(next);
+    if (!early()) choose(hitAt(by));
+    else if (!pending.current?.stay) pending.current = { stay: false, all: false, by: (pending.current?.by ?? 0) + by };
   };
 
   // After a change of the words the first place, once the user stops typing. After a change of the cards the same place.
@@ -245,6 +245,7 @@ export function Find({ finder, snapshot, folder, nodes, root, dock, handsOn, goT
 
   const stayAt = async (hit: Hit) => {
     const mine = ++wish.current;
+    pending.current = null;
     later(null);
     // Enter right after the last letter: the view has not left yet.
     if (ring?.hit !== hit) await show(hit);
@@ -252,25 +253,24 @@ export function Find({ finder, snapshot, folder, nodes, root, dock, handsOn, goT
     finder.stay(goal.current && goal.current.until > performance.now() ? goal.current.view : undefined);
   };
   const stay = () => {
-    if (asked !== query) pending.current = { by: 0, all: false, ...pending.current, stay: true };
+    if (early()) pending.current = { by: 0, all: asked === query, ...pending.current, stay: true };
     else if (now) void stayAt(now);
-    else if (hits.length) step(1);
-    else if (query.trim() && !ready) pending.current = { by: 0, stay: true, all: true };
+    else step(1);
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: only new results are a reason
   useEffect(() => {
     const keys = pending.current;
     if (!keys || asked !== query) return;
     if (!hits.length) {
-      if (ready || !keys.stay) pending.current = null;
+      if (ready) pending.current = null;
       else keys.all = true;
       return;
     }
-    // The first place is marked in a moment.
-    if ((keys.all && !ready) || at < 0) return;
-    pending.current = null;
-    const hit = hits[(((at + keys.by) % hits.length) + hits.length) % hits.length] as Hit;
-    if (keys.stay) void stayAt(hit);
+    if (keys.stay && keys.all && !ready) return;
+    // The first place is marked in a moment. A search opened again marks none until the user types.
+    if (at < 0 && typed.current !== null) return;
+    const hit = hitAt(keys.by);
+    if (keys.stay && hit) void stayAt(hit);
     else choose(hit);
   }, [hits, ready, asked, query, at]);
   const onKeyDown = (e: KeyboardEvent) => {
